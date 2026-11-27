@@ -1,5 +1,6 @@
 # Generated + machine-local files — not part of the curated wiki.
 /catalog.tsv
+/catalog.tsv.tmp
 /.auto-commit-failed
 /.push-failed
 .DS_Store

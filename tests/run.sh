@@ -163,6 +163,20 @@ seval=$(python3 "$ROOT/bin/wiki-eval" --root "$SE" --cases "$ROOT/tests/search-e
   --k 5 --min-recall 0.95 --min-mrr 0.90); rc=$?
 printf '%s\n' "$seval" | head -1
 assert "labelled eval meets its recall@5 and MRR floors" "0" "$rc"
+# --query-tool may name an older wiki-query whose stdout carries lines under each result; only
+# score rows are ranks. This stand-in prints the expected page second, with detail lines between.
+FQ="$(mktemp -d)"
+cat > "$FQ/fake-query" <<'PYEOF'
+print("  9.00  concepts/other.md [concept]  Other")
+print("        L3 [Intro]: some line")
+print("        matched: title other")
+print("  4.00  concepts/release-train.md [concept]  Release Train")
+print("(3 more matching pages; raise --limit or narrow with --type, --path or --since)")
+PYEOF
+printf '[{"query": "release train", "expected": ["concepts/release-train.md"]}]\n' > "$FQ/cases.json"
+assert "--query-tool reads score rows only (expected page at rank 2)" "cases=1 recall@5=1.000 mrr=0.500" \
+  "$(python3 "$ROOT/bin/wiki-eval" --root "$SE" --cases "$FQ/cases.json" --query-tool "$FQ/fake-query" | head -1)"
+rm -rf "$FQ"
 
 echo "--- query: default rows, --detail, JSON, filters, links ---"
 # The default stdout is one ranked row per result and nothing else, so `awk '{print $2}'`
@@ -209,9 +223,14 @@ printf -- '---\ntype: entity\ntitle: Widget Maker\naliases:\n  - "Widgets, Inc."
   > "$SE/entities/widget-maker.md"
 printf -- '---\ntype: entity\ntitle: Anvil Maker\naliases: ["Acme, Ltd.", Acme]\n---\nMakes anvils.\n' \
   > "$SE/entities/anvil-maker.md"
+printf -- "---\ntype: concept\ntitle: Guides\naliases: [Engineer's Guide, Operator Guide]\n---\nHow to read the guides.\n" \
+  > "$SE/concepts/guides.md"
 # a link inside a fence or inline code is an example, not a link; an anchored link is a link
 printf -- '---\ntype: notes\ntitle: Syntax notes\n---\nWrite `[[Release Train]]` to link.\n\n```\n[[Release Train]]\n```\n' \
   > "$SE/notes/syntax.md"
+# a double-backtick span, and a four-backtick fence holding a three-backtick example
+printf -- '---\ntype: notes\ntitle: More syntax\n---\nType ``a `tick` then [[Release Train]]`` inline.\n\n````md\n```\nnot a close\n```\n[[Release Train]]\n````\n' \
+  > "$SE/notes/syntax2.md"
 printf -- '---\ntype: notes\ntitle: Anchored\n---\nRead [[concepts/release-train#How a deploy happens|the guide]] first.\n' \
   > "$SE/notes/anchored.md"
 git -C "$SE" add -A >/dev/null 2>&1
@@ -220,19 +239,23 @@ assert "an exact title of stop words still matches" "entities/it.md" "$($Q --roo
 assert "the exact-title bonus reads the whole query" "concepts/on-call-rotation.md" \
   "$($Q --root "$SE" --limit 1 On Call Rotation | awk '{print $2}')"
 since=$($Q --root "$SE" --since 2029-12-01 --limit 50 release train | awk '{print $2}' | sort | tr '\n' ' ')
-assert "--since dates a page without a frontmatter date by git" "notes/anchored.md notes/linker.md notes/syntax.md notes/undated.md " "$since"
+assert "--since dates a page without a frontmatter date by git" "notes/anchored.md notes/linker.md notes/syntax.md notes/syntax2.md notes/undated.md " "$since"
 assert "a block-list tag after a blank line filters like a flow-list tag" "notes/linker.md" \
   "$($Q --root "$SE" --tag wikilinks release | awk '{print $2}')"
 assert_contains "a quoted block-list alias keeps its comma" "notes/linker.md" \
   "$($Q --root "$SE" --backlinks 'Widgets, Inc.')"
 assert_contains "a quoted flow-list alias keeps its comma" "notes/linker.md" \
   "$($Q --root "$SE" --backlinks 'Acme, Ltd.')"
+assert "an apostrophe inside a plain flow alias does not swallow the next one" "concepts/guides.md" \
+  "$($Q --root "$SE" --backlinks 'Operator Guide' --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["page"])')"
 bl=$($Q --root "$SE" --backlinks concepts/release-train.md)
 assert_contains "--backlinks finds a relative Markdown link" "entities/orrery-web.md" "$bl"
 assert_contains "--backlinks finds a [[wikilink]] by title" "notes/linker.md" "$bl"
 assert "--backlinks prints one row per page" "$(printf '%s\n' "$bl" | grep -c '^[a-z]')" \
   "$(printf '%s\n' "$bl" | wc -l | tr -d ' ')"
 assert "--backlinks skips links in code" "0" "$(printf '%s\n' "$bl" | grep -c 'notes/syntax.md')"
+assert "--backlinks pairs backtick runs and fence lengths (CommonMark)" "0" \
+  "$(printf '%s\n' "$bl" | grep -c 'notes/syntax2.md')"
 assert_contains "--backlinks names a page by file name or title too" "notes/linker.md" \
   "$($Q --root "$SE" --backlinks 'Service Level Objectives')"
 bld=$($Q --root "$SE" --backlinks concepts/release-train.md --detail)
@@ -245,10 +268,26 @@ nb=$($Q --root "$SE" --neighbors --limit 1 escalation pager)
 assert_contains "--neighbors adds a page linking to a hit" "linked from concepts/on-call-rotation.md" "$nb"
 # the catalog is published whole: a new file replaces the old one, never rewritten in place
 ino1=$(python3 -c 'import os,sys; print(os.stat(sys.argv[1]).st_ino)' "$SE/catalog.tsv")
+printf -- '---\ntype: notes\ntitle: Catalog trigger\n---\nA new row.\n' > "$SE/notes/trigger.md"
+git -C "$SE" add notes/trigger.md
 $Q --root "$SE" --catalog >/dev/null
 ino2=$(python3 -c 'import os,sys; print(os.stat(sys.argv[1]).st_ino)' "$SE/catalog.tsv")
 assert "the catalog is replaced atomically, not truncated in place" "yes" "$([ "$ino1" != "$ino2" ] && echo yes || echo no)"
 assert "the catalog write leaves no temporary file" "0" "$(ls -a "$SE" | grep -c 'catalog.*tmp')"
+# a query killed between writing the temporary catalog and renaming it leaves the file behind;
+# it must sit where `git add -A` (the auto-save) never sees it
+printf -- '---\ntype: notes\ntitle: Catalog trigger two\n---\nAnother row.\n' > "$SE/notes/trigger2.md"
+git -C "$SE" add notes/trigger2.md
+WQ="$ROOT/bin/wiki-query" python3 - "$SE" <<'PYEOF'
+import os, runpy, sys
+os.replace = lambda *a: os._exit(9)          # die before the rename, like a killed query
+sys.argv = ["wiki-query", "--root", sys.argv[1], "--catalog"]
+runpy.run_path(os.environ["WQ"], run_name="__main__")
+PYEOF
+assert "a killed catalog write leaves its temporary file behind (the test's premise)" "1" \
+  "$(find "$SE" -name '*catalog*.tmp' | head -1 | grep -c .)"
+assert "a leftover catalog temporary file stays out of the auto-save" "0" \
+  "$(git -C "$SE" ls-files --others --exclude-standard | grep -c 'catalog.*tmp')"
 rm -rf "$(dirname "$SE")"
 
 echo "--- query: --since in a wiki that is a repository subdirectory ---"
@@ -264,14 +303,24 @@ rm -rf "$NW"
 
 echo "--- query: stems follow Snowball English 3.0.0 ---"
 stems=$(python3 - "$ROOT/bin/wiki-query" <<'PYEOF'
-import importlib.machinery, sys
-q = importlib.machinery.SourceFileLoader("wq", sys.argv[1]).load_module()
-words = "eveningly evening exceedly proceeding innings dying hoping hopping falling generously deployed"
-print(" ".join(q.stem(w) for w in words.split()))
+import runpy, sys
+stem = runpy.run_path(sys.argv[1])["stem"]
+words = "eveningly evening exceedly proceeding innings dying hoping hopping falling generously deployed skis skies"
+print(" ".join(stem(w) for w in words.split()))
 PYEOF
 )
 assert "Porter2 stems match the Snowball 3.0.0 rules" \
-  "even evening exceed proceed inning die hope hop fall generous deploy" "$stems"
+  "even evening exceed proceed inning die hope hop fall generous deploy skis sky" "$stems"
+# a sample of Snowball's own English test vocabulary (BSD; notice in the file)
+vec=$(python3 - "$ROOT/bin/wiki-query" "$ROOT/tests/fixtures/snowball-english-3.0.0.tsv" <<'PYEOF'
+import runpy, sys
+stem = runpy.run_path(sys.argv[1])["stem"]
+pairs = [l.rstrip("\n").split("\t") for l in open(sys.argv[2], encoding="utf-8") if l.strip() and not l.startswith("#")]
+bad = [f"{w}->{stem(w)}!={e}" for w, e in pairs if stem(w) != e]
+print(len(pairs), len(bad), *bad[:5])
+PYEOF
+)
+assert "stems match the Snowball 3.0.0 test vocabulary sample" "1064 0" "$vec"
 
 echo "--- gate fails on a broken link ---"
 cat > "$W/notes/orphan.md" <<'EOF'

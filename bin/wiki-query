@@ -94,7 +94,7 @@ what when where which while who whom why will with would you your yours yourself
 _V = set("aeiouy")
 _DOUBLES = ("bb", "dd", "ff", "gg", "mm", "nn", "pp", "rr", "tt")
 _LI_END = set("cdeghkmnrt")
-_EXC1 = {"skis": "ski", "skies": "sky", "idly": "idl", "gently": "gentl", "ugly": "ugli",
+_EXC1 = {"skies": "sky", "idly": "idl", "gently": "gentl", "ugly": "ugli",
          "early": "earli", "only": "onli", "singly": "singl", "sky": "sky", "news": "news",
          "howe": "howe", "atlas": "atlas", "cosmos": "cosmos", "bias": "bias", "andes": "andes"}
 _EED_KEEP = {"proc", "exc", "succ"}     # proceed, exceed, succeed (and -eedly) stay whole
@@ -353,7 +353,7 @@ def split_flow(val):
             if ch == quote:
                 quote = None
             cur.append(ch)
-        elif ch in "\"'":
+        elif ch in "\"'" and not "".join(cur).strip():   # a quote opens only an item
             quote = ch
             cur.append(ch)
         elif ch == ",":
@@ -382,24 +382,48 @@ def unquote(s):
 
 
 HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*#*$")
-FENCE = re.compile(r"^\s*(```|~~~)")
+FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+TICKS = re.compile(r"`+")
 MD_LINK = re.compile(r"\]\(<?([^)#\s>]+)")
 WIKILINK = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]")
-INLINE_CODE = re.compile(r"`[^`]*`")
+
+
+def strip_code_spans(line):
+    """The line without its inline code spans: a run of backticks opens a span that the next
+    run of the same length closes (CommonMark); an unmatched run is literal text."""
+    out, pos, runs = [], 0, list(TICKS.finditer(line))
+    i = 0
+    while i < len(runs):
+        opener = runs[i]
+        close = next((j for j in range(i + 1, len(runs))
+                      if len(runs[j].group()) == len(opener.group())), None)
+        if close is None:
+            i += 1
+            continue
+        out.append(line[pos:opener.start()])
+        pos = runs[close].end()
+        i = close + 1
+    out.append(line[pos:])
+    return "".join(out)
 
 
 def link_lines(text, path):
-    """[(kind, target, line number)] for each link outside fenced blocks and inline code
-    (as hooks/graph-check.py reads them): kind "md" with a wiki-relative path, or "wiki" with
+    """[(kind, target, line number)] for each link outside fenced blocks and inline code, both
+    delimited as CommonMark does (a fence closes on its own character, at least as long): kind "md" with a wiki-relative path, or "wiki" with
     the [[name]] as written."""
-    out, in_fence, d = [], False, os.path.dirname(path)
+    out, fence, d = [], None, os.path.dirname(path)
     for n, line in enumerate(text.split("\n"), 1):
-        if FENCE.match(line):
-            in_fence = not in_fence
+        fm = FENCE_OPEN.match(line)
+        if fence:
+            # only a run of the same character, at least as long, with nothing after, closes
+            if fm and fm.group(1)[0] == fence[0] and len(fm.group(1)) >= len(fence) \
+                    and not fm.group(2).strip():
+                fence = None
             continue
-        if in_fence:
+        if fm and not (fm.group(1)[0] == "`" and "`" in fm.group(2)):
+            fence = fm.group(1)
             continue
-        line = INLINE_CODE.sub("", line)
+        line = strip_code_spans(line)
         for t in MD_LINK.findall(line):
             if t.startswith(("http", "mailto", "tel", "ftp")) or ":" in t:
                 continue
@@ -499,21 +523,49 @@ def git_dates(kb):
     return dates
 
 
+def temp_dir(kb):
+    """Where the catalog's temporary file goes: the repository's git directory, which no
+    `git add` (the auto-save included) ever stages, so a write killed before its rename
+    cannot leave a file a commit picks up. A wiki outside git has no auto-save: beside it."""
+    gd = subprocess.run(["git", "rev-parse", "--absolute-git-dir"], cwd=kb,
+                        capture_output=True, text=True).stdout.strip()
+    return gd if gd and os.path.isdir(gd) else kb
+
+
 def write_catalog(kb, docs):
-    """Write catalog.tsv whole: to a temporary file beside it, then os.replace(), so a reader
-    or a concurrent query never sees a partial or mixed catalog."""
+    """Write catalog.tsv whole: to a temporary file, then os.replace(), so a reader or a
+    concurrent query never sees a partial or mixed catalog. An unchanged catalog is left alone."""
     path = os.path.join(kb, "catalog.tsv")
-    fd, tmp = tempfile.mkstemp(prefix=".catalog.", suffix=".tmp", dir=kb)
+    rows = ["path\ttype\ttitle\ttags\taliases\ttimestamp\tdescription\n"]
+    for d in sorted(docs, key=lambda x: x["path"]):
+        rows.append("\t".join([
+            d["path"], d["type"], d["title"], ",".join(d["tags"]),
+            ",".join(d["aliases"]), d["timestamp"],
+            d["description"].replace("\t", " "),
+        ]) + "\n")
+    content = "".join(rows)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write("path\ttype\ttitle\ttags\taliases\ttimestamp\tdescription\n")
-            for d in sorted(docs, key=lambda x: x["path"]):
-                fh.write("\t".join([
-                    d["path"], d["type"], d["title"], ",".join(d["tags"]),
-                    ",".join(d["aliases"]), d["timestamp"],
-                    d["description"].replace("\t", " "),
-                ]) + "\n")
-        os.replace(tmp, path)
+        with open(path, encoding="utf-8", newline="") as fh:
+            if fh.read() == content:
+                return path
+    except OSError:
+        pass
+    fd, tmp = tempfile.mkstemp(prefix="wiki-catalog.", suffix=".tmp", dir=temp_dir(kb))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
+            fh.write(content)
+        try:
+            os.replace(tmp, path)
+        except OSError:
+            # the git directory is on another filesystem: copy the finished file beside the
+            # catalog under an ignored-by-template name, then rename that
+            near = path + ".tmp"
+            with open(tmp, encoding="utf-8", newline="") as src, \
+                    open(near, "w", encoding="utf-8", newline="") as dst:
+                dst.write(src.read())
+            os.unlink(tmp)
+            tmp = near
+            os.replace(tmp, path)
     except BaseException:
         try:
             os.unlink(tmp)

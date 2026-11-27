@@ -14,7 +14,8 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
   hits. Ranking stems words (Porter2, Snowball 3.0.0, stdlib), drops stop words, joins hyphenated
   words, reads block-list tags and aliases, and credits a page whose title holds the query's words; an
   exact title or alias match reads the whole query, stop words included. `catalog.tsv` is written to a
-  temporary file and renamed into place.
+  temporary file in the git directory (out of every `git add`) and renamed into place, and left alone
+  when unchanged. Links in code spans and fences (CommonMark delimiters) are not links.
 - `tests/search-eval`: a labelled retrieval eval (fixture wiki and 24 questions) run by `tests/run.sh`
   with recall@5 and MRR floors; `wiki-eval --query-tool`, `--min-mrr` and per-category scores.
 
