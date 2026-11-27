@@ -122,7 +122,7 @@ EOF
 cat > "$DR/concepts/old.md" <<'EOF'
 ---
 type: concept
-title: Old Zephyr Notes
+title: Zephyr Calibration Notes (old)
 superseded_by: concepts/live.md
 ---
 zephyr calibration zephyr calibration zephyr calibration zephyr calibration
@@ -156,11 +156,58 @@ SE="$(mktemp -d)/wiki"
 cp -R "$ROOT/tests/search-eval/wiki" "$SE"
 git -C "$SE" init -q
 git -C "$SE" add -A >/dev/null 2>&1
-git -C "$SE" -c user.name=t -c user.email=t@t commit -qm seed
+GIT_COMMITTER_DATE=2025-01-01T00:00:00 git -C "$SE" -c user.name=t -c user.email=t@t commit -qm seed
 seval=$(python3 "$ROOT/bin/wiki-eval" --root "$SE" --cases "$ROOT/tests/search-eval/cases.json" \
-  --k 5 --min-recall 0.875 --min-mrr 0.75); rc=$?
+  --k 5 --min-recall 0.95 --min-mrr 0.90); rc=$?
 printf '%s\n' "$seval" | head -1
 assert "labelled eval meets its recall@5 and MRR floors" "0" "$rc"
+
+echo "--- query: snippets, reasons, JSON, filters, links ---"
+out=$($Q --root "$SE" --limit 1 how are releases deployed)
+assert "stemming: 'deployed' and 'releases' find the release page" "concepts/release-train.md" \
+  "$(printf '%s\n' "$out" | head -1 | awk '{print $2}')"
+assert_contains "a result shows its best line, numbered, under its heading" \
+  "[How a deploy happens]:" "$out"
+assert_contains "a result says which fields matched which words" "matched: title releases" "$out"
+assert_contains "truncation is visible" "more matching pages" "$out"
+brief=$($Q --root "$SE" --brief --limit 3 release train)
+assert "--brief prints one line per result" "3" "$(printf '%s\n' "$brief" | grep -c '^ *[0-9][0-9.]* ')"
+assert "--brief prints no snippet lines" "0" "$(printf '%s\n' "$brief" | grep -c 'matched:')"
+top=$($Q --root "$SE" --limit 1 cooldown projects | head -1 | awk '{print $2}')
+assert "a hyphenated word also matches joined" "initiatives/cooldown-2026-winter.md" "$top"
+js=$($Q --root "$SE" --json --limit 2 error budget burn)
+jtop=$(printf '%s' "$js" | python3 -c 'import json,sys; r=json.load(sys.stdin)["results"][0]; print(r["path"], r["line"], r["heading"], ",".join(sorted(r["matched"])))')
+assert "--json carries path, line, heading and matched fields" \
+  "concepts/error-budget.md 9 Error Budget body,title" "$jtop"
+jmore=$(printf '%s' "$js" | python3 -c 'import json,sys; r=json.load(sys.stdin); print(r["more"] > 0, len(r["results"]))')
+assert "--json reports how many matches it left out" "True 2" "$jmore"
+pth=$($Q --root "$SE" --brief --path reference/ --path decisions calendar sync database | awk '{print $2}' | cut -d/ -f1 | sort -u | tr '\n' ' ')
+assert "--path keeps pages under the named folders" "decisions reference " "$pth"
+since=$($Q --root "$SE" --brief --since 2026-09-01 --limit 50 release train | awk '{print $2}' | sort | tr '\n' ' ')
+assert_contains "--since keeps a page dated after the date" "concepts/on-call-rotation.md" "$since"
+assert "--since drops a page dated before it" "0" "$(printf '%s' "$since" | grep -c 'concepts/release-train.md')"
+assert "--since rejects a malformed date" "2" "$($Q --root "$SE" --since 'last week' x >/dev/null 2>&1; echo $?)"
+# a page with no frontmatter date is dated by its last commit
+printf -- '---\ntype: notes\ntitle: Undated train note\n---\nThe release train needs a new captain rota.\n' \
+  > "$SE/notes/undated.md"
+printf -- '---\ntype: notes\ntitle: Linker\ntags:\n  - linking\n  - wikilinks\n---\nSee [[Release Train]] and [[service-level-objectives|our SLOs]].\n' \
+  > "$SE/notes/linker.md"
+git -C "$SE" add -A >/dev/null 2>&1
+GIT_COMMITTER_DATE=2030-01-02T00:00:00 git -C "$SE" -c user.name=t -c user.email=t@t commit -qm later
+since=$($Q --root "$SE" --brief --since 2029-12-01 --limit 50 release train | awk '{print $2}' | sort | tr '\n' ' ')
+assert "--since dates a page without a frontmatter date by git" "notes/linker.md notes/undated.md " "$since"
+assert "a block-list tag filters like a flow-list tag" "notes/linker.md" \
+  "$($Q --root "$SE" --brief --tag wikilinks release | awk '{print $2}')"
+bl=$($Q --root "$SE" --backlinks concepts/release-train.md)
+assert_contains "--backlinks finds a relative Markdown link" "entities/orrery-web.md" "$bl"
+assert_contains "--backlinks finds a [[wikilink]] by title" "notes/linker.md" "$bl"
+assert_contains "--backlinks names a page by file name or title too" "notes/linker.md" \
+  "$($Q --root "$SE" --backlinks 'Service Level Objectives')"
+assert_contains "--backlinks shows the linking line" "L8: See [[Release Train]]" "$bl"
+assert "--backlinks on an unknown page exits 2" "2" \
+  "$($Q --root "$SE" --backlinks no-such-page >/dev/null 2>&1; echo $?)"
+nb=$($Q --root "$SE" --neighbors --limit 1 escalation pager)
+assert_contains "--neighbors adds a page linking to a hit" "linked from concepts/on-call-rotation.md" "$nb"
 rm -rf "$(dirname "$SE")"
 
 echo "--- gate fails on a broken link ---"
@@ -1653,7 +1700,7 @@ printf -- '# memory\nwidget calibration widget calibration widget calibration\n'
   > "$CORP/projects/repo/memory/widget.md"
 git -C "$CORP" add -A >/dev/null 2>&1
 git -C "$CORP" commit -qm seed
-top=$($Q --root "$CORP" --limit 1 widget calibration | awk '{print $2}')
+top=$($Q --root "$CORP" --brief --limit 1 widget calibration | awk '{print $2}')
 assert "search ranks the wiki page over tooling and memory" "concepts/widget.md" "$top"
 noise=$($Q --root "$CORP" --limit 10 widget calibration | grep -c 'skills/\|/memory/')
 assert "tooling and memory are absent from search results" "0" "$noise"

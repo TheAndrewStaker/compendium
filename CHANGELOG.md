@@ -6,6 +6,15 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ### Added
 
+- `wiki-query` shows, per hit, the best-matching line with its number and heading and which fields
+  matched which query words; `--json` and `--brief` output; `--path` and `--since` filters (the later of
+  the frontmatter date and the last git commit); `--backlinks PAGE`; `--neighbors` adds pages linking to
+  the hits. Ranking stems words (Porter2, stdlib), drops stop words, joins hyphenated words, reads
+  block-list tags and aliases, and credits a page whose title holds the query's words. Text output
+  says how many matches the limit left out.
+- `tests/search-eval`: a labelled retrieval eval (fixture wiki and 24 questions) run by `tests/run.sh`
+  with recall@5 and MRR floors; `wiki-eval --query-tool`, `--min-mrr` and per-category scores.
+
 - `brief` skill and `bin/wiki-brief-facts`: a read-only briefing on one initiative from its recorded
   position, its age against `next_stale_days`, journal lines and commits since, and each `repos:`
   repository's commits (found under `repos_root`). With no slug it resolves the initiative bound to the
