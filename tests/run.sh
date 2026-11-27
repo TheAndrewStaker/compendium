@@ -148,6 +148,21 @@ puretop=$(printf '%s\n' "$puredr" | head -1 | awk '{print $2}')
 assert "superseded_downrank: 1.0 restores pure BM25 order" "concepts/old.md" "$puretop"
 rm -rf "$(dirname "$DR")"
 
+echo "--- query: labelled retrieval eval (tests/search-eval) ---"
+# A committed fixture wiki and labelled questions (title, stemming, acronym, paraphrase and
+# title-vs-body cases). The floors are the measured scores: a ranking change that loses recall
+# or MRR fails here. Raise them when a change measurably helps.
+SE="$(mktemp -d)/wiki"
+cp -R "$ROOT/tests/search-eval/wiki" "$SE"
+git -C "$SE" init -q
+git -C "$SE" add -A >/dev/null 2>&1
+git -C "$SE" -c user.name=t -c user.email=t@t commit -qm seed
+seval=$(python3 "$ROOT/bin/wiki-eval" --root "$SE" --cases "$ROOT/tests/search-eval/cases.json" \
+  --k 5 --min-recall 0.875 --min-mrr 0.75); rc=$?
+printf '%s\n' "$seval" | head -1
+assert "labelled eval meets its recall@5 and MRR floors" "0" "$rc"
+rm -rf "$(dirname "$SE")"
+
 echo "--- gate fails on a broken link ---"
 cat > "$W/notes/orphan.md" <<'EOF'
 ---
