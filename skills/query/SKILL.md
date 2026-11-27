@@ -19,7 +19,8 @@ and to *grow* it, so the next query is cheaper. Resolve the wiki root from
 2. **Locate with `wiki-query`** (deterministic lexical search; invoke via `python3` for portability,
    the same way the hooks are called):
    ```bash
-   python3 "$WIKI_ROOT/bin/wiki-query" <terms>                 # ranked pages, best line, why matched
+   python3 "$WIKI_ROOT/bin/wiki-query" <terms>                 # ranked pages, one row each
+   python3 "$WIKI_ROOT/bin/wiki-query" --detail <terms>        # plus best line and why matched
    python3 "$WIKI_ROOT/bin/wiki-query" --type concept <terms>  # filter by frontmatter type
    python3 "$WIKI_ROOT/bin/wiki-query" --tag <tag> <terms>
    python3 "$WIKI_ROOT/bin/wiki-query" --path notes/ <terms>   # only pages under a folder
@@ -27,8 +28,9 @@ and to *grow* it, so the next query is cheaper. Resolve the wiki root from
    python3 "$WIKI_ROOT/bin/wiki-query" --neighbors <terms>     # pages the top hits link to or from
    python3 "$WIKI_ROOT/bin/wiki-query" --backlinks <page>      # pages that link to <page>
    ```
-   Each hit shows its best-matching line (`L<n> [heading]`) and which fields matched which words, so
-   you can choose what to open; `--brief` drops those lines and `--json` returns the same as one object.
+   The default prints one row per hit (score, path, type, title), safe to pipe. `--detail` adds each
+   hit's best-matching line (`L<n> [heading]`), which fields matched which words, and how many matches
+   the limit left out, so you can choose what to open; `--json` returns all of it as one object.
    Words are stemmed, so search the topic in your own words, then try a synonym or the page's likely
    title if the first search misses.
 3. **Link-walk** from the top hits (relative-md links) to gather the full picture; read the pages, not just

@@ -7,8 +7,8 @@ to locate specific pages, then link-walks and cites.
 
 Usage:
     wiki-query [--root DIR] [--type T]... [--tag T]... [--path DIR]... [--since DATE]
-               [--neighbors] [--limit N] [--brief | --json] QUERY...
-    wiki-query --backlinks PAGE [--root DIR] [--json]   # pages that link to PAGE
+               [--neighbors] [--limit N] [--brief | --detail | --json] QUERY...
+    wiki-query --backlinks PAGE [--root DIR] [--detail | --json]   # pages that link to PAGE
     wiki-query --catalog [--root DIR]                   # (re)build catalog.tsv and exit
 
 Root resolution: --root, else the wiki this copy is vendored into, else $CLAUDE_PLUGIN_OPTION_WIKI_ROOT, else $WIKI_ROOT, else ~/wiki.
@@ -29,9 +29,12 @@ Superseded pages (superseded_by: or Status: Superseded) and archived pages (arch
 their final score multiplied by wiki.config.json's superseded_downrank (default 0.4, 1.0
 disables it) and are tagged [superseded] or [archive] in the printed results.
 
-Each result prints its score, path, type and title, then (unless --brief) the best-matching line
-with its line number and heading, and which fields matched which query words. --json prints the
-same as one object. --since keeps pages dated on or after DATE: the later of the frontmatter date
+Each result prints one row: score, path, type and title; neighbors follow as 0.00 rows. That is
+the whole default stdout, so `awk '{print $2}'` reads paths (--brief names the same form).
+--detail adds, under each row, the best-matching line with its line number and heading and which
+fields matched which query words, then how many matches the limit left out. --json prints all
+of it as one object. An exact title or alias match is read from the whole query, stop words
+included, so a page titled "IT" is found by `IT`. --since keeps pages dated on or after DATE: the later of the frontmatter date
 (updated, timestamp, date) and the page's last git commit.
 """
 import argparse
@@ -43,6 +46,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 
 
 def own_wiki():
@@ -84,20 +88,18 @@ what when where which while who whom why will with would you your yours yourself
 
 
 # --- Porter2 (Snowball English) stemmer -------------------------------------------------------
-# Written from the published algorithm (snowballstem.org/algorithms/english/stemmer.html,
-# BSD-licensed), including the Snowball 2.x revisions. Lowercase ASCII words only; anything else
-# passes through unchanged.
+# Written from Snowball 3.0.0's algorithms/english.sbl (BSD-licensed), the version tests/run.sh
+# checks stems against. Lowercase ASCII words only; anything else passes through unchanged.
 
 _V = set("aeiouy")
 _DOUBLES = ("bb", "dd", "ff", "gg", "mm", "nn", "pp", "rr", "tt")
 _LI_END = set("cdeghkmnrt")
 _EXC1 = {"skis": "ski", "skies": "sky", "idly": "idl", "gently": "gentl", "ugly": "ugli",
          "early": "earli", "only": "onli", "singly": "singl", "sky": "sky", "news": "news",
-         "howe": "howe", "atlas": "atlas", "cosmos": "cosmos", "bias": "bias", "andes": "andes",
-         "dying": "die", "lying": "lie", "tying": "tie"}
-_EXC2 = {"inning", "outing", "canning", "herring", "earring", "proceed", "exceed", "succeed"}
+         "howe": "howe", "atlas": "atlas", "cosmos": "cosmos", "bias": "bias", "andes": "andes"}
+_EED_KEEP = {"proc", "exc", "succ"}     # proceed, exceed, succeed (and -eedly) stay whole
 _PREFIXES = ("gener", "commun", "arsen", "past", "univers", "later", "emerg", "organ")
-_ING_KEEP = {"inn", "out", "cann", "herr", "earr", "even"}
+_ING_KEEP = {"inn", "out", "cann", "herr", "earr", "even"}   # inning, evening: "-ing" only
 _STEP2 = (("ization", "ize"), ("ational", "ate"), ("fulness", "ful"), ("ousness", "ous"),
           ("iveness", "ive"), ("tional", "tion"), ("ogist", "og"), ("biliti", "ble"),
           ("lessli", "less"), ("entli", "ent"), ("ation", "ate"), ("alism", "al"),
@@ -150,18 +152,15 @@ def _porter2(w):
     elif w.endswith("s") and not w.endswith(("us", "ss")):
         if any(c in _V for c in w[:-2]):
             w = w[:-1]
-    if w in _EXC2:
-        return w
-
     if w.endswith(("eedly", "eed")):                               # step 1b
         suf = "eedly" if w.endswith("eedly") else "eed"
-        if len(w) - len(suf) >= r1:
+        if w[:-len(suf)] not in _EED_KEEP and len(w) - len(suf) >= r1:
             w = w[:-len(suf)] + "ee"
     else:
         for suf in ("ingly", "edly", "ing", "ed"):
             if w.endswith(suf):
                 base = w[:-len(suf)]
-                if suf in ("ing", "ingly") and base in _ING_KEEP:
+                if suf == "ing" and base in _ING_KEEP:
                     break
                 if suf == "ing" and len(base) == 2 and base[0] not in _V and base[1] == "y":
                     w = base[0] + "ie"
@@ -172,7 +171,7 @@ def _porter2(w):
                         w += "e"
                     elif w.endswith(_DOUBLES) and w[:-2] not in ("a", "e", "o"):
                         w = w[:-1]
-                    elif not w.endswith(_DOUBLES) and r1 >= len(w) and _short_syllable_end(w):
+                    elif not w.endswith(_DOUBLES) and r1 == len(w) and _short_syllable_end(w):
                         w += "e"
                 break
 
@@ -316,36 +315,69 @@ def git_files(kb):
 
 def frontmatter(text):
     """(fields, body, line number the body starts on). A key with no value followed by
-    `- item` lines is a block list, returned as `[a, b]` so listish() reads both forms."""
+    `- item` lines is a block list, returned as a Python list of its whole entries; blank and
+    comment-only lines may sit between the key and its items."""
     m = re.match(r"^---\n(.*?)\n---\n?", text, re.S)
     if not m:
         return {}, text, 1
-    fm, items, key = {}, {}, None
+    fm, key = {}, None
     for line in m.group(1).split("\n"):
         km = re.match(r"^(\w[\w-]*):\s*(.*)$", line)
         if km:
             key = km.group(1)
             fm[key] = km.group(2).strip()
             continue
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
         item = re.match(r"^\s*-\s+(.*)$", line)
-        if item and key and fm.get(key) == "":
-            items.setdefault(key, []).append(item.group(1).strip())
+        if item and key and (fm.get(key) == "" or isinstance(fm.get(key), list)):
+            if not isinstance(fm[key], list):
+                fm[key] = []
+            fm[key].append(unquote(item.group(1)))
         elif not line.startswith((" ", "\t")):
             key = None
-    for k, vals in items.items():
-        fm[k] = "[" + ", ".join(vals) + "]"
     return fm, text[m.end():], m.group(0).count("\n") + 1
+
+
+def scalar(fm, key):
+    """A frontmatter value as text (a block list reads as its entries joined)."""
+    val = fm.get(key, "")
+    return ", ".join(val) if isinstance(val, list) else val
+
+
+def split_flow(val):
+    """Split a flow list's inside at commas outside quotes."""
+    out, cur, quote = [], [], None
+    for ch in val:
+        if quote:
+            if ch == quote:
+                quote = None
+            cur.append(ch)
+        elif ch in "\"'":
+            quote = ch
+            cur.append(ch)
+        elif ch == ",":
+            out.append("".join(cur))
+            cur = []
+        else:
+            cur.append(ch)
+    out.append("".join(cur))
+    return out
 
 
 def listish(val):
     if not val:
         return []
-    val = val.strip().strip("[]")
-    return [x.strip().strip("\"'") for x in val.split(",") if x.strip()]
+    if isinstance(val, list):
+        return [x for x in val if x]
+    val = val.strip()
+    if val.startswith("[") and val.endswith("]"):
+        val = val[1:-1]
+    return [unquote(x) for x in split_flow(val) if x.strip()]
 
 
 def unquote(s):
-    s = s.strip()
+    s = s.strip() if isinstance(s, str) else ", ".join(s)
     return s[1:-1] if len(s) >= 2 and s[0] == s[-1] and s[0] in "\"'" else s
 
 
@@ -353,6 +385,29 @@ HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*#*$")
 FENCE = re.compile(r"^\s*(```|~~~)")
 MD_LINK = re.compile(r"\]\(<?([^)#\s>]+)")
 WIKILINK = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]")
+INLINE_CODE = re.compile(r"`[^`]*`")
+
+
+def link_lines(text, path):
+    """[(kind, target, line number)] for each link outside fenced blocks and inline code
+    (as hooks/graph-check.py reads them): kind "md" with a wiki-relative path, or "wiki" with
+    the [[name]] as written."""
+    out, in_fence, d = [], False, os.path.dirname(path)
+    for n, line in enumerate(text.split("\n"), 1):
+        if FENCE.match(line):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        line = INLINE_CODE.sub("", line)
+        for t in MD_LINK.findall(line):
+            if t.startswith(("http", "mailto", "tel", "ftp")) or ":" in t:
+                continue
+            tgt = t.lstrip("/") if t.startswith("/") else os.path.normpath(os.path.join(d, t)).replace(os.sep, "/")
+            out.append(("md", tgt, n))
+        for w in WIKILINK.findall(line):
+            out.append(("wiki", w.strip(), n))
+    return out
 ISO_DATE = re.compile(r"(\d{4}-\d{2}-\d{2})")
 
 
@@ -365,23 +420,16 @@ def build_index(kb):
         except OSError:
             continue
         fm, body, body_line = frontmatter(text)
-        title = unquote(fm.get("title", "")) or os.path.basename(f)[:-3]
+        title = unquote(scalar(fm, "title")) or os.path.basename(f)[:-3]
         tags = listish(fm.get("tags"))
         aliases = listish(fm.get("aliases"))
-        desc = unquote(fm.get("description", ""))
+        desc = unquote(scalar(fm, "description"))
         fields = {"title": title, "aliases": " ".join(aliases), "tags": " ".join(tags),
                   "description": desc, "body": body}
         tf = collections.Counter()
         for name, weight in WEIGHTS.items():
             for t, n in term_counts(fields[name]).items():
                 tf[t] += weight * n
-        links = set()
-        d = os.path.dirname(f)
-        for t in MD_LINK.findall(text):
-            if t.startswith(("http", "mailto", "tel", "ftp")) or ":" in t:
-                continue
-            tgt = t.lstrip("/") if t.startswith("/") else os.path.normpath(os.path.join(d, t)).replace(os.sep, "/")
-            links.add(tgt)
         # rank_tag: why a page is down-ranked, shown in output so an agent knows it
         # isn't the current word on the topic. archive/ is unambiguous from the path
         # alone; superseded_by:/Status: Superseded needs the frontmatter/body check.
@@ -393,15 +441,14 @@ def build_index(kb):
             rank_tag = None
         fm_date = None
         for key in DATE_KEYS:
-            dm = ISO_DATE.search(fm.get(key, ""))
+            dm = ISO_DATE.search(scalar(fm, key))
             if dm:
                 fm_date = max(fm_date or "", dm.group(1))
         docs.append({
-            "path": f, "type": unquote(fm.get("type", "")), "title": title, "tags": tags,
-            "aliases": aliases, "timestamp": fm.get("timestamp", ""),
+            "path": f, "type": unquote(scalar(fm, "type")), "title": title, "tags": tags,
+            "aliases": aliases, "timestamp": scalar(fm, "timestamp"),
             "description": desc, "tf": tf, "len": sum(tf.values()), "fields": fields,
-            "body_line": body_line, "links": links,
-            "wikilinks": {w.strip() for w in WIKILINK.findall(text)},
+            "body_line": body_line, "link_lines": link_lines(text, f),
             "rank_tag": rank_tag, "fm_date": fm_date,
             "title_terms": terms(title + " " + " ".join(aliases)),
         })
@@ -410,28 +457,26 @@ def build_index(kb):
 
 
 def resolve_links(docs):
-    """Give every doc `out` (pages it links to) and `inbound` (pages linking to it), counting
-    relative Markdown links and [[wikilinks]] resolved by path, file name, title or alias."""
+    """Give every doc `out` ({page it links to: first line linking there}) and `inbound` (pages
+    linking to it), counting relative Markdown links and [[wikilinks]] resolved by path, file
+    name, title or alias. An ambiguous name resolves to the first path in sort order."""
     by_path = {d["path"]: d for d in docs}
-    by_name = collections.defaultdict(list)
-    for d in docs:
+    by_name = {}
+    for d in sorted(docs, key=lambda x: x["path"]):
         names = {d["path"][:-3].lower(), os.path.basename(d["path"])[:-3].lower(), d["title"].lower()}
         names |= {a.lower() for a in d["aliases"]}
         for n in names:
-            by_name[n].append(d["path"])
+            by_name.setdefault(n, d["path"])
     for d in docs:
-        out = set()
-        for t in d["links"]:
-            if t in by_path:
-                out.add(t)
-            elif t + ".md" in by_path:
-                out.add(t + ".md")
-        for w in d["wikilinks"]:
-            key = w.lower()[:-3] if w.lower().endswith(".md") else w.lower()
-            hits = sorted(by_name.get(key, []))
-            if hits:
-                out.add(hits[0])
-        out.discard(d["path"])
+        out = {}
+        for kind, t, line in d["link_lines"]:
+            if kind == "md":
+                tgt = t if t in by_path else (t + ".md" if t + ".md" in by_path else None)
+            else:
+                key = t.lower()[:-3] if t.lower().endswith(".md") else t.lower()
+                tgt = by_name.get(key)
+            if tgt and tgt != d["path"]:
+                out.setdefault(tgt, line)
         d["out"] = out
         d["inbound"] = set()
     for d in docs:
@@ -441,7 +486,9 @@ def resolve_links(docs):
 
 def git_dates(kb):
     """Each tracked path's last commit date (YYYY-MM-DD), from one git log pass."""
-    out = subprocess.run(["git", "log", "--format=%x00%cs", "--name-only", "--", "*.md"],
+    # --relative: paths relative to the wiki root, as git ls-files gives them, even when the
+    # wiki is a subdirectory of its repository.
+    out = subprocess.run(["git", "log", "--relative", "--format=%x00%cs", "--name-only", "--", "*.md"],
                          cwd=kb, capture_output=True, text=True).stdout
     dates, current = {}, None
     for line in out.splitlines():
@@ -453,15 +500,26 @@ def git_dates(kb):
 
 
 def write_catalog(kb, docs):
+    """Write catalog.tsv whole: to a temporary file beside it, then os.replace(), so a reader
+    or a concurrent query never sees a partial or mixed catalog."""
     path = os.path.join(kb, "catalog.tsv")
-    with open(path, "w", encoding="utf-8") as fh:
-        fh.write("path\ttype\ttitle\ttags\taliases\ttimestamp\tdescription\n")
-        for d in sorted(docs, key=lambda x: x["path"]):
-            fh.write("\t".join([
-                d["path"], d["type"], d["title"], ",".join(d["tags"]),
-                ",".join(d["aliases"]), d["timestamp"],
-                d["description"].replace("\t", " "),
-            ]) + "\n")
+    fd, tmp = tempfile.mkstemp(prefix=".catalog.", suffix=".tmp", dir=kb)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write("path\ttype\ttitle\ttags\taliases\ttimestamp\tdescription\n")
+            for d in sorted(docs, key=lambda x: x["path"]):
+                fh.write("\t".join([
+                    d["path"], d["type"], d["title"], ",".join(d["tags"]),
+                    ",".join(d["aliases"]), d["timestamp"],
+                    d["description"].replace("\t", " "),
+                ]) + "\n")
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
     return path
 
 
@@ -478,12 +536,14 @@ def query_terms(query):
     return asked
 
 
-def bm25(docs, asked, idx_docs=None, downrank=1.0):
+def bm25(docs, asked, idx_docs=None, downrank=1.0, phrase=""):
     """Ranked [(score, doc)] for docs. IDF and average length come from idx_docs (the whole
-    wiki), so a filter narrows the results without changing how terms weigh."""
+    wiki), so a filter narrows the results without changing how terms weigh. `phrase` is the
+    whole query normalized, stop words kept: a page whose title or an alias is exactly that
+    qualifies even when no lexical term survives (a page titled "IT")."""
     idx_docs = docs if idx_docs is None else idx_docs
     N = len(idx_docs)
-    if not N or not docs or not asked:
+    if not N or not docs or not (asked or phrase):
         return []
     dfreq = collections.Counter()
     for d in idx_docs:
@@ -493,7 +553,6 @@ def bm25(docs, asked, idx_docs=None, downrank=1.0):
     idf = {t: math.log(1 + (N - dfreq[t] + 0.5) / (dfreq[t] + 0.5)) for t in asked}
     idf_total = sum(idf.values()) or 1.0
     avg_len = sum(d["len"] for d in idx_docs) / N
-    phrase = " ".join(words(" ".join(asked.values())))
     scored = []
     for d in docs:
         score, dl = 0.0, d["len"] or 1
@@ -501,16 +560,20 @@ def bm25(docs, asked, idx_docs=None, downrank=1.0):
             freq = d["tf"].get(t)
             if freq:
                 score += idf[t] * (freq * (K1 + 1)) / (freq + K1 * (1 - B + B * dl / avg_len))
-        if score <= 0:
+        exact = bool(phrase) and (phrase == " ".join(words(d["title"]))
+                                  or any(phrase == " ".join(words(a)) for a in d["aliases"]))
+        if score <= 0 and not exact:
             continue
-        if phrase and (phrase == " ".join(words(d["title"]))
-                       or any(phrase == " ".join(words(a)) for a in d["aliases"])):
+        if exact:
             score += TITLE_BONUS
         score += TITLE_COVERAGE * sum(v for t, v in idf.items() if t in d["title_terms"]) / idf_total
         # final score: superseded/archived pages are down-weighted so a live page on
-        # the same terms outranks the stale one instead of tying on raw BM25.
+        # the same terms outranks the stale one instead of tying on raw BM25; a zero
+        # down-rank excludes them.
         if d["rank_tag"] and downrank != 1.0:
             score *= downrank
+        if score <= 0:
+            continue
         scored.append((score, d))
     scored.sort(key=lambda x: (-x[0], x[1]["path"]))
     return scored
@@ -620,24 +683,19 @@ def find_page(docs, name):
     return None
 
 
-def backlinks(docs, name, as_json):
+def backlinks(docs, name, as_json, detail):
     target = find_page(docs, name)
     if target is None:
         print(f"wiki-query: no page named {name!r} (give a path, file name, title or alias)", file=sys.stderr)
         return 2
     by_path = {d["path"]: d for d in docs}
-    names = {os.path.basename(target["path"])[:-3].lower(), target["title"].lower()}
-    names |= {a.lower() for a in target["aliases"]}
     rows = []
     for src in sorted(target["inbound"]):
         d = by_path[src]
-        line_no, text = None, ""
-        for n, line in enumerate(d["fields"]["body"].split("\n")):
-            low = line.lower()
-            if any(f"{x}.md" in low or f"[[{x}" in low for x in names):
-                line_no, text = d["body_line"] + n, re.sub(r"\s+", " ", line).strip()[:SNIPPET]
-                break
-        rows.append({"path": src, "type": d["type"], "title": d["title"], "line": line_no, "snippet": text})
+        line_no = d["out"][target["path"]]
+        text = read_line(d, line_no)
+        rows.append({"path": src, "type": d["type"], "title": d["title"], "line": line_no,
+                     "snippet": re.sub(r"\s+", " ", text).strip()[:SNIPPET]})
     if as_json:
         print(json.dumps({"page": target["path"], "backlinks": rows}, indent=2))
         return 0
@@ -647,9 +705,18 @@ def backlinks(docs, name, as_json):
     for r in rows:
         type_tag = f" [{r['type']}]" if r["type"] else ""
         print(f"{r['path']}{type_tag}  {r['title']}")
-        if r["line"]:
+        if detail:
             print(f"        L{r['line']}: {r['snippet']}")
     return 0
+
+
+def read_line(d, line_no):
+    """Line `line_no` (1-based, counted from the top of the file) of a page."""
+    if line_no >= d["body_line"]:
+        lines = d["fields"]["body"].split("\n")
+        i = line_no - d["body_line"]
+        return lines[i] if i < len(lines) else ""
+    return ""
 
 
 def main():
@@ -663,8 +730,12 @@ def main():
     ap.add_argument("--neighbors", action="store_true", help="add pages the top hits link to or from")
     ap.add_argument("--backlinks", metavar="PAGE", help="list the pages that link to PAGE")
     ap.add_argument("--limit", type=int, default=10)
-    ap.add_argument("--brief", action="store_true", help="one line per result, no snippet")
-    ap.add_argument("--json", action="store_true", help="print one JSON object")
+    out_mode = ap.add_mutually_exclusive_group()
+    out_mode.add_argument("--brief", action="store_true",
+                          help="one row per result (the default; kept for scripts that name it)")
+    out_mode.add_argument("--detail", action="store_true",
+                          help="add each result's best line and matched fields, and the omitted count")
+    out_mode.add_argument("--json", action="store_true", help="print one JSON object")
     ap.add_argument("--catalog", action="store_true")
     ap.add_argument("--health", action="store_true")
     a = ap.parse_args()
@@ -689,7 +760,7 @@ def main():
         print(f"wrote {cat} ({len(docs)} pages)")
         return 0
     if a.backlinks:
-        return backlinks(docs, a.backlinks, a.json)
+        return backlinks(docs, a.backlinks, a.json, a.detail)
     if not a.query:
         print("wiki-query: no query terms (use --catalog to just rebuild the catalog)", file=sys.stderr)
         return 2
@@ -713,8 +784,9 @@ def main():
         pool = [d for d in pool if (dates[d["path"]] or "") >= a.since]
 
     asked = query_terms(" ".join(a.query))
+    phrase = " ".join(words(" ".join(a.query)))
     downrank = superseded_downrank(load_wiki_config(kb))
-    ranked = bm25(pool, asked, idx_docs=docs, downrank=downrank)
+    ranked = bm25(pool, asked, idx_docs=docs, downrank=downrank, phrase=phrase)
     top = ranked[:a.limit]
     more = len(ranked) - len(top)
 
@@ -730,11 +802,13 @@ def main():
                         neighbors.append((by_path[p], rel, d["path"]))
 
     results = []
+    explain = a.json or a.detail
     for rank, (score, d) in enumerate(top, 1):
-        line, heading, snippet = locate(d, asked)
         row = {"rank": rank, "score": round(score, 2), "path": d["path"], "type": d["type"],
-               "title": d["title"], "rank_tag": d["rank_tag"], "line": line, "heading": heading,
-               "snippet": snippet, "matched": why(d, asked), "linked_from": len(d["inbound"])}
+               "title": d["title"], "rank_tag": d["rank_tag"], "linked_from": len(d["inbound"])}
+        if explain:     # snippets and reasons cost a pass over the body; only when shown
+            line, heading, snippet = locate(d, asked)
+            row.update({"line": line, "heading": heading, "snippet": snippet, "matched": why(d, asked)})
         if a.since:
             row["date"] = dates.get(d["path"])
         results.append(row)
@@ -757,16 +831,17 @@ def main():
         type_tag = f" [{r['type']}]" if r["type"] else ""
         rank_tag = f" [{r['rank_tag']}]" if r["rank_tag"] else ""
         print(f"{r['score']:6.2f}  {r['path']}{type_tag}{rank_tag}  {r['title']}")
-        if a.brief:
+        if not a.detail:
             continue
         if r["line"]:
             where = f"L{r['line']}" + (f" [{r['heading']}]" if r["heading"] else "")
             print(f"        {where}: {r['snippet']}")
-        print("        matched: " + "; ".join(f"{k} {', '.join(v)}" for k, v in r["matched"].items()))
+        if r["matched"]:
+            print("        matched: " + "; ".join(f"{k} {', '.join(v)}" for k, v in r["matched"].items()))
     for n, rel, of in neighbors:
         type_tag = f" [{n['type']}]" if n["type"] else ""
         print(f"  0.00  {n['path']}{type_tag}  {n['title']}  ~neighbor ({rel} {of})")
-    if more:
+    if more and a.detail:
         print(f"({more} more matching pages; raise --limit or narrow with --type, --path or --since)")
     return 0
 

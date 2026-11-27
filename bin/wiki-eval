@@ -7,14 +7,6 @@ import subprocess
 import sys
 
 
-def is_score(token):
-    try:
-        float(token)
-        return True
-    except ValueError:
-        return False
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", required=True)
@@ -59,9 +51,8 @@ def main():
         if completed.returncode:
             print(completed.stderr, file=sys.stderr)
             return 2
-        # A result line starts with its score; the lines under it (snippet, reasons) do not.
-        ranked = [line.split(maxsplit=2)[1] for line in completed.stdout.splitlines()
-                  if len(line.split()) >= 2 and is_score(line.split()[0])]
+        # wiki-query's default stdout is one row per result: score, path, type, title.
+        ranked = [line.split(maxsplit=2)[1] for line in completed.stdout.splitlines() if len(line.split()) >= 2]
         rank = next((index + 1 for index, path in enumerate(ranked) if path in expected), None)
         results.append({
             "id": case.get("id", str(number)),

@@ -6,12 +6,15 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ### Added
 
-- `wiki-query` shows, per hit, the best-matching line with its number and heading and which fields
-  matched which query words; `--json` and `--brief` output; `--path` and `--since` filters (the later of
-  the frontmatter date and the last git commit); `--backlinks PAGE`; `--neighbors` adds pages linking to
-  the hits. Ranking stems words (Porter2, stdlib), drops stop words, joins hyphenated words, reads
-  block-list tags and aliases, and credits a page whose title holds the query's words. Text output
-  says how many matches the limit left out.
+- `wiki-query --detail` shows, per hit, the best-matching line with its number and heading, which
+  fields matched which query words, and how many matches the limit left out; the default stdout stays
+  one ranked row per hit. `--json` output; `--path` and `--since` filters (the later of the frontmatter
+  date and the last git commit, also for a wiki in a repository subdirectory); `--backlinks PAGE`
+  (links outside code, with each link's line under `--detail`); `--neighbors` adds pages linking to the
+  hits. Ranking stems words (Porter2, Snowball 3.0.0, stdlib), drops stop words, joins hyphenated
+  words, reads block-list tags and aliases, and credits a page whose title holds the query's words; an
+  exact title or alias match reads the whole query, stop words included. `catalog.tsv` is written to a
+  temporary file and renamed into place.
 - `tests/search-eval`: a labelled retrieval eval (fixture wiki and 24 questions) run by `tests/run.sh`
   with recall@5 and MRR floors; `wiki-eval --query-tool`, `--min-mrr` and per-category scores.
 

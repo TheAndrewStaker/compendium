@@ -146,6 +146,8 @@ printf '{"superseded_downrank": 1.0}\n' > "$DR/wiki.config.json"
 puredr=$($Q --root "$DR" --limit 10 zephyr calibration)
 puretop=$(printf '%s\n' "$puredr" | head -1 | awk '{print $2}')
 assert "superseded_downrank: 1.0 restores pure BM25 order" "concepts/old.md" "$puretop"
+printf '{"superseded_downrank": 0}\n' > "$DR/wiki.config.json"
+assert "superseded_downrank: 0 excludes stale pages" "(no matches)" "$($Q --root "$DR" ancient)"
 rm -rf "$(dirname "$DR")"
 
 echo "--- query: labelled retrieval eval (tests/search-eval) ---"
@@ -162,16 +164,22 @@ seval=$(python3 "$ROOT/bin/wiki-eval" --root "$SE" --cases "$ROOT/tests/search-e
 printf '%s\n' "$seval" | head -1
 assert "labelled eval meets its recall@5 and MRR floors" "0" "$rc"
 
-echo "--- query: snippets, reasons, JSON, filters, links ---"
+echo "--- query: default rows, --detail, JSON, filters, links ---"
+# The default stdout is one ranked row per result and nothing else, so `awk '{print $2}'`
+# reads paths; the snippet, reasons and omitted count are opt-in with --detail.
 out=$($Q --root "$SE" --limit 1 how are releases deployed)
 assert "stemming: 'deployed' and 'releases' find the release page" "concepts/release-train.md" \
   "$(printf '%s\n' "$out" | head -1 | awk '{print $2}')"
-assert_contains "a result shows its best line, numbered, under its heading" \
-  "[How a deploy happens]:" "$out"
-assert_contains "a result says which fields matched which words" "matched: title releases" "$out"
-assert_contains "truncation is visible" "more matching pages" "$out"
+assert "default output is one row per result, nothing else" "1" "$(printf '%s\n' "$out" | wc -l | tr -d ' ')"
+assert "default output pipes to one path" "concepts/release-train.md" \
+  "$($Q --root "$SE" --limit 1 release train | awk '{print $2}')"
+detail=$($Q --root "$SE" --detail --limit 1 how are releases deployed)
+assert_contains "--detail shows the best line, numbered, under its heading" \
+  "[How a deploy happens]:" "$detail"
+assert_contains "--detail says which fields matched which words" "matched: title releases" "$detail"
+assert_contains "--detail says how many matches the limit left out" "more matching pages" "$detail"
 brief=$($Q --root "$SE" --brief --limit 3 release train)
-assert "--brief prints one line per result" "3" "$(printf '%s\n' "$brief" | grep -c '^ *[0-9][0-9.]* ')"
+assert "--brief prints one line per result and no omitted count" "3" "$(printf '%s\n' "$brief" | wc -l | tr -d ' ')"
 assert "--brief prints no snippet lines" "0" "$(printf '%s\n' "$brief" | grep -c 'matched:')"
 top=$($Q --root "$SE" --limit 1 cooldown projects | head -1 | awk '{print $2}')
 assert "a hyphenated word also matches joined" "initiatives/cooldown-2026-winter.md" "$top"
@@ -181,34 +189,89 @@ assert "--json carries path, line, heading and matched fields" \
   "concepts/error-budget.md 9 Error Budget body,title" "$jtop"
 jmore=$(printf '%s' "$js" | python3 -c 'import json,sys; r=json.load(sys.stdin); print(r["more"] > 0, len(r["results"]))')
 assert "--json reports how many matches it left out" "True 2" "$jmore"
-pth=$($Q --root "$SE" --brief --path reference/ --path decisions calendar sync database | awk '{print $2}' | cut -d/ -f1 | sort -u | tr '\n' ' ')
+pth=$($Q --root "$SE" --path reference/ --path decisions calendar sync database | awk '{print $2}' | cut -d/ -f1 | sort -u | tr '\n' ' ')
 assert "--path keeps pages under the named folders" "decisions reference " "$pth"
-since=$($Q --root "$SE" --brief --since 2026-09-01 --limit 50 release train | awk '{print $2}' | sort | tr '\n' ' ')
+since=$($Q --root "$SE" --since 2026-09-01 --limit 50 release train | awk '{print $2}' | sort | tr '\n' ' ')
 assert_contains "--since keeps a page dated after the date" "concepts/on-call-rotation.md" "$since"
 assert "--since drops a page dated before it" "0" "$(printf '%s' "$since" | grep -c 'concepts/release-train.md')"
 assert "--since rejects a malformed date" "2" "$($Q --root "$SE" --since 'last week' x >/dev/null 2>&1; echo $?)"
+# Exact title and alias matching reads the whole query, stop words included.
+printf -- '---\ntype: entity\ntitle: IT\n---\nThe team that runs laptops and accounts.\n' > "$SE/entities/it.md"
+printf -- '---\ntype: concept\ntitle: Call Rotation\n---\nCall rotation call rotation for the support desk phones.\n' \
+  > "$SE/concepts/call-rotation.md"
 # a page with no frontmatter date is dated by its last commit
 printf -- '---\ntype: notes\ntitle: Undated train note\n---\nThe release train needs a new captain rota.\n' \
   > "$SE/notes/undated.md"
-printf -- '---\ntype: notes\ntitle: Linker\ntags:\n  - linking\n  - wikilinks\n---\nSee [[Release Train]] and [[service-level-objectives|our SLOs]].\n' \
+# blank and comment lines may sit inside a block list
+printf -- '---\ntype: notes\ntitle: Linker\ntags:\n\n  # kinds\n  - linking\n  - wikilinks\n---\nSee [[Release Train]] and [[service-level-objectives|our SLOs]].\nAlso [[Widgets, Inc.]] and [[Acme, Ltd.]].\n' \
   > "$SE/notes/linker.md"
+printf -- '---\ntype: entity\ntitle: Widget Maker\naliases:\n  - "Widgets, Inc."\n---\nMakes widgets.\n' \
+  > "$SE/entities/widget-maker.md"
+printf -- '---\ntype: entity\ntitle: Anvil Maker\naliases: ["Acme, Ltd.", Acme]\n---\nMakes anvils.\n' \
+  > "$SE/entities/anvil-maker.md"
+# a link inside a fence or inline code is an example, not a link; an anchored link is a link
+printf -- '---\ntype: notes\ntitle: Syntax notes\n---\nWrite `[[Release Train]]` to link.\n\n```\n[[Release Train]]\n```\n' \
+  > "$SE/notes/syntax.md"
+printf -- '---\ntype: notes\ntitle: Anchored\n---\nRead [[concepts/release-train#How a deploy happens|the guide]] first.\n' \
+  > "$SE/notes/anchored.md"
 git -C "$SE" add -A >/dev/null 2>&1
 GIT_COMMITTER_DATE=2030-01-02T00:00:00 git -C "$SE" -c user.name=t -c user.email=t@t commit -qm later
-since=$($Q --root "$SE" --brief --since 2029-12-01 --limit 50 release train | awk '{print $2}' | sort | tr '\n' ' ')
-assert "--since dates a page without a frontmatter date by git" "notes/linker.md notes/undated.md " "$since"
-assert "a block-list tag filters like a flow-list tag" "notes/linker.md" \
-  "$($Q --root "$SE" --brief --tag wikilinks release | awk '{print $2}')"
+assert "an exact title of stop words still matches" "entities/it.md" "$($Q --root "$SE" --limit 1 IT | awk '{print $2}')"
+assert "the exact-title bonus reads the whole query" "concepts/on-call-rotation.md" \
+  "$($Q --root "$SE" --limit 1 On Call Rotation | awk '{print $2}')"
+since=$($Q --root "$SE" --since 2029-12-01 --limit 50 release train | awk '{print $2}' | sort | tr '\n' ' ')
+assert "--since dates a page without a frontmatter date by git" "notes/anchored.md notes/linker.md notes/syntax.md notes/undated.md " "$since"
+assert "a block-list tag after a blank line filters like a flow-list tag" "notes/linker.md" \
+  "$($Q --root "$SE" --tag wikilinks release | awk '{print $2}')"
+assert_contains "a quoted block-list alias keeps its comma" "notes/linker.md" \
+  "$($Q --root "$SE" --backlinks 'Widgets, Inc.')"
+assert_contains "a quoted flow-list alias keeps its comma" "notes/linker.md" \
+  "$($Q --root "$SE" --backlinks 'Acme, Ltd.')"
 bl=$($Q --root "$SE" --backlinks concepts/release-train.md)
 assert_contains "--backlinks finds a relative Markdown link" "entities/orrery-web.md" "$bl"
 assert_contains "--backlinks finds a [[wikilink]] by title" "notes/linker.md" "$bl"
+assert "--backlinks prints one row per page" "$(printf '%s\n' "$bl" | grep -c '^[a-z]')" \
+  "$(printf '%s\n' "$bl" | wc -l | tr -d ' ')"
+assert "--backlinks skips links in code" "0" "$(printf '%s\n' "$bl" | grep -c 'notes/syntax.md')"
 assert_contains "--backlinks names a page by file name or title too" "notes/linker.md" \
   "$($Q --root "$SE" --backlinks 'Service Level Objectives')"
-assert_contains "--backlinks shows the linking line" "L8: See [[Release Train]]" "$bl"
+bld=$($Q --root "$SE" --backlinks concepts/release-train.md --detail)
+assert_contains "--backlinks --detail shows the linking line" "L10: See [[Release Train]]" "$bld"
+assert_contains "--backlinks --detail shows an anchored, labelled link's line" \
+  "L5: Read [[concepts/release-train#How a deploy happens|the guide]]" "$bld"
 assert "--backlinks on an unknown page exits 2" "2" \
   "$($Q --root "$SE" --backlinks no-such-page >/dev/null 2>&1; echo $?)"
 nb=$($Q --root "$SE" --neighbors --limit 1 escalation pager)
 assert_contains "--neighbors adds a page linking to a hit" "linked from concepts/on-call-rotation.md" "$nb"
+# the catalog is published whole: a new file replaces the old one, never rewritten in place
+ino1=$(python3 -c 'import os,sys; print(os.stat(sys.argv[1]).st_ino)' "$SE/catalog.tsv")
+$Q --root "$SE" --catalog >/dev/null
+ino2=$(python3 -c 'import os,sys; print(os.stat(sys.argv[1]).st_ino)' "$SE/catalog.tsv")
+assert "the catalog is replaced atomically, not truncated in place" "yes" "$([ "$ino1" != "$ino2" ] && echo yes || echo no)"
+assert "the catalog write leaves no temporary file" "0" "$(ls -a "$SE" | grep -c 'catalog.*tmp')"
 rm -rf "$(dirname "$SE")"
+
+echo "--- query: --since in a wiki that is a repository subdirectory ---"
+NW="$(mktemp -d)"
+mkdir -p "$NW/docs/wiki/notes"
+printf -- '---\ntype: notes\ntitle: Nested train note\n---\nThe release train in a nested wiki.\n' \
+  > "$NW/docs/wiki/notes/nested.md"
+git -C "$NW" init -q && git -C "$NW" add -A >/dev/null 2>&1
+GIT_COMMITTER_DATE=2030-01-02T00:00:00 git -C "$NW" -c user.name=t -c user.email=t@t commit -qm seed
+assert "--since reads git dates for a nested wiki" "notes/nested.md" \
+  "$($Q --root "$NW/docs/wiki" --since 2029-12-01 release train | awk '{print $2}')"
+rm -rf "$NW"
+
+echo "--- query: stems follow Snowball English 3.0.0 ---"
+stems=$(python3 - "$ROOT/bin/wiki-query" <<'PYEOF'
+import importlib.machinery, sys
+q = importlib.machinery.SourceFileLoader("wq", sys.argv[1]).load_module()
+words = "eveningly evening exceedly proceeding innings dying hoping hopping falling generously deployed"
+print(" ".join(q.stem(w) for w in words.split()))
+PYEOF
+)
+assert "Porter2 stems match the Snowball 3.0.0 rules" \
+  "even evening exceed proceed inning die hope hop fall generous deploy" "$stems"
 
 echo "--- gate fails on a broken link ---"
 cat > "$W/notes/orphan.md" <<'EOF'
@@ -1700,7 +1763,7 @@ printf -- '# memory\nwidget calibration widget calibration widget calibration\n'
   > "$CORP/projects/repo/memory/widget.md"
 git -C "$CORP" add -A >/dev/null 2>&1
 git -C "$CORP" commit -qm seed
-top=$($Q --root "$CORP" --brief --limit 1 widget calibration | awk '{print $2}')
+top=$($Q --root "$CORP" --limit 1 widget calibration | awk '{print $2}')
 assert "search ranks the wiki page over tooling and memory" "concepts/widget.md" "$top"
 noise=$($Q --root "$CORP" --limit 10 widget calibration | grep -c 'skills/\|/memory/')
 assert "tooling and memory are absent from search results" "0" "$noise"
