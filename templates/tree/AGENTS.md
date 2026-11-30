@@ -2,7 +2,8 @@
 
 This directory is a compounding knowledge wiki: markdown with YAML frontmatter, versioned in git
 (the Karpathy LLM-Wiki pattern, Google OKF format). Its root is the directory that holds this file;
-below, `<wiki>` means that path.
+below, `<wiki>` means that path. On Windows, run the Python commands with `python` (or `py`) if `python3` is not a real
+interpreter.
 
 - **Consult it first.** On any question the wiki might answer, read `<wiki>/KNOWLEDGE.md` (the entry
   map and conventions), search with `python3 "<wiki>/bin/wiki-query" <terms>`, and cite the pages you

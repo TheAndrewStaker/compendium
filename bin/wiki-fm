@@ -51,7 +51,7 @@ def locate(page, root_arg):
         kb = wikilib.resolve_root(None)
     path = page if os.path.isabs(page) else (page if os.path.isfile(page) else os.path.join(kb, page))
     path = os.path.abspath(path)
-    return kb, path, os.path.relpath(os.path.realpath(path), os.path.realpath(kb))
+    return kb, path, os.path.relpath(os.path.realpath(path), os.path.realpath(kb)).replace(os.sep, "/")
 
 
 def render(value, schema):

@@ -17,6 +17,7 @@ Usage: queue-expire.py [WIKI_ROOT] [--dry-run] [--commit]
             (exit 1) when the commit is refused, so another session's work is never swept in
 Prints one line per archived bullet; exit 0 when the run completed.
 """
+import shutil
 import argparse
 import datetime
 import os
@@ -126,7 +127,10 @@ def main():
     note = f"{datetime.datetime.now():%H:%M} · queue · archived {len(expired)} from {rel}: " + "; ".join(
         f"{(it['raw'].splitlines()[0][6:].split(' · ', 2)[-1])[:50]} ({why})" for it, why in expired)
     journal = os.path.join(os.path.dirname(os.path.abspath(__file__)), "journal-append.sh")
-    subprocess.run(["bash", journal, kb, note], capture_output=True)
+    bash = os.environ.get("WIKI_BASH") or shutil.which("bash") or "bash"
+    jr = subprocess.run([bash, journal, kb, note], capture_output=True, text=True)
+    if jr.returncode != 0:
+        print(f"queue-expire: journal entry not written: {(jr.stderr or '').strip()[:200]}", file=sys.stderr)
 
     if args.commit:
         paths = [rel, arel] + ([jrel] if os.path.isfile(os.path.join(kb, jrel)) else [])

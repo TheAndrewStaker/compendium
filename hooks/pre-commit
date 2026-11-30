@@ -7,14 +7,15 @@
 # Lint the repo being committed (its toplevel), NOT a configured WIKI_ROOT: a plain-terminal
 # commit has no plugin env vars set, and the gate must guard THIS repo, not default to ~/wiki.
 set -uo pipefail
+PY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/wiki-python.sh"
 H="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 KB="$(git rev-parse --show-toplevel)"
 
 # Agent shells commit through wiki-commit, which uses a private index; a bare `git commit` in
 # one takes whatever any session has staged. Opt-in via agent_commit_guard; the variables
 # naming an agent shell come from agent_env_vars (default CLAUDECODE).
-if [ "${WIKI_COMMIT:-}" != "1" ] && command -v python3 >/dev/null 2>&1; then
-  guard=$(python3 - "$H" "$KB" <<'PY' 2>/dev/null || true
+if [ "${WIKI_COMMIT:-}" != "1" ] && [ -x "$PY" ]; then
+  guard=$("$PY" - "$H" "$KB" <<'PY' 2>/dev/null || true
 import os, sys
 sys.path.insert(0, sys.argv[1])
 import wikilib
@@ -34,21 +35,21 @@ fi
 # Regenerate before linting, so the lint (and the commit) sees a fresh board, not a stale
 # one; --write is a no-op if STATE.md carries no board markers (e.g. a wiki that hasn't
 # adopted the board yet).
-if [ -f "$H/board.py" ] && command -v python3 >/dev/null 2>&1; then
-  python3 "$H/board.py" "$KB" --write 2>/dev/null || true
+if [ -f "$H/board.py" ] && [ -x "$PY" ]; then
+  "$PY" "$H/board.py" "$KB" --write 2>/dev/null || true
   git -C "$KB" add STATE.md 2>/dev/null || true
 fi
 
 # Signals index: regenerated from signal frontmatter when wiki.config.json configures "signals".
-if [ -f "$H/signals-board.py" ] && command -v python3 >/dev/null 2>&1; then
-  sig_index=$(python3 -c 'import json,sys
+if [ -f "$H/signals-board.py" ] && [ -x "$PY" ]; then
+  sig_index=$("$PY" -c 'import json,sys
 try: d=(json.load(open(sys.argv[1])).get("signals") or {}).get("dir") or ""
 except Exception: d=""
 print(d.rstrip("/")+"/index.md" if d else "")' "$KB/wiki.config.json" 2>/dev/null)
   if [ -n "$sig_index" ]; then
-    python3 "$H/signals-board.py" "$KB" --write --index 2>/dev/null || true
+    "$PY" "$H/signals-board.py" "$KB" --write --index 2>/dev/null || true
     git -C "$KB" add "$sig_index" 2>/dev/null || true
-    python3 "$H/signals-board.py" "$KB" --check --index >&2 || true
+    "$PY" "$H/signals-board.py" "$KB" --check --index >&2 || true
   fi
 fi
 

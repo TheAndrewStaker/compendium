@@ -15,7 +15,7 @@ This is the **`ingest-source` adapter** of the shared **Ingest** operation. The 
 This skill only adds the **acquisition** specifics for web/PDF/book sources; the filing (synthesis page,
 index, linked pages, decisions, cross-links, the git-commit = log entry) is defined by the contract.
 
-**Wiki root.** The configured root is `${user_config.WIKI_ROOT}`. If that still reads as a placeholder (no root configured, or a harness that does not fill it in), use `$WIKI_ROOT`, else `~/wiki`. The shell does not carry the configured value, so in the commands below `$WIKI_ROOT` stands for this path: write the path itself into each command.
+**Wiki root.** The configured root is `${user_config.WIKI_ROOT}`. If that still reads as a placeholder (no root configured, or a harness that does not fill it in), use `$WIKI_ROOT`, else `~/wiki`. The shell does not carry the configured value, so in the commands below `$WIKI_ROOT` stands for this path: write the path itself into each command. On Windows, where `python3` may be the Microsoft Store stub, run these commands with `python` (or `py`).
 
 > Accuracy over speed — synthesis pages are treated as reference; a wrong fact is worse than a missing one.
 

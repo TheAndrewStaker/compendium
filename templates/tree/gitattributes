@@ -1,0 +1,8 @@
+# Line endings stay LF on every platform: the vendored hooks and CLIs are run by bash and Python,
+# and a CRLF checkout (Windows core.autocrlf) breaks them.
+* text=auto eol=lf
+hooks/* text eol=lf
+bin/* text eol=lf
+*.png binary
+*.jpg binary
+*.pdf binary

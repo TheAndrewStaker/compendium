@@ -15,7 +15,7 @@ The transcript adapter of the **Ingest** operation (shared contract, steps 0–7
 "Operations — Ingest"). Produce a human-grade, verified source-summary page filed at `notes/` (git-tracked),
 with the raw transcript staged in the immutable raw layer `sources/`.
 
-**Wiki root.** The configured root is `${user_config.WIKI_ROOT}`. If that still reads as a placeholder (no root configured, or a harness that does not fill it in), use `$WIKI_ROOT`, else `~/wiki`. The shell does not carry the configured value, so in the commands below `$WIKI_ROOT` stands for this path: write the path itself into each command.
+**Wiki root.** The configured root is `${user_config.WIKI_ROOT}`. If that still reads as a placeholder (no root configured, or a harness that does not fill it in), use `$WIKI_ROOT`, else `~/wiki`. The shell does not carry the configured value, so in the commands below `$WIKI_ROOT` stands for this path: write the path itself into each command. On Windows, where `python3` may be the Microsoft Store stub, run these commands with `python` (or `py`).
 
 > Be accurate over fast — these pages are reference; a wrong name/fact is worse than a missing one.
 

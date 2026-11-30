@@ -1379,7 +1379,7 @@ git -C "$PC_TMP" config user.name test
 git -C "$PC_TMP" config user.email test@example.invalid
 mkdir -p "$PC_TMP/hooks"
 cp "$H/pre-commit" "$PC_TMP/hooks/pre-commit"
-cp "$H/lint.sh" "$H"/*.py "$PC_TMP/hooks/"
+cp "$H/lint.sh" "$H/wiki-python.sh" "$H"/*.py "$PC_TMP/hooks/"
 chmod +x "$PC_TMP/hooks/pre-commit" "$PC_TMP/hooks/lint.sh"
 printf 'page\n' > "$PC_TMP/page.md"
 git -C "$PC_TMP" add -A
@@ -3475,6 +3475,34 @@ assert_contains "the README installs Codex from GitHub" "codex plugin marketplac
   "$(cat "$ROOT/README.md")"
 assert_contains "the README has the user set WIKI_ROOT before setup" "/plugin configure llm-wiki-plugin" \
   "$(cat "$ROOT/README.md")"
+
+echo "--- Windows (Git Bash + python.org Python), simulated on this host ---"
+WB="$(mktemp -d)"; mkdir -p "$WB/bin" "$WB/w"
+REALPY="$(python3 -c 'import sys; print(sys.executable)')"
+printf '#!/bin/sh\necho MINGW64_NT-10.0\n' > "$WB/bin/uname"
+printf '#!/bin/sh\necho "store stub" >&2; exit 9009\n' > "$WB/bin/python3"
+printf '#!/bin/sh\n"%s" "$@" | sed "s/$/\r/"\nexit 0\n' "$REALPY" > "$WB/bin/python"
+chmod +x "$WB/bin/"*
+out=$(printf 'from stdin' | PATH="$WB/bin:$PATH" "$ROOT/hooks/wiki-python.sh" -c 'import sys; print(sys.argv[1] + "|" + sys.stdin.read())' "a b")
+assert "the launcher skips the Store stub and passes args and stdin" "a b|from stdin" "$out"
+assert "and strips CRLF from Windows Python output" "0" "$(printf '%s' "$out" | grep -c $'\r')"
+printf '#!/bin/sh\n"%s" "$@"\n' "$REALPY" > "$WB/bin/python"; chmod +x "$WB/bin/python"
+PATH="$WB/bin:$PATH" "$ROOT/hooks/wiki-python.sh" -c 'import sys; sys.exit(7)'; rc=$?
+assert "and keeps the interpreter's exit status" "7" "$rc"
+out=$(bash "$ROOT/hooks/journal-append.sh" "C:/no such wiki" "10:00 · x · y" 2>&1)
+assert_contains "journal-append accepts a drive-letter root" "does not exist" "$out"
+for f in hooks/initiative-caps.py hooks/session-record.py bin/wiki-fm; do
+  assert "$f compares wiki paths with forward slashes" "1" "$(grep -c 'relpath(.*).replace(os.sep, "/")' "$ROOT/$f" | awk '{print ($1>0)}')"
+done
+assert "session-status reads hook input without select()" "0" "$(grep -c 'select' "$ROOT/hooks/session-status.sh")"
+python3 "$ROOT/bin/wiki-scaffold" "$WB/w/fresh" >/dev/null
+assert "a scaffolded wiki pins LF line endings" "yes" "$([ -f "$WB/w/fresh/.gitattributes" ] && echo yes || echo no)"
+git -C "$WB/w/fresh" init -q; git -C "$WB/w/fresh" add -A
+git -C "$WB/w/fresh" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null commit -qm s
+git -c core.autocrlf=true clone -q "$WB/w/fresh" "$WB/w/clone"
+assert "a CRLF-configured clone still checks out the gate with LF" "0" "$(grep -c $'\r' "$WB/w/clone/hooks/pre-commit")"
+assert "hooks.json starts Python hooks through the launcher" "2" "$(grep -c 'wiki-python.sh' "$ROOT/hooks/hooks.json")"
+rm -rf "$WB"
 
 echo
 echo "======================================"

@@ -21,7 +21,8 @@ def main():
         return
     transcript, kb, files = sys.argv[1], sys.argv[2], sys.argv[3:]
     kb_real = os.path.realpath(kb)
-    targets = {f: {os.path.join(kb_real, f), os.path.join(kb, f)} for f in files}
+    canon = lambda x: os.path.normcase(os.path.normpath(x))
+    targets = {f: {canon(os.path.join(kb_real, f)), canon(os.path.join(kb, f))} for f in files}
     hit = set()
     with open(transcript, encoding="utf-8", errors="replace") as fh:
         for line in fh:
@@ -43,7 +44,7 @@ def main():
                     p = inp.get("file_path") or ""
                     real = os.path.realpath(p)
                     for f, forms in targets.items():
-                        if p in forms or real in forms:
+                        if canon(p) in forms or canon(real) in forms:
                             hit.add(f)
                 elif name == "Bash":
                     cmd = inp.get("command") or ""

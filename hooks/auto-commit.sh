@@ -14,6 +14,7 @@
 # clean exit (Claude continues; the transcript shows feedback, not a hook error), or appended to
 # the stderr of an exit-2 block.
 set -uo pipefail
+PY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/wiki-python.sh"
 
 input=$(cat 2>/dev/null || true)
 # Codex runs this same hook file, but its edits to the wiki are not this hook's to commit, and
@@ -25,7 +26,7 @@ stop_active=false
 case "$input" in *'"stop_hook_active":true'*|*'"stop_hook_active": true'*) stop_active=true ;; esac
 event=Stop
 case "$input" in *'"hook_event_name":"SessionEnd"'*|*'"hook_event_name": "SessionEnd"'*) event=SessionEnd ;; esac
-transcript=$(printf '%s' "$input" | python3 -c 'import json,sys
+transcript=$(printf '%s' "$input" | "$PY" -c 'import json,sys
 try: print(json.load(sys.stdin).get("transcript_path") or "")
 except Exception: print("")' 2>/dev/null || true)
 
@@ -53,8 +54,8 @@ trap 'se_end "$?"' EXIT
 # while network writes are opt-in.
 auto_commit=true
 auto_push=false
-if command -v python3 >/dev/null 2>&1; then
-  read -r auto_commit auto_push < <(python3 - "$H" "$KB" <<'PY'
+if [ -x "$PY" ]; then
+  read -r auto_commit auto_push < <("$PY" - "$H" "$KB" <<'PY'
 import os, sys
 sys.path.insert(0, sys.argv[1])
 import wikilib
@@ -68,17 +69,17 @@ fi
 # to the wiki blocks once with the reason; a continuation never re-evaluates. SessionEnd
 # clears the session's record.
 guard_msg=""
-if command -v python3 >/dev/null 2>&1 && [ -f "$H/log-guard.py" ]; then
+if [ -x "$PY" ] && [ -f "$H/log-guard.py" ]; then
   if [ "$event" = "Stop" ] && [ "$stop_active" = "false" ]; then
-    guard_msg=$(printf '%s' "$input" | python3 "$H/log-guard.py" "$KB" 2>/dev/null || true)
+    guard_msg=$(printf '%s' "$input" | "$PY" "$H/log-guard.py" "$KB" 2>/dev/null || true)
   elif [ "$event" = "SessionEnd" ]; then
-    printf '%s' "$input" | python3 "$H/log-guard.py" "$KB" --clear >/dev/null 2>&1 || true
+    printf '%s' "$input" | "$PY" "$H/log-guard.py" "$KB" --clear >/dev/null 2>&1 || true
   fi
 fi
 finish() { # finish <rc>: the guard's message comes after whatever was committed
   if [ -n "$guard_msg" ]; then
     if [ "$1" = "0" ]; then
-      printf '%s' "$guard_msg" | python3 -c 'import json,sys
+      printf '%s' "$guard_msg" | "$PY" -c 'import json,sys
 print(json.dumps({"hookSpecificOutput": {"hookEventName": "Stop", "additionalContext": sys.stdin.read()}}))'
       exit 0
     fi
@@ -124,7 +125,7 @@ trap cleanup_lock INT TERM
 if [ "$event" = "Stop" ] && [ -f "$H/queue-expire.py" ]; then
   stamp="$(git rev-parse --git-dir)/wiki-queue-expire.day"
   if [ "$(cat "$stamp" 2>/dev/null)" != "$(date +%F)" ]; then
-    python3 "$H/queue-expire.py" "$KB" --commit >/dev/null 2>"$(git rev-parse --git-dir)/wiki-queue-expire.err"
+    "$PY" "$H/queue-expire.py" "$KB" --commit >/dev/null 2>"$(git rev-parse --git-dir)/wiki-queue-expire.err"
     case $? in
       0) date +%F > "$stamp"; rm -f "$(git rev-parse --git-dir)/wiki-queue-expire.err" ;;
       3) rm -f "$(git rev-parse --git-dir)/wiki-queue-expire.err" ;;
@@ -153,7 +154,7 @@ else
       files=$(printf '%s\n' "$fails" | gate_pages)
       if [ -n "$transcript" ] && [ -f "$transcript" ]; then
         # shellcheck disable=SC2086
-        mine=$(python3 "$H/session-touched.py" "$transcript" "$KB" $files 2>/dev/null || true)
+        mine=$("$PY" "$H/session-touched.py" "$transcript" "$KB" $files 2>/dev/null || true)
       fi
       if [ -n "$mine" ] && [ "$event" = "Stop" ] && [ "$stop_active" = "false" ]; then
         rm -f "$view"
@@ -192,7 +193,7 @@ else
     committed=false; tries=0
     while [ "${#paths[@]}" -gt 0 ] && [ "$tries" -lt 4 ]; do
       tries=$((tries + 1))
-      if out=$(WIKI_LINT_GATE_ONLY=1 WIKI_LINT_HOOKS="$H" python3 "$H/../bin/wiki-commit" --root "$KB" \
+      if out=$(WIKI_LINT_GATE_ONLY=1 WIKI_LINT_HOOKS="$H" "$PY" "$H/../bin/wiki-commit" --root "$KB" \
             -m "session auto-save: wiki findings ($(date +%Y-%m-%d))" -- "${paths[@]}" 2>&1); then
         committed=true; break
       fi
@@ -201,7 +202,7 @@ else
       [ -n "$bad" ] || break
       if [ -n "$transcript" ] && [ -f "$transcript" ]; then
         # shellcheck disable=SC2086
-        late_mine=$(python3 "$H/session-touched.py" "$transcript" "$KB" $bad 2>/dev/null || true)
+        late_mine=$("$PY" "$H/session-touched.py" "$transcript" "$KB" $bad 2>/dev/null || true)
         if [ -n "$late_mine" ] && [ "$event" = "Stop" ] && [ "$stop_active" = "false" ]; then
           log_event "writer blocked by the commit gate" "$late"
           {
@@ -240,7 +241,7 @@ if [ -n "$held" ]; then
   {
     echo "auto-commit held back $(date '+%Y-%m-%d %H:%M') -- these pages fail the commit gate and stay uncommitted:"
     printf '%s\n' "$fails"
-    echo "Fix: frontmatter with python3 \"$KB/bin/wiki-fm\" set <page> <field>=<value>; an ORPHAN or"
+    echo "Fix: frontmatter with bash \"$PY\" \"$KB/bin/wiki-fm\" set <page> <field>=<value>; an ORPHAN or"
     echo "UNINDEXED page by linking it from its folder's index.md; any other line by editing the page named."
   } > "$KB/.auto-commit-failed"
   if [ -n "$mine" ] && [ "$event" = "Stop" ]; then

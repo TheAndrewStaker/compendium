@@ -9,7 +9,7 @@ description: >-
 # Wrap: file the session's durable findings
 
 Conclude this session by filing its **durable** findings into the wiki, then commit. (Routine capture is
-already auto-committed each turn by the plugin's Stop hook; this is the synthesis a hook cannot do.) **Wiki root.** The configured root is `${user_config.WIKI_ROOT}`. If that still reads as a placeholder (no root configured, or a harness that does not fill it in), use `$WIKI_ROOT`, else `~/wiki`. The shell does not carry the configured value, so in the commands below `$WIKI_ROOT` stands for this path: write the path itself into each command.
+already auto-committed each turn by the plugin's Stop hook; this is the synthesis a hook cannot do.) **Wiki root.** The configured root is `${user_config.WIKI_ROOT}`. If that still reads as a placeholder (no root configured, or a harness that does not fill it in), use `$WIKI_ROOT`, else `~/wiki`. The shell does not carry the configured value, so in the commands below `$WIKI_ROOT` stands for this path: write the path itself into each command. On Windows, where `python3` may be the Microsoft Store stub, run these commands with `python` (or `py`).
 
 1. Review what this session did. Separate **durable** findings (decisions, verified facts, syntheses, new
    entities/concepts, refined open-asks) from throwaway chatter. Skip the chatter.

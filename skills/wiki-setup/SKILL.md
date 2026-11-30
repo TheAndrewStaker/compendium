@@ -16,7 +16,7 @@ default** — this skill must be safe to run against a directory that already ho
 ## Step 1 — Resolve and confirm the wiki root
 - The configured root is `${user_config.WIKI_ROOT}`. If that still reads as a placeholder (no root configured,
   or a harness that does not fill it in), use `$WIKI_ROOT`, else `~/wiki`. Expand a leading `~`. The shell does
-  not carry the configured value: write the path itself into every command.
+  not carry the configured value: write the path itself into every command. On Windows, where `python3` may be the Microsoft Store stub, run these commands with `python` (or `py`).
 - If the user names a different path in conversation, use theirs and tell them to set it as the plugin's
   `WIKI_ROOT` option (`/plugin configure llm-wiki-plugin`) and restart: the hooks read only that option, so
   until then session start and auto-commit look somewhere else.

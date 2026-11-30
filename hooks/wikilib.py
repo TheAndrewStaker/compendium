@@ -202,7 +202,7 @@ def index_texts(kb):
                 pos = nl + 1
                 continue
             size = int(header[2])
-            by_sha[header[0]] = out[nl + 1:nl + 1 + size].decode("utf-8", "replace")
+            by_sha[header[0]] = out[nl + 1:nl + 1 + size].decode("utf-8", "replace").replace("\r\n", "\n")
             pos = nl + 1 + size + 1
         texts = {p: by_sha[s] for p, s in shas.items() if s in by_sha}
     _INDEX_TEXTS = (kb, texts)
@@ -232,7 +232,7 @@ def fm_block(text):
 def git_text(kb, rel, ref="HEAD"):
     """Content of `rel` at `ref` (ref "" reads the index), or "" when absent there."""
     r = subprocess.run(["git", "show", f"{ref}:{rel}"], cwd=kb, capture_output=True, text=True)
-    return r.stdout if r.returncode == 0 else ""
+    return r.stdout.replace("\r\n", "\n") if r.returncode == 0 else ""
 
 
 def renamed_from(kb, index=False):

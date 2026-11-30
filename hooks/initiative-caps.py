@@ -95,7 +95,7 @@ def transition_issues(path, kb, schema):
     that just became done without verify, or active over the cap, hears it at the edit."""
     if not (schema.get("required_at_status") or schema.get("active_max")):
         return []
-    rel = os.path.relpath(os.path.realpath(path), os.path.realpath(kb))
+    rel = os.path.relpath(os.path.realpath(path), os.path.realpath(kb)).replace(os.sep, "/")
     if not rel.startswith("initiatives/") or os.path.basename(rel) == "index.md":
         return []
     with open(path, encoding="utf-8") as fh:
@@ -121,7 +121,7 @@ def main():
         if not over and not moved:
             continue
         found = True
-        rel = os.path.relpath(os.path.realpath(path), os.path.realpath(kb))
+        rel = os.path.relpath(os.path.realpath(path), os.path.realpath(kb)).replace(os.sep, "/")
         print(f"{rel}: frontmatter over the configured cap, which will hard-fail the commit."
               if over else f"{rel}: frontmatter change the commit gate will refuse.",
               file=sys.stderr)

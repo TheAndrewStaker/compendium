@@ -14,7 +14,8 @@ thing to take; they may want to discuss the briefing first.
 
 ## Steps
 
-1. **Recorded facts.** Run `python3 "${CLAUDE_PLUGIN_ROOT}/bin/wiki-brief-facts" [<initiative-slug>]`
+1. **Recorded facts.** Run `python3 "${CLAUDE_PLUGIN_ROOT}/bin/wiki-brief-facts" [<initiative-slug>]` (on Windows, `python` if
+   `python3` is the Microsoft Store stub)
    (outside Claude Code, the `bin/wiki-brief-facts` of the plugin checkout). With no slug it resolves
    the open initiative whose `repos:` lists the current repository; if it lists several, ask which.
    It prints the position (`next`), `verify`, waiting state, the position's age, journal lines tagged

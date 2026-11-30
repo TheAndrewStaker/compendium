@@ -32,7 +32,7 @@ def main(argv):
         rel_dir = os.path.relpath(dirpath, TREE)
         os.makedirs(os.path.join(wiki, rel_dir), exist_ok=True)
         for name in sorted(files):
-            out_name = ".gitignore" if rel_dir == "." and name == "gitignore" else name
+            out_name = "." + name if rel_dir == "." and name in ("gitignore", "gitattributes") else name
             dst = os.path.normpath(os.path.join(wiki, rel_dir, out_name))
             if os.path.lexists(dst):
                 continue

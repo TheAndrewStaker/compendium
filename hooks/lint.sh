@@ -9,13 +9,14 @@
 # for the author and gone in every clone. Both can be gated per wiki via advisory_budgets.
 # Source-freshness (stale-source.py) is a separate triggered tool, surfaced at session start.
 set -uo pipefail
+PY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/wiki-python.sh"
 
 KB="${1:-${CLAUDE_PLUGIN_OPTION_WIKI_ROOT:-${WIKI_ROOT:-$HOME/wiki}}}"
 KB="${KB/#\~/$HOME}"
 H="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 if [ ! -d "$KB" ]; then echo "lint: wiki root not found: $KB" >&2; exit 2; fi
-if ! command -v python3 >/dev/null 2>&1; then echo "lint: python3 required" >&2; exit 2; fi
+if ! [ -x "$PY" ]; then echo "lint: Python 3 required" >&2; exit 2; fi
 
 if [ -t 1 ]; then C=$'\033[36m'; R=$'\033[31m'; G=$'\033[32m'; Z=$'\033[0m'; else C=""; R=""; G=""; Z=""; fi
 
@@ -39,7 +40,7 @@ fi
 # WIKI_LINT_GATE_ONLY=1 runs only what can fail the commit: the hard checks, plus an advisory
 # checker whose counter advisory_budgets gates. It prints failures only and writes no history.
 gate_only=${WIKI_LINT_GATE_ONLY:-0}
-budgeted=$(python3 - "$KB" <<'PY' 2>/dev/null || true
+budgeted=$("$PY" - "$KB" <<'PY' 2>/dev/null || true
 import json, os, sys
 try:
     cfg = json.load(open(os.path.join(sys.argv[1], "wiki.config.json"), encoding="utf-8"))
@@ -54,25 +55,25 @@ needed() { # needed <budget-name>: run an advisory checker in gate-only mode onl
 }
 
 core_err=$(mktemp)
-core=$(python3 "$H/lint-core.py" "$KB" 2>"$core_err")
+core=$("$PY" "$H/lint-core.py" "$KB" 2>"$core_err")
 core_rc=$?
 graph=""; missed=""; wanted=""; inbox=""; drift=""; rubber=""; neigh=""; vendor=""; vocab=""
-needed islands && graph=$(python3 "$H/graph-check.py" "$KB" 2>/dev/null || true)
-needed missed_links && missed=$(python3 "$H/missed-links.py" "$KB" 2>/dev/null || true)
+needed islands && graph=$("$PY" "$H/graph-check.py" "$KB" 2>/dev/null || true)
+needed missed_links && missed=$("$PY" "$H/missed-links.py" "$KB" 2>/dev/null || true)
 mla_out=""
-needed missed_links_added && mla_out=$(python3 "$H/missed-links.py" --delta "$KB" 2>/dev/null || true)
-needed rubber_stamp && rubber=$(python3 "$H/rubber-stamp.py" "$KB" 2>/dev/null || true)
+needed missed_links_added && mla_out=$("$PY" "$H/missed-links.py" --delta "$KB" 2>/dev/null || true)
+needed rubber_stamp && rubber=$("$PY" "$H/rubber-stamp.py" "$KB" 2>/dev/null || true)
 if [ "$gate_only" != "1" ]; then
-  wanted=$(python3 "$H/wanted-pages.py" "$KB" 2>/dev/null || true)
-  inbox=$(python3 "$H/inbox-check.py" "$KB" 2>/dev/null || true)
-  drift=$(python3 "$H/timestamp-drift.py" "$KB" 2>/dev/null || true)
-  neigh=$(python3 "$H/neighbor-scope.py" "$KB" 2>/dev/null || true)
-  vendor=$(python3 "$H/vendor-check.py" "$KB" 2>/dev/null || true)
+  wanted=$("$PY" "$H/wanted-pages.py" "$KB" 2>/dev/null || true)
+  inbox=$("$PY" "$H/inbox-check.py" "$KB" 2>/dev/null || true)
+  drift=$("$PY" "$H/timestamp-drift.py" "$KB" 2>/dev/null || true)
+  neigh=$("$PY" "$H/neighbor-scope.py" "$KB" 2>/dev/null || true)
+  vendor=$("$PY" "$H/vendor-check.py" "$KB" 2>/dev/null || true)
 fi
-port=$(python3 "$H/frontmatter-portability.py" "$KB" 2>/dev/null || true)
+port=$("$PY" "$H/frontmatter-portability.py" "$KB" 2>/dev/null || true)
 { needed unknown_type || needed uncheckable_sources_added; } \
-  && vocab=$(python3 "$H/vocab-check.py" "$KB" 2>/dev/null || true)
-init=$(python3 "$H/initiative-check.py" "$KB" 2>/dev/null || true)
+  && vocab=$("$PY" "$H/vocab-check.py" "$KB" 2>/dev/null || true)
+init=$("$PY" "$H/initiative-check.py" "$KB" 2>/dev/null || true)
 
 if [ "$gate_only" = "1" ]; then
   # Only the lines that can fail the commit, so a blocked commit names its cause.
@@ -171,7 +172,7 @@ fi
 # A page (a .md carrying type:) inside a configured content dir that git ignores is never
 # committed or linted (both iterate tracked files), with no other signal.
 if git -C "$KB" rev-parse --git-dir >/dev/null 2>&1; then
-  ignored_pages=$(python3 - "$KB" <<'PY'
+  ignored_pages=$("$PY" - "$KB" <<'PY'
 import json, os, re, subprocess, sys
 kb = sys.argv[1]
 try:
@@ -196,7 +197,7 @@ PY
     echo "${R}FAIL${Z} (wiki pages in content_dirs are gitignored, so they are never committed or linted)"; exit 1
   fi
 fi
-budget_report=$(python3 - "$KB" "${orp:--1}" "${islands:--1}" "${ml:--1}" "${col:--1}" "${unx:--1}" "${de:--1}" "${em:--1}" "${ig:--1}" "${rs:--1}" "${mla:--1}" "${os:--1}" "${ut:--1}" "${ua:--1}" <<'PY'
+budget_report=$("$PY" - "$KB" "${orp:--1}" "${islands:--1}" "${ml:--1}" "${col:--1}" "${unx:--1}" "${de:--1}" "${em:--1}" "${ig:--1}" "${rs:--1}" "${mla:--1}" "${os:--1}" "${ut:--1}" "${ua:--1}" <<'PY'
 import json, os, sys
 root, values = sys.argv[1], sys.argv[2:]
 names = ("orphan", "islands", "missed_links", "collision", "unindexed", "deadend",

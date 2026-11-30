@@ -139,7 +139,7 @@ def classify(payload, kb, conf):
             return []
         real = os.path.realpath(os.path.expanduser(p))
         if inside(real, kb_real):
-            rel = os.path.relpath(real, kb_real)
+            rel = os.path.relpath(real, kb_real).replace(os.sep, "/")
             if rel.startswith(tuple(conf["log_dirs"])) and os.path.basename(rel) != "index.md":
                 return [("log", rel)]
             return []

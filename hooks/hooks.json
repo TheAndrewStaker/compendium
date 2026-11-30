@@ -37,7 +37,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/initiative-caps.py\""
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/wiki-python.sh\" \"${CLAUDE_PLUGIN_ROOT}/hooks/initiative-caps.py\""
           }
         ]
       },
@@ -46,7 +46,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/session-record.py\""
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/wiki-python.sh\" \"${CLAUDE_PLUGIN_ROOT}/hooks/session-record.py\""
           }
         ]
       }
