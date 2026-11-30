@@ -27,6 +27,10 @@ Three things this plugin is built around:
 
 Both harnesses install straight from GitHub; no clone is needed.
 
+**Or let an agent do it:** in Claude Code or Codex, say *"Set me up with the llm-wiki plugin by following
+https://github.com/TheAndrewStaker/llm-wiki-plugin/blob/main/INSTALL.md"*. It asks where your wiki should
+live, installs for each harness you have, and hands you to setup.
+
 **Claude Code** (2.1.275 or later):
 
 ```

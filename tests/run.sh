@@ -3467,6 +3467,9 @@ assert_contains "Claude Code imports the contract rather than copying it" '@<wik
   "$(cat "$ROOT/skills/wiki-setup/SKILL.md")"
 assert_contains "wrap reports uncommitted pages it did not write" "status --porcelain" \
   "$(cat "$ROOT/skills/wrap/SKILL.md")"
+assert_contains "INSTALL.md installs Claude Code from GitHub" "claude plugin marketplace add TheAndrewStaker/llm-wiki-plugin" "$(cat "$ROOT/INSTALL.md")"
+assert_contains "INSTALL.md installs Codex from GitHub" "codex plugin marketplace add TheAndrewStaker/llm-wiki-plugin" "$(cat "$ROOT/INSTALL.md")"
+assert_contains "the README points agents at INSTALL.md" "INSTALL.md" "$(cat "$ROOT/README.md")"
 assert_contains "the README installs Codex from GitHub" "codex plugin marketplace add TheAndrewStaker/llm-wiki-plugin" \
   "$(cat "$ROOT/README.md")"
 assert_contains "the README has the user set WIKI_ROOT before setup" "/plugin configure llm-wiki-plugin" \
