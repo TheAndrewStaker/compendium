@@ -31,6 +31,8 @@ Both harnesses install straight from GitHub; no clone is needed.
 https://github.com/TheAndrewStaker/llm-wiki-plugin/blob/main/INSTALL.md"*. It asks where your wiki should
 live, installs for each harness you have, and hands you to setup.
 
+On Windows, install Git for Windows and Python 3.8+, and use Git Bash.
+
 **Claude Code** (2.1.275 or later):
 
 ```

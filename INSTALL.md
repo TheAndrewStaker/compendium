@@ -8,6 +8,8 @@ that changes their machine, and report the result of every command; never assume
 - Which harnesses do they use? Check with `command -v claude` and `command -v codex`; install for each
   one present that they want.
 - Where should the wiki live? Ask. The default is `~/wiki`. Use an absolute path, expanding `~`.
+- On Windows: check `git --version` and `python --version` (or `py --version`) from Git Bash. Both
+  are required; run every command below in Git Bash.
 - Which version? Default to the latest release tag (`git ls-remote --tags
   https://github.com/TheAndrewStaker/llm-wiki-plugin`); use `main` only if they ask for the newest
   commits.

@@ -4,6 +4,20 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ## [Unreleased]
 
+## [0.1.0-pre.4] - 2026-11-30
+
+### Added
+
+- Windows support with Git for Windows (Git Bash) and Python 3.8+: `hooks/wiki-python.sh` finds a real
+  interpreter (skipping the Microsoft Store `python3` stub) and strips CRLF from its output; hooks and
+  the commit gate call Python through it. Not yet run on a Windows machine.
+
+### Fixed
+
+- Wiki-relative paths compare with forward slashes; hook input is read in bash, not with `select()`;
+  scaffolded wikis get a `.gitattributes` that pins LF; `journal-append.sh` accepts a drive-letter root;
+  `queue-expire.py` reports a failed journal append.
+
 ## [0.1.0-pre.3] - 2026-11-30
 
 ### Fixed
