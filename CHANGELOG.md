@@ -4,6 +4,31 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ## [Unreleased]
 
+## [0.1.0-pre.1] - 2026-11-30
+
+### Added
+
+- `tests/new-user.sh`: walks the README quick start with live Claude Code sessions (opt-in, spends
+  tokens) and checks that no user-level file changed.
+- README installs both harnesses from GitHub, with pin and update commands; a checkout is for
+  contributors. Quick starts for Claude Code and Codex.
+
+### Changed
+
+- Fresh wikis gate orphan and unindexed pages (`advisory_budgets` in the template).
+- `wiki-setup` appends its contract to the active config dir's `CLAUDE.md`, or `AGENTS.md` in Codex,
+  and tells Codex users to export `WIKI_ROOT`.
+- `wrap` names uncommitted pages it did not write and offers to commit them.
+
+### Fixed
+
+- Skills read the configured wiki root from `${user_config.WIKI_ROOT}`; the option never reaches the
+  model's shell, so a configured root fell back to `~/wiki`.
+- A page the auto-commit holds back now reaches the next session's model context, with a fix hint that
+  matches the failure, instead of only a user-facing banner.
+
+## Earlier unreleased work
+
 ### Added
 
 - `wiki-query --detail` shows, per hit, the best-matching line with its number and heading, which
