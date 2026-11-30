@@ -4,6 +4,13 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ## [Unreleased]
 
+## [0.1.0-pre.3] - 2026-11-30
+
+### Fixed
+
+- `wiki-setup` escapes spaces in the `CLAUDE.md` import path; Claude Code skips an unescaped one.
+- `INSTALL.md` writes `WIKI_ROOT` to `${ZDOTDIR:-$HOME}/.zshenv` for zsh.
+
 ## [0.1.0-pre.2] - 2026-11-30
 
 ### Added
