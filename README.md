@@ -32,6 +32,20 @@ Install in Claude Code (2.1.275 or later), then run the `wiki-setup` skill:
 Until the first release the plugin manifest carries no `version`, so each commit is a new version and
 `claude plugin update` delivers it.
 
+### Quick start (Claude Code)
+
+1. **Choose where the wiki lives** before setting it up: `/plugin configure llm-wiki-plugin` and set
+   `WIKI_ROOT` (leave it unset for `~/wiki`), then restart Claude Code. The hooks read only this option, so
+   a path you name in conversation instead leaves session start and auto-commit looking at `~/wiki`.
+2. **Set it up:** say "set up my wiki". The `wiki-setup` skill confirms the path, asks a few questions, and
+   offers git, the commit gate, and a section for your `CLAUDE.md`; accept the last one, since it is what
+   tells later sessions the wiki exists.
+3. **Work normally.** Tell the agent what is worth keeping; it files a page. Wiki changes commit at the end
+   of each turn: `git -C <wiki> log` shows them.
+4. **Ask later.** A new session consults the wiki before answering and cites the page it used.
+5. **The gate keeps it connected.** A page nothing links to is held back from the commit; the next session
+   is told which page and links it from its folder's `index.md`.
+
 For local Codex development, register this checkout as a marketplace with
 `codex plugin marketplace add /path/to/llm-wiki-plugin`, then install
 `codex plugin add llm-wiki-plugin@llm-wiki-plugin`. Restart Codex after installation so it rebuilds the
