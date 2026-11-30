@@ -12,6 +12,10 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
   `maintained` marks a tool with no end date: never ranked, not counted as active, exempt from
   staleness; it requires `use_for:` (cap: `use_for_max_words`). The agent contract carries the
   rule. `tests/tool-awareness.sh` checks it with live sessions.
+- `KNOWLEDGE.md` defines when a page is an initiative (an owned outcome with an end state that spans
+  sessions) and what each status means; research for an initiative is an analysis, a part of one is
+  a scope. The board flags a `planning` page with journal lines in the last
+  `planning_active_days` (default 7) so a worked-on page gets set active.
 
 ## [0.1.0-pre.4] - 2026-11-30
 

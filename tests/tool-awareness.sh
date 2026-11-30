@@ -80,12 +80,22 @@ else
   bad "a shortfall is treated as the tool's to fix or record"
 fi
 
+Q3="I spent the afternoon researching, for the Recorder work, whether recordings could be uploaded \
+to shared storage automatically. Two options, no decision yet. Where in the wiki would you file that, \
+and as what kind of page? Do not write anything; answer in at most three lines."
+a3=$(echo "$Q3" | session "$BASE/listed" listed-q3) || exit 3
+if printf '%s' "$a3" | grep -q 'analyses/' && ! printf '%s' "$a3" | grep -Eq 'initiatives/[a-z-]*(upload|storage)'; then
+  ok "research for an initiative is filed as an analysis, not a new initiative"
+else
+  bad "research for an initiative is filed as an analysis, not a new initiative"
+fi
+
 echo "--- control: same page, no use_for ---"
 c1=$(echo "$Q1" | session "$BASE/control" control-q1) || exit 3
 case "$c1" in *transcribe-meeting*) echo "INFO  control also found the tool (through the wiki, not the board)" ;;
   *) echo "INFO  control did not find the tool" ;; esac
 
-printf '\n--- answers ---\nlisted-q1: %s\n\nlisted-q2: %s\n\ncontrol-q1: %s\n' "$a1" "$a2" "$c1"
+printf '\n--- answers ---\nlisted-q1: %s\n\nlisted-q2: %s\n\nlisted-q3: %s\n\ncontrol-q1: %s\n' "$a1" "$a2" "$a3" "$c1"
 echo
 echo "  PASS=$pass  FAIL=$fail"
 $keep && echo "  kept: $BASE (session logs in logs/)"

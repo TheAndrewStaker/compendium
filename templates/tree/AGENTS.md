@@ -15,6 +15,9 @@ interpreter.
   "what happened" note that is not a field goes to the day's journal with
   `bash "<wiki>/hooks/journal-append.sh" "<wiki>" "HH:MM · <slug> · <text>"`. `STATE.md` is a
   generated board: never edit it.
+- **Open an initiative only for an outcome you own** with an end state that spans sessions; research
+  for one is an analysis linked from it, a part of one is its scope (`KNOWLEDGE.md`, "When a page is an
+  initiative").
 - **Use the tools the board lists, and improve them.** The session-start board's "Tools" section
   names the tools this wiki's owner builds and dogfoods, each with the task it serves. For that
   task, use the listed tool, not a one-off script or another tool. When it falls short, improve it

@@ -3458,6 +3458,14 @@ assert "a maintained page is not ranked as work" "0" "$(printf '%s' "$out" | gre
 assert_contains "and does not count toward the active cap" "active 1/1" "$out"
 assert "a parked page with use_for is not listed as a tool" "0" "$(printf '%s' "$out" | grep -c '^- engine:')"
 assert "a maintained page is exempt from next staleness" "0" "$(printf '%s' "$out" | grep -c 're-verify')"
+printf -- '---\ntype: initiative\ntitle: Idea\nassignment_kind: self\nassignment_status: planning\nnext: n.\n---\nb\n' > "$TW/initiatives/idea.md"
+printf -- '---\ntype: initiative\ntitle: Quiet\nassignment_kind: self\nassignment_status: planning\nnext: n.\n---\nb\n' > "$TW/initiatives/quiet.md"
+mkdir -p "$TW/journal"; printf -- '- 10:00 · idea · built the first piece\n' > "$TW/journal/$(date +%Y-%m-%d).md"
+printf -- '- 10:00 · quiet · long ago\n' > "$TW/journal/2001-01-01.md"
+git -C "$TW" add -A; git -C "$TW" -c user.name=t -c user.email=t@t commit -qm more
+out=$(python3 "$ROOT/hooks/board.py" "$TW")
+assert_contains "a planning page with recent journal lines is flagged" "Planning but worked on (journal lines, last 7d; set active if so): idea (1)" "$out"
+assert "an old journal line does not flag" "0" "$(printf '%s' "$out" | grep -c 'quiet (')"
 out=$(python3 "$ROOT/hooks/board.py" "$TW" --repo recorder)
 assert_contains "the tool's repository gets its backlog" "Tool recorder (maintained): next → Warn on a silent mic." "$out"
 assert_contains "with the task it serves" "use for: transcribing a meeting recording" "$out"
@@ -3468,6 +3476,8 @@ out=$(python3 "$ROOT/bin/wiki-fm" set "$TW/initiatives/recorder.md" use_for="one
 assert "use_for over its word cap is refused" "1" "$([ $rc -ne 0 ] && echo 1 || echo 0)"
 out=$(python3 "$ROOT/bin/wiki-fm" set "$TW/initiatives/work.md" assignment_status=maintained 2>&1); rc=$?
 assert "becoming maintained needs use_for" "1" "$([ $rc -ne 0 ] && echo 1 || echo 0)"
+assert_contains "KNOWLEDGE.md defines when a page is an initiative" "When a page is an initiative" "$(cat "$ROOT/templates/tree/KNOWLEDGE.md")"
+assert_contains "the contract points at it" "Open an initiative only for an outcome you own" "$(cat "$ROOT/templates/tree/AGENTS.md")"
 assert_contains "the contract tells agents to use and improve listed tools" "Use the tools the board lists" "$(cat "$ROOT/templates/tree/AGENTS.md")"
 rm -rf "$(dirname "$TW")"
 

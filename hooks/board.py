@@ -144,6 +144,21 @@ def next_age(item, today):
     return age if age > limit else None
 
 
+def journal_counts(kb, today, days):
+    """{slug: lines tagged `· slug ·`} in journal/YYYY-MM-DD.md over the last `days` days."""
+    jdir = os.path.join(kb, "journal")
+    since = today - datetime.timedelta(days=days)
+    counts = {}
+    for name in os.listdir(jdir) if os.path.isdir(jdir) else []:
+        day = _iso(name[:-3]) if name.endswith(".md") else None
+        if not day or day < since:
+            continue
+        with open(os.path.join(jdir, name), encoding="utf-8") as fh:
+            for m in re.finditer(r"· ([a-z0-9][a-z0-9-]*) ·", fh.read()):
+                counts[m.group(1)] = counts.get(m.group(1), 0) + 1
+    return counts
+
+
 def sort_key(item):
     return (
         item.get("tier", 0),
@@ -351,6 +366,14 @@ def build(kb, repo=None):
     if remaining > 0:
         lines.append(f"+{remaining} more")
 
+    days = schema.get("planning_active_days", 7)
+    if days:
+        counts = journal_counts(kb, today, days)
+        worked = [f"{i['slug']} ({counts[i['slug']]})" for i in ranked
+                  if i["status"] == "planning" and counts.get(i["slug"])]
+        if worked:
+            lines.append(f"Planning but worked on (journal lines, last {days}d; set active if so): "
+                         + " · ".join(worked))
     lines.append("Later / parked: " + (" · ".join(i["slug"] for i in later_rows) or "none"))
     recent_shipped = sorted(
         (i for i in shipped if i["timestamp"]),

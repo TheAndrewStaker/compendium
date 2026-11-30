@@ -21,6 +21,16 @@ cross-reference graph. **You curate the content; the agent keeps it current and 
   `type:` value silently never fires.
 - **Layering by horizon:** `STATE.md` = current focus (crisp handoff) · `ROADMAP.md` = long-horizon/parked ·
   `initiatives/<name>.md` = per-initiative deep state · `archive/<period>.md` = done (append-only).
+- **When a page is an initiative.** An initiative is an outcome you own, with an end state, that
+  spans more than one session and has state to carry (a next step, a wait, a verification). Anything
+  else is not one: research or a plan that serves an initiative is an `analysis` linked from it; a
+  sub-part of a larger outcome is a scope on that initiative; a one-session fix is a journal line (and
+  its PR); exploration with no commitment, or work you stop, is an `analysis` you can reopen from (park
+  the page with a pointer to it); a tool you keep improving with no end date is an initiative page with
+  `assignment_status: maintained` and `use_for:`. Two pages for one outcome merge (the merge-split skill).
+  Statuses: `planning` = shaped, not started · `active` = being worked on now (the board flags a
+  `planning` page with recent journal lines; a wait on someone is `waiting_on`, not a status) ·
+  `parked` = stopped, reopenable · `done` · `maintained` = a tool with no end date.
 - **Decisions — routing:** a decided record with rationale → `decisions/<name>.md` (`type: decision-log`);
   an open question you owe someone → `open-asks/<who>.md` (open-only; remove once answered).
 - **Link, don't duplicate:** one source of truth per fact; link to it rather than restating it.
