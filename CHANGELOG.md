@@ -4,6 +4,15 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ## [Unreleased]
 
+### Added
+
+- Tools the owner builds and dogfoods: an initiative page with `use_for:` (the task it serves) is
+  listed in a "Tools" section of the session-start board, so every session in every repository
+  knows to use it and to improve it, or record the gap, instead of working around it. Status
+  `maintained` marks a tool with no end date: never ranked, not counted as active, exempt from
+  staleness; it requires `use_for:` (cap: `use_for_max_words`). The agent contract carries the
+  rule. `tests/tool-awareness.sh` checks it with live sessions.
+
 ## [0.1.0-pre.4] - 2026-11-30
 
 ### Added

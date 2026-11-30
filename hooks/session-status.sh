@@ -250,7 +250,7 @@ for f in wikilib.git_files(kb):
         continue
     if wikilib.frontmatter_value(fm, "board") == "false":
         continue
-    if wikilib.frontmatter_value(fm, "assignment_status") in ("done", "parked"):
+    if wikilib.frontmatter_value(fm, "assignment_status") in ("done", "parked", "maintained"):
         continue
     ts = wikilib.frontmatter_value(fm, "timestamp")
     if not ts:

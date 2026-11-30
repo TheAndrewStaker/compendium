@@ -14,6 +14,10 @@ Usage:
                                          scopes, page), or, when none does, one "Where NAME
                                          stands" line for the first Now/Next row not waiting
                                          on anyone that carries no repos
+
+A page with `use_for:` (the task the tool serves) and a status other than parked or done is
+listed under "Tools", which every session sees. Status `maintained` marks a tool kept up with
+no end date: it is listed only under Tools, never ranked, and exempt from staleness.
 """
 import argparse
 import datetime
@@ -32,6 +36,9 @@ MAX_ROWS = 12
 STALE_RANK_DAYS = 30
 MAX_RESUME = 3
 MAX_SCOPES = 6
+MAX_TOOLS = 10
+MAINTAINED = "maintained"
+CLOSED = ("parked", "done")
 SCOPE_RE = re.compile(r"(?m)^### (.+?) · (planned|active|review|done)\s*$")
 
 
@@ -80,6 +87,7 @@ def load_initiatives(kb):
             "waiting_on": wikilib.frontmatter_value(fm, "waiting_on") or "none",
             "ask": wikilib.frontmatter_value(fm, "ask") or "",
             "repos": wikilib.fm_list(fm, "repos"),
+            "use_for": wikilib.frontmatter_value(fm, "use_for") or "",
             "timestamp": wikilib.frontmatter_value(fm, "timestamp") or "",
             "scopes": scope_lines(text),
         })
@@ -127,7 +135,7 @@ def next_age(item, today):
     """Days since `next` was written or re-verified, when over the configured
     `next_stale_days` on a page that is not parked or done; else None."""
     limit = item.get("next_stale_days")
-    if not isinstance(limit, int) or item["status"] in ("parked", "done"):
+    if not isinstance(limit, int) or item["status"] in CLOSED + (MAINTAINED,):
         return None
     dates = [d for d in (_iso(item.get("next_set")), _iso(item.get("next_checked"))) if d]
     if not dates:
@@ -275,9 +283,11 @@ def build(kb, repo=None):
         it["tier"] = tier_of(it, schema)
         active.append(it)
     active.sort(key=sort_key)
+    ranked = [i for i in active if i["status"] != MAINTAINED]
+    tools = [i for i in active if i["use_for"] and i["status"] not in CLOSED]
 
-    later_rows = [i for i in active if i["rank"] >= 6]
-    shown_rows = [i for i in active if i["rank"] <= 5]
+    later_rows = [i for i in ranked if i["rank"] >= 6]
+    shown_rows = [i for i in ranked if i["rank"] <= 5]
     tier_labels = schema.get("tier_labels") or []
     if schema.get("kind_tier"):
         sections = []
@@ -347,6 +357,14 @@ def build(kb, repo=None):
         key=lambda i: i["timestamp"], reverse=True,
     )[:5]
     lines.append("Shipped: " + (" · ".join(i["slug"] for i in recent_shipped) or "none"))
+    if tools:
+        lines.append("Tools (use the listed tool for its task; when it falls short, improve it"
+                     " and record the gap on its page instead of working around it):")
+        for i in tools[:MAX_TOOLS]:
+            where = f" (repos: {', '.join(i['repos'])})" if i["repos"] else ""
+            lines.append(f"- {i['slug']}: {unquote(i['use_for'])}{where} → page: {i['path']}")
+        if len(tools) > MAX_TOOLS:
+            lines.append(f"+{len(tools) - MAX_TOOLS} more tools in initiatives/")
     lines.append(END)
     board = "\n".join(lines)
 
@@ -356,7 +374,12 @@ def build(kb, repo=None):
         if bound:
             out = []
             for i in bound[:MAX_RESUME]:
-                line = f"Resume {i['slug']} (#{i['rank']}, {i['status']}): next → {unquote(i['next'])}"
+                if i["status"] == MAINTAINED:
+                    line = f"Tool {i['slug']} (maintained): next → {unquote(i['next'])}"
+                else:
+                    line = f"Resume {i['slug']} (#{i['rank']}, {i['status']}): next → {unquote(i['next'])}"
+                if i["use_for"]:
+                    line += f" → use for: {unquote(i['use_for'])}"
                 if i["verify"]:
                     line += f" → verify: {unquote(i['verify'])}"
                 if i["waiting_on"] != "none":

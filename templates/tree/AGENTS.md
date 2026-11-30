@@ -15,6 +15,13 @@ interpreter.
   "what happened" note that is not a field goes to the day's journal with
   `bash "<wiki>/hooks/journal-append.sh" "<wiki>" "HH:MM · <slug> · <text>"`. `STATE.md` is a
   generated board: never edit it.
+- **Use the tools the board lists, and improve them.** The session-start board's "Tools" section
+  names the tools this wiki's owner builds and dogfoods, each with the task it serves. For that
+  task, use the listed tool, not a one-off script or another tool. When it falls short, improve it
+  in its own repository when the task allows, or record the gap on its page (`next`, or a journal
+  line naming its slug); never work around it silently. Usage defines what the tool should support.
+  A tool page carries `use_for:` (the task, one line); `assignment_status: maintained` marks a
+  tool kept up with no end date, which is never ranked or counted as active work.
 - **Commit with** `python3 "<wiki>/bin/wiki-commit" -m "<message>" <path>...`, naming the files you
   wrote; never `git add` plus `git commit`, since other sessions share the index.
 - **A subagent's report becomes a page first**, then a journal line that points at it.

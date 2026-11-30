@@ -5,7 +5,8 @@ timestamp: 2026-01-01
 ---
 
 **The single hand-written surface is initiative frontmatter** (`initiatives/<slug>.md`:
-`assignment_kind`, `assignment_status`, `priority`, `next`, `waiting_on`/`ask`). The board below is
+`assignment_kind`, `assignment_status`, `priority`, `next`, `waiting_on`/`ask`, `use_for` for a
+tool). The board below is
 generated from it by `hooks/board.py`, regenerated at every commit; never hand-edit between the
 markers. A durable "what happened" note that isn't a frontmatter field goes to
 `journal/YYYY-MM-DD.md` via `hooks/journal-append.sh`, not here. Enable the schema and its caps
