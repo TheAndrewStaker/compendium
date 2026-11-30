@@ -23,14 +23,36 @@ Three things this plugin is built around:
   `tests/run.sh` pins the whole lint/query/stale/health stack against a real fixture wiki on every
   verification run.
 
-Install in Claude Code (2.1.275 or later), then run the `wiki-setup` skill:
+## Install
+
+Both harnesses install straight from GitHub; no clone is needed.
+
+**Claude Code** (2.1.275 or later):
 
 ```
-/plugin install llm-wiki-plugin --marketplace TheAndrewStaker/llm-wiki-plugin
+/plugin marketplace add TheAndrewStaker/llm-wiki-plugin
+/plugin install llm-wiki-plugin@llm-wiki-plugin
 ```
 
-Until the first release the plugin manifest carries no `version`, so each commit is a new version and
-`claude plugin update` delivers it.
+Update with `/plugin marketplace update llm-wiki-plugin`, or turn on auto-update for the marketplace in
+`/plugin`. Until the first release the manifest carries no `version`, so every commit is an update.
+
+**Codex CLI:**
+
+```
+codex plugin marketplace add TheAndrewStaker/llm-wiki-plugin
+codex plugin add llm-wiki-plugin@llm-wiki-plugin
+```
+
+Update with `codex plugin marketplace upgrade llm-wiki-plugin`, then restart Codex so it rebuilds the skill
+catalog.
+
+**Pin a release** once tags exist: `TheAndrewStaker/llm-wiki-plugin#v0.2.0` in Claude Code (a branch or tag,
+not a commit), `--ref v0.2.0` in Codex (a branch, tag or commit).
+
+**Contributors** add a local checkout instead, which loads in place: `claude plugin marketplace add
+/path/to/llm-wiki-plugin` (pick up edits with `/reload-plugins`), or the same path with `codex plugin
+marketplace add`.
 
 ### Quick start (Claude Code)
 
@@ -46,11 +68,15 @@ Until the first release the plugin manifest carries no `version`, so each commit
 5. **The gate keeps it connected.** A page nothing links to is held back from the commit; the next session
    is told which page and links it from its folder's `index.md`.
 
-For local Codex development, register this checkout as a marketplace with
-`codex plugin marketplace add /path/to/llm-wiki-plugin`, then install
-`codex plugin add llm-wiki-plugin@llm-wiki-plugin`. Restart Codex after installation so it rebuilds the
-skill catalog. The repository-local marketplace points back to this plugin root, so development updates
-remain testable without publishing.
+### Quick start (Codex)
+
+1. **Choose where the wiki lives:** Codex plugins have no settings, so add `export WIKI_ROOT="<path>"` to the
+   startup file your login shell reads (unset means `~/wiki`), and open a new terminal.
+2. **Set it up:** say "set up my wiki". Accept the section it offers for `~/.codex/AGENTS.md`; that is what
+   tells later sessions the wiki exists.
+3. **Work normally.** The agent files what is worth keeping and commits it with `wiki-commit`; Codex has no
+   end-of-turn auto-commit, so ask for `$wrap` before you finish if anything is left uncommitted.
+4. **Ask later**, as in Claude Code.
 
 ## Lineage
 

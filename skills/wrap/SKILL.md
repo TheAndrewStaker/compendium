@@ -35,4 +35,9 @@ already auto-committed each turn by the plugin's Stop hook; this is the synthesi
    Never bump `reviewed:` without the re-read. Name the RE-CHECK pages you left in the summary.
 4. Commit the wiki changes with `wiki-commit -m "<message>" <path>...` naming the files this session
    wrote (never `git add` + `git commit`: the index is shared with parallel sessions).
-5. Report a 2-line summary of what was filed, plus any RE-CHECK pages left open. It is now safe to end the session.
+   Then run `git -C "$WIKI_ROOT" status --porcelain -- '*.md'`. Other changes are not yours to commit (the
+   user's own edits, or another session's), but they are invisible until someone commits them: name each
+   one in the summary and offer to commit it. If the user accepts, commit it the same way and fix whatever
+   the commit gate reports (an orphan or unindexed page gets a line in its folder's `index.md`).
+5. Report a 2-line summary of what was filed, plus any RE-CHECK pages left open and any uncommitted pages
+   you did not write. It is now safe to end the session.

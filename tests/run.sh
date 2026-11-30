@@ -3455,6 +3455,14 @@ for f in "$ROOT"/skills/*/SKILL.md; do
 done
 assert_contains "wiki-setup appends to the active config dir's CLAUDE.md" '$CLAUDE_CONFIG_DIR/CLAUDE.md' \
   "$(cat "$ROOT/skills/wiki-setup/SKILL.md")"
+assert_contains "wiki-setup appends the Codex contract to AGENTS.md" '$CODEX_HOME/AGENTS.md' \
+  "$(cat "$ROOT/skills/wiki-setup/SKILL.md")"
+assert_contains "wiki-setup tells Codex users to export WIKI_ROOT" 'export WIKI_ROOT=' \
+  "$(cat "$ROOT/skills/wiki-setup/SKILL.md")"
+assert_contains "wrap reports uncommitted pages it did not write" "status --porcelain" \
+  "$(cat "$ROOT/skills/wrap/SKILL.md")"
+assert_contains "the README installs Codex from GitHub" "codex plugin marketplace add TheAndrewStaker/llm-wiki-plugin" \
+  "$(cat "$ROOT/README.md")"
 assert_contains "the README has the user set WIKI_ROOT before setup" "/plugin configure llm-wiki-plugin" \
   "$(cat "$ROOT/README.md")"
 

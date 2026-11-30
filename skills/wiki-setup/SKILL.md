@@ -20,6 +20,9 @@ default** — this skill must be safe to run against a directory that already ho
 - If the user names a different path in conversation, use theirs and tell them to set it as the plugin's
   `WIKI_ROOT` option (`/plugin configure llm-wiki-plugin`) and restart: the hooks read only that option, so
   until then session start and auto-commit look somewhere else.
+- **In Codex** there is no plugin option: the root comes from `$WIKI_ROOT` in the user's shell. If it is unset
+  or differs from the path the user wants, tell them to add `export WIKI_ROOT="<path>"` to the shell startup
+  file their login shell reads, so later sessions find the same wiki.
 - **State the resolved path and confirm it** before writing anything.
 - If the path is `~/.claude` (the power-user layout): warn explicitly — "this shares your Claude Code config
   dir; git-init here will track your personal config unless we use an allowlist gitignore." Only proceed if
@@ -70,7 +73,8 @@ user declines the gate, the wiki still works; lint is just manual.
 ## Step 6 — OFFER the CLAUDE.md contract stanza (confirm, idempotent)
 This is what makes the wiki non-inert — without it, no session knows to consult the wiki. Offer to append
 `${CLAUDE_PLUGIN_ROOT}/templates/CLAUDE.stanza.md` to the user's CLAUDE.md (`$CLAUDE_CONFIG_DIR/CLAUDE.md` when
-that variable is set, else `~/.claude/CLAUDE.md`), substituting the real
+that variable is set, else `~/.claude/CLAUDE.md`; in Codex, `$CODEX_HOME/AGENTS.md`, else `~/.codex/AGENTS.md`),
+substituting the real
 `WIKI_ROOT` for the placeholder. **Never rewrite CLAUDE.md wholesale; append only, and skip if the stanza is
 already present** (idempotent).
 
@@ -82,5 +86,7 @@ relative-path (load-bearing for cross-tool clickability). Optional; blocks nothi
 Summarize what was created. State plainly: **"From now on, changes under your wiki auto-commit at the end of
 each turn"** (via the plugin's Stop hook), how to see them (`git -C <wiki> log`), and how to turn it off
 (disable the plugin to stop the hooks; `git -C <wiki> config --unset core.hooksPath` to drop the lint gate).
+In Codex the auto-commit hook stands down: say instead that changes are committed when the agent runs
+`wiki-commit` (the contract stanza tells it to) or the `wrap` skill.
 If the user opted into `auto_push` and a content remote exists, note that commits also push.
 Then point the user at `wiki-init` if they have existing docs to migrate.
