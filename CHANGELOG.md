@@ -4,6 +4,19 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ## [Unreleased]
 
+## [0.1.0-pre.2] - 2026-11-30
+
+### Added
+
+- `INSTALL.md`: install steps an agent follows from GitHub for Claude Code and Codex.
+- The wiki ships one agent contract, `AGENTS.md`. `wiki-setup` points Claude Code's `CLAUDE.md` at it with
+  an `@` import and writes a marked copy into Codex's `AGENTS.md`.
+
+### Fixed
+
+- The contract matched the old `STATE.md` Inbox; it now uses the journal and `wiki-fm`, as the template does.
+- `tests/new-user.sh` stops when a model session fails instead of reporting plugin failures.
+
 ## [0.1.0-pre.1] - 2026-11-30
 
 ### Added
