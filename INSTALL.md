@@ -31,7 +31,7 @@ codex plugin add llm-wiki-plugin@llm-wiki-plugin
 
 Codex plugins have no settings, so the wiki path comes from the shell. With their permission, add
 `export WIKI_ROOT="<absolute wiki path>"` to the startup file their login shell reads (for zsh,
-`~/.zshenv`; for bash, `~/.bash_profile`), once, without changing anything else in the file.
+`${ZDOTDIR:-$HOME}/.zshenv`; for bash, `~/.bash_profile`), once, without changing anything else in the file.
 
 Check: `codex plugin list` shows `llm-wiki-plugin@llm-wiki-plugin` as installed and enabled.
 
