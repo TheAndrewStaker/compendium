@@ -3,7 +3,7 @@ name: wiki-setup
 description: >-
   One-time scaffolding of a knowledge wiki after installing the plugin: create the wiki
   directory from templates, install the deterministic lint gate, and (with confirmation)
-  git-init, append the CLAUDE.md contract stanza, and configure Obsidian. Consent-first and
+  git-init, wire the agent contract (AGENTS.md) into Claude Code and Codex, and configure Obsidian. Consent-first and
   entry-path aware — never annexes an existing config directory. Use right after installing
   the plugin, or when the user says "set up the wiki", "initialize my wiki", "scaffold a wiki".
 ---
@@ -70,13 +70,20 @@ Offer, don't assume: `git init` (if not already a repo), `git config core.hooksP
 initial commit yourself (`git add -A && git commit`), showing the user exactly what is in it first. If the
 user declines the gate, the wiki still works; lint is just manual.
 
-## Step 6 — OFFER the CLAUDE.md contract stanza (confirm, idempotent)
-This is what makes the wiki non-inert — without it, no session knows to consult the wiki. Offer to append
-`${CLAUDE_PLUGIN_ROOT}/templates/CLAUDE.stanza.md` to the user's CLAUDE.md (`$CLAUDE_CONFIG_DIR/CLAUDE.md` when
-that variable is set, else `~/.claude/CLAUDE.md`; in Codex, `$CODEX_HOME/AGENTS.md`, else `~/.codex/AGENTS.md`),
-substituting the real
-`WIKI_ROOT` for the placeholder. **Never rewrite CLAUDE.md wholesale; append only, and skip if the stanza is
-already present** (idempotent).
+## Step 6 — OFFER to wire the agent contract (confirm, idempotent)
+This is what makes the wiki non-inert: without it, no session knows to consult the wiki. The contract is
+one file, `<wiki>/AGENTS.md` (scaffolded in Step 3). The user's harness instructions point at it; they do
+not hold their own copy. Offer, for each harness the user runs, a block between the lines
+`<!-- llm-wiki:begin -->` and `<!-- llm-wiki:end -->`:
+
+- **Claude Code** reads `CLAUDE.md`, not `AGENTS.md`, and follows `@` imports. In
+  `$CLAUDE_CONFIG_DIR/CLAUDE.md` (else `~/.claude/CLAUDE.md`) the block is one line: `@<wiki>/AGENTS.md`.
+- **Codex** reads `AGENTS.md` and has no import. In `$CODEX_HOME/AGENTS.md` (else `~/.codex/AGENTS.md`) the
+  block is the body of `<wiki>/AGENTS.md`, under a first line naming the wiki path, and is a generated copy:
+  say that re-running `wiki-setup` refreshes it after the contract changes.
+
+Write only between the markers: create the file if it is missing, replace an existing block, never touch
+anything outside it.
 
 ## Step 7 — OFFER Obsidian config (confirm)
 If the user uses Obsidian: offer to set `.obsidian/app.json` so "Use [[Wikilinks]]" is OFF and new links are
@@ -87,6 +94,6 @@ Summarize what was created. State plainly: **"From now on, changes under your wi
 each turn"** (via the plugin's Stop hook), how to see them (`git -C <wiki> log`), and how to turn it off
 (disable the plugin to stop the hooks; `git -C <wiki> config --unset core.hooksPath` to drop the lint gate).
 In Codex the auto-commit hook stands down: say instead that changes are committed when the agent runs
-`wiki-commit` (the contract stanza tells it to) or the `wrap` skill.
+`wiki-commit` (the contract tells it to) or the `wrap` skill.
 If the user opted into `auto_push` and a content remote exists, note that commits also push.
 Then point the user at `wiki-init` if they have existing docs to migrate.

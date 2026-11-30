@@ -5,7 +5,7 @@
 
 Create-only: copies templates/tree into the wiki root, never overwriting a file that exists,
 renames the template `gitignore` to `.gitignore`, stamps `timestamp:` to today on the pages it
-created, then runs `wiki-vendor --install`. Git, the CLAUDE.md stanza and Obsidian stay
+created, then runs `wiki-vendor --install`. Git, wiring the AGENTS.md contract and Obsidian stay
 consent steps in the skill. Prints one line per created file and a final `SCAFFOLD created=<n>`.
 """
 import datetime

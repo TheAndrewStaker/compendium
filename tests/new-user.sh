@@ -52,7 +52,14 @@ SETTINGS=$(python3 -c 'import json,sys; print(json.dumps({
 # session <name> [claude args...] < prompt ; prints the final reply
 session() {
   local name=$1; shift; local prompt; prompt=$(cat); local extra=()
-  [ -f "$SIM" ] && extra+=(--append-system-prompt-file "$SIM")
+  if [ -f "$SIM" ]; then  # expand @path imports, as Claude Code does for a user CLAUDE.md
+    python3 -c 'import os,sys
+for l in open(sys.argv[1]):
+    p = l.strip()[1:] if l.strip().startswith("@") else ""
+    p = os.path.expanduser(p)
+    sys.stdout.write(open(p).read() if p and os.path.isfile(p) else l)' "$SIM" > "$T/simuser/expanded.md"
+    extra+=(--append-system-prompt-file "$T/simuser/expanded.md")
+  fi
   (cd "$T/work/app" && env -i HOME="$HOME" PATH="$PATH" USER="${USER:-}" LANG="${LANG:-en_US.UTF-8}" \
      TMPDIR="${TMPDIR:-/tmp}" TERM=dumb SHELL=/bin/bash CLAUDE_CODE_SHELL=/bin/bash NU_SIM="$SIM" \
      claude -p --setting-sources project,local --strict-mcp-config --mcp-config '{"mcpServers":{}}' \

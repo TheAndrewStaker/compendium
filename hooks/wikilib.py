@@ -30,7 +30,7 @@ DEFAULTS = {
     # dirs that define canonical entity/concept pages (missed-link term source)
     "entity_dirs": ["entities/", "concepts/"],
     # top-level landmark singletons: exempt from type: and orphan checks
-    "landmark_files": ["CLAUDE.md", "STATE.md", "KNOWLEDGE.md", "ROADMAP.md", "README.md"],
+    "landmark_files": ["AGENTS.md", "CLAUDE.md", "STATE.md", "KNOWLEDGE.md", "ROADMAP.md", "README.md"],
     # extra basenames the user wants orphan-exempt (e.g. a people roster)
     "orphan_exempt_extra": [],
     # path prefixes exempt from the orphan check (parallel to the hardcoded archive/sources/

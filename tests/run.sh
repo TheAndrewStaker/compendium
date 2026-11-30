@@ -3459,6 +3459,12 @@ assert_contains "wiki-setup appends the Codex contract to AGENTS.md" '$CODEX_HOM
   "$(cat "$ROOT/skills/wiki-setup/SKILL.md")"
 assert_contains "wiki-setup tells Codex users to export WIKI_ROOT" 'export WIKI_ROOT=' \
   "$(cat "$ROOT/skills/wiki-setup/SKILL.md")"
+assert "the scaffold ships the AGENTS.md contract" "yes" "$([ -f "$ROOT/templates/tree/AGENTS.md" ] && echo yes || echo no)"
+assert "the contract never sends agents to the retired STATE.md Inbox" "0" "$(grep -ci 'inbox' "$ROOT/templates/tree/AGENTS.md")"
+assert_contains "the contract records notes with journal-append" "journal-append.sh" "$(cat "$ROOT/templates/tree/AGENTS.md")"
+assert_contains "the contract changes work state with wiki-fm" "wiki-fm" "$(cat "$ROOT/templates/tree/AGENTS.md")"
+assert_contains "Claude Code imports the contract rather than copying it" '@<wiki>/AGENTS.md' \
+  "$(cat "$ROOT/skills/wiki-setup/SKILL.md")"
 assert_contains "wrap reports uncommitted pages it did not write" "status --porcelain" \
   "$(cat "$ROOT/skills/wrap/SKILL.md")"
 assert_contains "the README installs Codex from GitHub" "codex plugin marketplace add TheAndrewStaker/llm-wiki-plugin" \

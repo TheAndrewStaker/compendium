@@ -39,8 +39,8 @@ tracked = set(wikilib.git_files(KB, "*"))
 today = datetime.date.today()
 
 landmarks = set(cfg["landmark_files"])
-type_exempt_files = landmarks | set(cfg["type_exempt_extra"]) | {"CLAUDE.md"}
-orphan_exempt_files = landmarks | set(cfg["orphan_exempt_extra"]) | {"MEMORY.md", "README.md"}
+type_exempt_files = landmarks | set(cfg["type_exempt_extra"]) | {"AGENTS.md", "CLAUDE.md"}
+orphan_exempt_files = landmarks | set(cfg["orphan_exempt_extra"]) | {"AGENTS.md", "MEMORY.md", "README.md"}
 
 
 def type_exempt(f, b):

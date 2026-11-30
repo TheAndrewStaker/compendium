@@ -48,7 +48,7 @@ KB = wikilib.resolve_root(a[0] if a else None)
 cfg = wikilib.load_config(KB)
 os.chdir(KB)
 content_dirs = tuple(cfg["content_dirs"])
-landmarks = set(cfg["landmark_files"]) | {"CLAUDE.md"}
+landmarks = set(cfg["landmark_files"]) | {"AGENTS.md", "CLAUDE.md"}
 
 
 def git(*args):

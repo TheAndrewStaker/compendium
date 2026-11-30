@@ -141,7 +141,8 @@ the `reflect` skill — it proposes; you dispose.
 - `sources-media/` — gitignored local archive for recordings that have no platform home; transcripts in
   `sources/` point at their recording (platform URL or this archive) via a provenance `NOTE`.
 - [STATE.md](STATE.md) / [ROADMAP.md](ROADMAP.md) — current focus / long-horizon.
-- `CLAUDE.md` — your working preferences (loaded every session).
+- [AGENTS.md](AGENTS.md) — the agent contract: how any agent consults, files into and commits this wiki.
+  Your harness's user instructions point at it (`wiki-setup` wires it), so it is the one copy to edit.
 
 ## Local configuration (per-user — the agent reads this)
 > Fill this in for your setup; the skills consult it.

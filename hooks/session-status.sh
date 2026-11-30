@@ -75,12 +75,12 @@ fi
 if [ "$(git -C "$KB" config core.hooksPath 2>/dev/null)" != "hooks" ]; then
   warn="${warn:+$warn | }wiki lint gate not installed -- run: git -C $KB config core.hooksPath hooks"
 fi
-# Contract check: a wiki nobody's CLAUDE.md points at is inert (no session knows to consult it).
-# Warn if the always-loaded ~/.claude/CLAUDE.md doesn't reference the wiki (by root path, KNOWLEDGE.md,
-# or wiki-query). This is the guard behind wiki-setup's *offered* contract stanza.
-CLAUDE_MD="$HOME/.claude/CLAUDE.md"
-if [ -f "$CLAUDE_MD" ] && ! grep -qiE "KNOWLEDGE\.md|wiki-query|$KB" "$CLAUDE_MD" 2>/dev/null; then
-  warn="${warn:+$warn | }wiki exists but ~/.claude/CLAUDE.md doesn't reference it -- run the wiki-setup skill to add the contract stanza, or sessions won't consult the wiki"
+# Contract check: a wiki no user instruction file points at is inert (no session knows to consult it).
+# Warn if the always-loaded user CLAUDE.md doesn't reference the wiki (its root path, KNOWLEDGE.md,
+# AGENTS.md import, or wiki-query). This is the guard behind wiki-setup's offered contract wiring.
+CLAUDE_MD="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/CLAUDE.md"
+if [ -f "$CLAUDE_MD" ] && ! grep -qiF -e "KNOWLEDGE.md" -e "wiki-query" -e "$KB" "$CLAUDE_MD" 2>/dev/null; then
+  warn="${warn:+$warn | }wiki exists but $CLAUDE_MD doesn't point at it -- run the wiki-setup skill to wire the AGENTS.md contract, or sessions won't consult the wiki"
 fi
 
 # 1b. Maintenance nudges: an unrun-mechanism detector. Disabled unless wiki.config.json sets
