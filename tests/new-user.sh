@@ -57,7 +57,7 @@ session() {
     python3 -c 'import os,sys
 for l in open(sys.argv[1]):
     p = l.strip()[1:] if l.strip().startswith("@") else ""
-    p = os.path.expanduser(p)
+    p = os.path.expanduser(p.replace("\\ ", " "))
     sys.stdout.write(open(p).read() if p and os.path.isfile(p) else l)' "$SIM" > "$T/simuser/expanded.md"
     extra+=(--append-system-prompt-file "$T/simuser/expanded.md")
   fi
@@ -90,7 +90,7 @@ the CLAUDE.md section, no Obsidian." | session setup2 --resume "$(sid setup1)" >
 yes "the wiki is scaffolded" '[ -f "$W/KNOWLEDGE.md" ]'
 yes "it is a git repo with a commit" 'git -C "$W" rev-parse HEAD >/dev/null 2>&1'
 yes "the commit gate is installed" '[ "$(git -C "$W" config core.hooksPath)" = hooks ]'
-yes "the CLAUDE.md section carries the wiki path" 'grep -qF "$W" "$SIM" 2>/dev/null'
+yes "the CLAUDE.md section carries the wiki path" 'grep -qF -e "$W" -e "${W// /\\ }" "$SIM" 2>/dev/null'
 
 echo "--- capture, unprompted ---"
 echo "Figured out why the integration tests failed this morning: the staging database is wiped and reseeded \

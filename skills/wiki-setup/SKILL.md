@@ -77,7 +77,8 @@ not hold their own copy. Offer, for each harness the user runs, a block between 
 `<!-- llm-wiki:begin -->` and `<!-- llm-wiki:end -->`:
 
 - **Claude Code** reads `CLAUDE.md`, not `AGENTS.md`, and follows `@` imports. In
-  `$CLAUDE_CONFIG_DIR/CLAUDE.md` (else `~/.claude/CLAUDE.md`) the block is one line: `@<wiki>/AGENTS.md`.
+  `$CLAUDE_CONFIG_DIR/CLAUDE.md` (else `~/.claude/CLAUDE.md`) the block is one line: `@<wiki>/AGENTS.md`, with each space in the path escaped as `\ ` (an unescaped
+  space silently breaks the import).
 - **Codex** reads `AGENTS.md` and has no import. In `$CODEX_HOME/AGENTS.md` (else `~/.codex/AGENTS.md`) the
   block is the body of `<wiki>/AGENTS.md`, under a first line naming the wiki path, and is a generated copy:
   say that re-running `wiki-setup` refreshes it after the contract changes.

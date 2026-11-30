@@ -3463,6 +3463,7 @@ assert "the scaffold ships the AGENTS.md contract" "yes" "$([ -f "$ROOT/template
 assert "the contract never sends agents to the retired STATE.md Inbox" "0" "$(grep -ci 'inbox' "$ROOT/templates/tree/AGENTS.md")"
 assert_contains "the contract records notes with journal-append" "journal-append.sh" "$(cat "$ROOT/templates/tree/AGENTS.md")"
 assert_contains "the contract changes work state with wiki-fm" "wiki-fm" "$(cat "$ROOT/templates/tree/AGENTS.md")"
+assert_contains "wiki-setup escapes spaces in the import path" 'escaped as' "$(cat "$ROOT/skills/wiki-setup/SKILL.md")"
 assert_contains "Claude Code imports the contract rather than copying it" '@<wiki>/AGENTS.md' \
   "$(cat "$ROOT/skills/wiki-setup/SKILL.md")"
 assert_contains "wrap reports uncommitted pages it did not write" "status --porcelain" \
