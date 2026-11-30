@@ -240,7 +240,8 @@ if [ -n "$held" ]; then
   {
     echo "auto-commit held back $(date '+%Y-%m-%d %H:%M') -- these pages fail the commit gate and stay uncommitted:"
     printf '%s\n' "$fails"
-    echo "Fix with: wiki-fm set <page> <field>=<value>"
+    echo "Fix: frontmatter with python3 \"$KB/bin/wiki-fm\" set <page> <field>=<value>; an ORPHAN or"
+    echo "UNINDEXED page by linking it from its folder's index.md; any other line by editing the page named."
   } > "$KB/.auto-commit-failed"
   if [ -n "$mine" ] && [ "$event" = "Stop" ]; then
     echo "wiki: still failing after one fix attempt, held back: $(printf '%s ' $held)" >&2

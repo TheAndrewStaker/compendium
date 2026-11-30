@@ -56,7 +56,10 @@ if git -C "$KB" remote get-url origin >/dev/null 2>&1 \
 fi
 
 # 1. Health: a failed auto-commit/push or a missing lint gate must not stay silent.
-[ -f "$KB/.auto-commit-failed" ] && warn="${warn:+$warn | }wiki auto-commit is FAILING (see $KB/.auto-commit-failed) -- run the wiki lint and fix, or changes stay uncommitted"
+if [ -f "$KB/.auto-commit-failed" ]; then
+  warn="${warn:+$warn | }wiki auto-commit is FAILING (see $KB/.auto-commit-failed); the agent has the details and should fix it"
+  ctx+="Wiki changes are NOT being committed: they fail the wiki's commit gate. Fix these first (or tell the user what is needed), then the next turn commits them:"$'\n'"$(sed 's/^/  /' "$KB/.auto-commit-failed")"$'\n\n'
+fi
 qerr="$(git -C "$KB" rev-parse --absolute-git-dir 2>/dev/null)/wiki-queue-expire.err"
 [ -s "$qerr" ] && warn="${warn:+$warn | }queue expiry FAILING (see $qerr) -- its archive commit was refused and rolled back"
 [ -f "$KB/.push-failed" ] && warn="${warn:+$warn | }wiki push is FAILING (see $KB/.push-failed) -- commits are local-only"

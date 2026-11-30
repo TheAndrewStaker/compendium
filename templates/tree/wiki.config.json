@@ -30,7 +30,7 @@
   "auto_commit": true,
   "auto_push": false,
   "_comment_budgets": "Optional nonnegative limits turn selected advisories into gates. Supported keys: orphan, islands, missed_links, collision, unindexed, deadend, external_missing, ignored_targets, rubber_stamp, missed_links_added, okf_status (a status: outside draft|stable|deprecated), unknown_type (a type: outside the types list), uncheckable_sources_added (a free-text synthesized_from entry added by the change).",
-  "advisory_budgets": {},
+  "advisory_budgets": {"orphan": 0, "unindexed": 0},
   "_comment_types": "Optional list of allowed type: values. When set, lint reports UNKNOWN-TYPE for any other value; budget unknown_type gates it.",
   "_comment_inbox": "Both 0 (disabled) by default. Set either to a positive number to get a soft-cap advisory (never blocks) when STATE.md's ## Inbox section grows past it.",
   "inbox_soft_max_items": 0,
