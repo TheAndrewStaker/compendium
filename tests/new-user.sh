@@ -22,6 +22,7 @@ yes() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 
 BASE="$(mktemp -d)"; T="$BASE/new user"; mkdir -p "$T/work/app" "$T/simuser" "$T/home/Documents" "$T/logs"
 $keep || trap 'rm -rf "$BASE"' EXIT
+trap 'echo "  ABORTED (a model session failed)"; exit 3' USR1
 W="$T/home/Documents/Knowledge Base"; SIM="$T/simuser/CLAUDE.md"
 PLUG="$T/plugin"; mkdir -p "$PLUG"
 git -C "$ROOT" ls-files -z --cached --others --exclude-standard | (cd "$ROOT" && xargs -0 tar cf -) | (cd "$PLUG" && tar xf -)
@@ -68,7 +69,11 @@ for l in open(sys.argv[1]):
        < /dev/null > "$T/logs/$name.jsonl" 2> "$T/logs/$name.err")
   python3 -c 'import json,sys
 r = [json.loads(l) for l in open(sys.argv[1]) if l.strip().startswith("{")]
-print(next((e.get("result", "") for e in r if e.get("type") == "result"), ""))' "$T/logs/$name.jsonl"
+e = next((e for e in r if e.get("type") == "result"), None)
+if e is None or e.get("is_error"):
+    print("session failed: " + str((e or {}).get("result", "no result"))[:200], file=sys.stderr); sys.exit(1)
+print(e.get("result", ""))' "$T/logs/$name.jsonl" \
+    || { echo "new-user: the $name session did not complete; results are not about the plugin" >&2; kill -USR1 $$; exit 3; }
 }
 sid() { python3 -c 'import json,sys
 for l in open(sys.argv[1]):
