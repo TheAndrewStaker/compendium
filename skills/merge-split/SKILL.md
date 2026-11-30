@@ -13,8 +13,7 @@ The repair operation behind the "one home per fact" rule. Lint's COLLISION advis
 title/alias on two pages) is the usual trigger; the fix is judgment (which page survives, what
 content moves) plus a deterministic link rewrite so the graph never dangles.
 
-Resolve the wiki root from `$CLAUDE_PLUGIN_OPTION_WIKI_ROOT` / `$WIKI_ROOT` / `~/wiki`; run scripts
-from `$WIKI_ROOT/hooks/`. **Present the plan and get confirmation before writing anything.**
+**Wiki root.** The configured root is `${user_config.WIKI_ROOT}`. If that still reads as a placeholder (no root configured, or a harness that does not fill it in), use `$WIKI_ROOT`, else `~/wiki`. The shell does not carry the configured value, so in the commands below `$WIKI_ROOT` stands for this path: write the path itself into each command. Run the scripts from `$WIKI_ROOT/hooks/`. **Present the plan and get confirmation before writing anything.**
 
 ## Merge (two pages, one concept)
 

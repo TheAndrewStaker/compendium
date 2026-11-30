@@ -10,8 +10,7 @@ description: >-
 # Query the wiki (and file the answer back)
 
 The **Query** operation. The point is not just to answer — it is to answer *from* the compounding artifact
-and to *grow* it, so the next query is cheaper. Resolve the wiki root from
-`$CLAUDE_PLUGIN_OPTION_WIKI_ROOT` / `$WIKI_ROOT` / `~/wiki`.
+and to *grow* it, so the next query is cheaper. **Wiki root.** The configured root is `${user_config.WIKI_ROOT}`. If that still reads as a placeholder (no root configured, or a harness that does not fill it in), use `$WIKI_ROOT`, else `~/wiki`. The shell does not carry the configured value, so in the commands below `$WIKI_ROOT` stands for this path: write the path itself into each command.
 
 ## Steps
 1. **Index first.** Read the wiki's `KNOWLEDGE.md` and the relevant `*/index.md` — cheap, and it orients the

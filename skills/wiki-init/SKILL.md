@@ -14,6 +14,8 @@ Populate a wiki from documents that already exist. This is a **multi-agent** mig
 **Workflow** (deterministic phases + resume). It is **create-only** (never edits/moves originals) and
 **reversible** (output lands on a git branch; merge = apply). Requires the user's opt-in to run a workflow.
 
+**Wiki root.** The configured root is `${user_config.WIKI_ROOT}`. If that still reads as a placeholder (no root configured, or a harness that does not fill it in), use `$WIKI_ROOT`, else `~/wiki`. The shell does not carry the configured value, so in the commands below `$WIKI_ROOT` stands for this path: write the path itself into each command.
+
 ## Entry paths (pick first)
 - **greenfield** — no docs to migrate → there is nothing to do here; use `wiki-setup` and start capturing.
 - **migrate** — a folder/repo of existing notes → the full flow below.

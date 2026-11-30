@@ -14,7 +14,12 @@ Turn a fresh install into a working wiki. **Every mutation of pre-existing state
 default** — this skill must be safe to run against a directory that already holds the user's files.
 
 ## Step 1 — Resolve and confirm the wiki root
-- Read `WIKI_ROOT` from `$CLAUDE_PLUGIN_OPTION_WIKI_ROOT`, else `$WIKI_ROOT`, else default `~/wiki`.
+- The configured root is `${user_config.WIKI_ROOT}`. If that still reads as a placeholder (no root configured,
+  or a harness that does not fill it in), use `$WIKI_ROOT`, else `~/wiki`. Expand a leading `~`. The shell does
+  not carry the configured value: write the path itself into every command.
+- If the user names a different path in conversation, use theirs and tell them to set it as the plugin's
+  `WIKI_ROOT` option (`/plugin configure llm-wiki-plugin`) and restart: the hooks read only that option, so
+  until then session start and auto-commit look somewhere else.
 - **State the resolved path and confirm it** before writing anything.
 - If the path is `~/.claude` (the power-user layout): warn explicitly — "this shares your Claude Code config
   dir; git-init here will track your personal config unless we use an allowlist gitignore." Only proceed if
@@ -64,7 +69,8 @@ user declines the gate, the wiki still works; lint is just manual.
 
 ## Step 6 — OFFER the CLAUDE.md contract stanza (confirm, idempotent)
 This is what makes the wiki non-inert — without it, no session knows to consult the wiki. Offer to append
-`${CLAUDE_PLUGIN_ROOT}/templates/CLAUDE.stanza.md` to `~/.claude/CLAUDE.md`, substituting the real
+`${CLAUDE_PLUGIN_ROOT}/templates/CLAUDE.stanza.md` to the user's CLAUDE.md (`$CLAUDE_CONFIG_DIR/CLAUDE.md` when
+that variable is set, else `~/.claude/CLAUDE.md`), substituting the real
 `WIKI_ROOT` for the placeholder. **Never rewrite CLAUDE.md wholesale; append only, and skip if the stanza is
 already present** (idempotent).
 

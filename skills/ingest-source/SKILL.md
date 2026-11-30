@@ -15,7 +15,7 @@ This is the **`ingest-source` adapter** of the shared **Ingest** operation. The 
 This skill only adds the **acquisition** specifics for web/PDF/book sources; the filing (synthesis page,
 index, linked pages, decisions, cross-links, the git-commit = log entry) is defined by the contract.
 
-Resolve the wiki root from `$CLAUDE_PLUGIN_OPTION_WIKI_ROOT` / `$WIKI_ROOT` / `~/wiki`.
+**Wiki root.** The configured root is `${user_config.WIKI_ROOT}`. If that still reads as a placeholder (no root configured, or a harness that does not fill it in), use `$WIKI_ROOT`, else `~/wiki`. The shell does not carry the configured value, so in the commands below `$WIKI_ROOT` stands for this path: write the path itself into each command.
 
 > Accuracy over speed — synthesis pages are treated as reference; a wrong fact is worse than a missing one.
 

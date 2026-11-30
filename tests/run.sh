@@ -879,6 +879,16 @@ printf -- '---\ntype: notes\ntitle: bad\n---\n[broken](../nope/missing.md)\n' > 
 git -C "$T" add -A
 git -C "$T" -c user.name=t -c user.email=t@t commit -qm bad >/dev/null 2>&1; rc=$?
 assert "pre-commit blocks a broken-link commit" "yes" "$([ "$rc" -ne 0 ] && echo yes || echo no)"
+git -C "$T" reset -q; rm "$T/notes/bad.md"
+printf -- '---\ntype: concept\ntitle: Lonely\n---\n\nNothing links here.\n' > "$T/concepts/lonely.md"
+git -C "$T" add -A
+out=$(git -C "$T" -c user.name=t -c user.email=t@t commit -qm orphan 2>&1); rc=$?
+assert "a fresh wiki refuses an orphan page" "yes" "$([ "$rc" -ne 0 ] && echo yes || echo no)"
+assert_contains "and names it" "concepts/lonely.md" "$out"
+printf -- '- [Lonely](lonely.md)\n' >> "$T/concepts/index.md"
+git -C "$T" add -A
+git -C "$T" -c user.name=t -c user.email=t@t commit -qm indexed >/dev/null 2>&1; rc=$?
+assert "linking it from its index lets it commit" "0" "$rc"
 rm -rf "$(dirname "$T")"
 
 echo "--- org-residue scan (scanner ships; terms live in a gitignored denylist) ---"
@@ -2533,6 +2543,14 @@ assert "and prints nothing" "" "$out"
 assert "the bystander commits the other file" "initiatives/note.txt" "$(git -C "$FW" show --name-only --format= HEAD | grep note.txt)"
 assert "and holds the failing page back" " M initiatives/beta.md" "$(git -C "$FW" status --short initiatives/beta.md)"
 assert_contains "the breadcrumb names the held page" "initiatives/beta.md" "$(cat "$FW/.auto-commit-failed")"
+assert_contains "and how to fix an orphan" "linking it from its folder's index.md" "$(cat "$FW/.auto-commit-failed")"
+[ -f "$FW/KNOWLEDGE.md" ] || { printf -- '---\ntype: index\n---\n' > "$FW/KNOWLEDGE.md"; added_k=1; }
+out=$(WIKI_ROOT="$FW" bash "$H/session-status.sh" </dev/null 2>/dev/null)
+ctxt=$(printf '%s' "$out" | python3 -c 'import json,sys
+try: print(json.load(sys.stdin).get("hookSpecificOutput",{}).get("additionalContext",""))
+except Exception: print("")')
+assert_contains "the next session's model is told the page is held" "initiatives/beta.md" "$ctxt"
+[ -n "${added_k:-}" ] && rm -f "$FW/KNOWLEDGE.md"
 out=$(printf '{"hook_event_name":"Stop","stop_hook_active":true,"transcript_path":"%s"}' "$TR" \
   | WIKI_ROOT="$FW" bash "$H/auto-commit.sh" 2>&1); rc=$?
 assert "the writer's second stop does not loop" "1" "$rc"
@@ -3425,6 +3443,18 @@ assert "outside a repository with no slug exits 2" "2" "$rc"
 assert_contains "wiki-fm get reads a block list" "repos: [proj, missing-repo]" \
   "$(python3 "$ROOT/bin/wiki-fm" get "$BW/initiatives/alpha.md" repos)"
 rm -rf "$BF"
+
+echo "--- skills take the configured root from substitution, not the shell ---"
+# Claude Code fills ${user_config.KEY} into skill text; CLAUDE_PLUGIN_OPTION_* reaches hooks only.
+for f in "$ROOT"/skills/*/SKILL.md; do
+  s=$(basename "$(dirname "$f")")
+  assert "skill $s never reads the option from the shell" "0" "$(grep -c 'CLAUDE_PLUGIN_OPTION' "$f")"
+  if grep -q '\$WIKI_ROOT' "$f"; then
+    assert "skill $s names the substituted root" "1" "$(grep -c '\${user_config.WIKI_ROOT}' "$f" | awk '{print ($1>0)}')"
+  fi
+done
+assert_contains "wiki-setup appends to the active config dir's CLAUDE.md" '$CLAUDE_CONFIG_DIR/CLAUDE.md' \
+  "$(cat "$ROOT/skills/wiki-setup/SKILL.md")"
 
 echo
 echo "======================================"

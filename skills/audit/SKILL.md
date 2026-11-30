@@ -14,7 +14,7 @@ something reflect never does: whether the page's claims are actually **supported
 they cite**. It is page-scoped, subagent-isolated, and reversible: findings go to a dated report,
 and nothing on the target page changes until the user confirms.
 
-Resolve the wiki root from `$CLAUDE_PLUGIN_OPTION_WIKI_ROOT` / `$WIKI_ROOT` / `~/wiki`.
+**Wiki root.** The configured root is `${user_config.WIKI_ROOT}`. If that still reads as a placeholder (no root configured, or a harness that does not fill it in), use `$WIKI_ROOT`, else `~/wiki`. The shell does not carry the configured value, so in the commands below `$WIKI_ROOT` stands for this path: write the path itself into each command.
 
 ## Phase A — VERIFY (no page edits)
 
