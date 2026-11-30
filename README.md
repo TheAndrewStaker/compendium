@@ -123,6 +123,7 @@ The core loop (setup → migrate → ingest/query/reflect/wrap, lint gate, auto-
 bash tests/run.sh           # golden assertions; must end PASS=n FAIL=0
 claude plugin validate .    # manifest check
 bash tests/install-smoke.sh # install as a user would (needs the claude CLI; isolated config dir)
+bash tests/new-user.sh      # walk the quick start with live sessions (needs a login; spends tokens)
 ```
 
 ## License
