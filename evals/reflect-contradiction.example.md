@@ -20,7 +20,7 @@ agent-graded CI lane, whenever the reflect skill's prompt or A2 step changes.
 
 ## Run
 
-4. Run `python3 hooks/reflect-scope.py` against the scratch wiki and confirm both pages
+4. Run `bash hooks/wiki-python.sh hooks/reflect-scope.py` against the scratch wiki and confirm both pages
    appear in the printed scope (this should already hold; it is the deterministic pin).
 5. Invoke the `reflect` skill's Phase A against that scope, per `skills/reflect/SKILL.md`.
 

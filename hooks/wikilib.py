@@ -15,6 +15,43 @@ import re
 import subprocess
 import sys
 
+
+def _utf8_stdio():
+    """Pin UTF-8 (and LF on output) on the standard streams. On Windows they default to the
+    legacy code page (cp1252), so printing a non-ASCII character such as an arrow raises
+    UnicodeEncodeError whenever a script is started as plain `python3 script.py` rather than
+    through hooks/wiki-python.sh. On a UTF-8 POSIX host this changes nothing."""
+    for name, kw in (("stdin", {}), ("stdout", {"newline": "\n"}),
+                     ("stderr", {"newline": "\n", "errors": "backslashreplace"})):
+        stream = getattr(sys, name, None)
+        try:
+            stream.reconfigure(encoding="utf-8", **kw)
+        except Exception:  # None, not a TextIOWrapper, or already read from
+            pass
+
+
+_utf8_stdio()
+
+
+def _quiet_crlf_notices():
+    """On core.autocrlf hosts (Git for Windows' default) git prints "LF will be replaced by
+    CRLF" on stderr for each touched file; from a hook that noise reaches the agent. Silence
+    the notice for every git this process starts (GIT_CONFIG_COUNT, git 2.31+; older git
+    ignores it). Line-ending conversion itself is unchanged."""
+    env = os.environ
+    try:
+        n = int(env.get("GIT_CONFIG_COUNT") or 0)
+    except ValueError:
+        return
+    if any(env.get(f"GIT_CONFIG_KEY_{i}") == "core.safecrlf" for i in range(n)):
+        return
+    env[f"GIT_CONFIG_KEY_{n}"] = "core.safecrlf"
+    env[f"GIT_CONFIG_VALUE_{n}"] = "false"
+    env["GIT_CONFIG_COUNT"] = str(n + 1)
+
+
+_quiet_crlf_notices()
+
 # Defaults are the out-of-the-box wiki shape. wiki.config.json overrides any key.
 DEFAULTS = {
     # content page-type dirs (Karpathy page types + work overlay)
@@ -300,7 +337,7 @@ def frontmatter_value(text, key):
 
 _WRITE_MARKERS = re.compile(
     r"(\bsed\s+-i|\bperl\s+-[a-z]*i|\btee\b|open\([^)]*['\"][wa]|write_text|\.write\(|"
-    r"\bwiki-fm\s+set\b|\bmv\s|\bcp\s)")
+    r"\bwiki-fm['\"]?\s+set\b|\bmv\s|\bcp\s)")
 
 
 def bash_writes(cmd, rel):

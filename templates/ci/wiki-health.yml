@@ -43,9 +43,9 @@ jobs:
             bash hooks/lint.sh "$PWD" || true
             base=$(git rev-list -1 --before='7 days ago' HEAD || true)
             if [ -n "$base" ]; then
-              python3 hooks/stale-source.py --range "$base..HEAD" "$PWD" || true
+              bash hooks/wiki-python.sh hooks/stale-source.py --range "$base..HEAD" "$PWD" || true
             fi
-            python3 hooks/reflect-scope.py "$PWD" || true
+            bash hooks/wiki-python.sh hooks/reflect-scope.py "$PWD" || true
             echo '```'
             echo
             echo "_Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}_"

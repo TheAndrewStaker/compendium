@@ -13,7 +13,7 @@ The repair operation behind the "one home per fact" rule. Lint's COLLISION advis
 title/alias on two pages) is the usual trigger; the fix is judgment (which page survives, what
 content moves) plus a deterministic link rewrite so the graph never dangles.
 
-**Wiki root.** The configured root is `${user_config.WIKI_ROOT}`. If that still reads as a placeholder (no root configured, or a harness that does not fill it in), use `$WIKI_ROOT`, else `~/wiki`. The shell does not carry the configured value, so in the commands below `$WIKI_ROOT` stands for this path: write the path itself into each command. On Windows, where `python3` may be the Microsoft Store stub, run these commands with `python` (or `py`). Run the scripts from `$WIKI_ROOT/hooks/`. **Present the plan and get confirmation before writing anything.**
+**Wiki root.** The configured root is `${user_config.WIKI_ROOT}`. If that still reads as a placeholder (no root configured, or a harness that does not fill it in), use `$WIKI_ROOT`, else `~/wiki`. The shell does not carry the configured value, so in the commands below `$WIKI_ROOT` stands for this path: write the path itself into each command. Run Python scripts through `hooks/wiki-python.sh` exactly as written below, never a bare `python3`: the launcher finds a real Python 3 on macOS, Linux and Windows (where `python3` may be the Microsoft Store stub). Run the scripts from `$WIKI_ROOT/hooks/`. **Present the plan and get confirmation before writing anything.**
 
 ## Merge (two pages, one concept)
 
@@ -28,8 +28,8 @@ content moves) plus a deterministic link rewrite so the graph never dangles.
    survivor's `timestamp:`.
 4. **Repoint inbound links deterministically:**
    ```bash
-   python3 "$WIKI_ROOT/hooks/rewrite-links.py" <loser.md> <survivor.md>          # plan
-   python3 "$WIKI_ROOT/hooks/rewrite-links.py" <loser.md> <survivor.md> --apply  # write
+   bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/hooks/rewrite-links.py" <loser.md> <survivor.md>          # plan
+   bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/hooks/rewrite-links.py" <loser.md> <survivor.md> --apply  # write
    ```
 5. **Supersede the loser** (never delete): move it under `archive/` with a status token and a
    relative-md pointer to the survivor, per the KNOWLEDGE.md supersede convention. Remove its

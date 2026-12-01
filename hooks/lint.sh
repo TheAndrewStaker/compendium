@@ -9,6 +9,11 @@
 # for the author and gone in every clone. Both can be gated per wiki via advisory_budgets.
 # Source-freshness (stale-source.py) is a separate triggered tool, surfaced at session start.
 set -uo pipefail
+# On core.autocrlf hosts (Git for Windows' default) git prints "LF will be replaced by CRLF" on
+# stderr for each touched file, and that noise reaches the agent as hook output. Silence the
+# notice for this script's git calls; line-ending conversion itself is unchanged.
+n="${GIT_CONFIG_COUNT:-0}"
+export "GIT_CONFIG_KEY_$n=core.safecrlf" "GIT_CONFIG_VALUE_$n=false" GIT_CONFIG_COUNT=$((n + 1))
 PY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/wiki-python.sh"
 
 KB="${1:-${CLAUDE_PLUGIN_OPTION_WIKI_ROOT:-${WIKI_ROOT:-$HOME/wiki}}}"

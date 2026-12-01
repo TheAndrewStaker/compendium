@@ -9,6 +9,16 @@ H="$ROOT/hooks"
 # Invoke the interpreter explicitly: the `#!/usr/bin/env python3` shebang is not exec-able on
 # every host (some Python launchers cannot be run through MSYS `env`), so never rely on it.
 Q="python3 $ROOT/bin/wiki-query"
+# Git Bash: mktemp's /tmp/... is an MSYS path that native Windows Python cannot open once it
+# travels inside a string (python -c code, a JSON payload, a config file), and Python prints the
+# C:/... form back. Make temp paths the mixed C:/... form, which bash and Python both read.
+if command -v cygpath >/dev/null 2>&1; then
+  TMPDIR="$(cygpath -m "${TMPDIR:-/tmp}")"; export TMPDIR
+fi
+# A directory for PATH: the C:/... form's colon would split it, so use the /c/... form there.
+pathdir() { if command -v cygpath >/dev/null 2>&1; then cygpath -u "$1"; else printf '%s' "$1"; fi; }
+# A literal CR for patterns: Git Bash's bash drops $'\r' inside a $(...) body.
+CR="$(printf '\r')"
 W="$(mktemp -d)/wiki"
 mkdir -p "$W"/{entities,concepts,notes,analyses,sources}
 export WIKI_ROOT="$W"
@@ -974,7 +984,7 @@ done
 for extension in txt vtt srt tsv json; do printf 'fixture\n' > "$out/$name.$extension"; done
 EOF
 chmod +x "$MEDIA_TMP/bin/ffmpeg" "$MEDIA_TMP/bin/mlx_whisper"
-TRANSCRIBE_ARGS="$MEDIA_TMP/args" PATH="$MEDIA_TMP/bin:$PATH" \
+TRANSCRIBE_ARGS="$MEDIA_TMP/args" PATH="$(pathdir "$MEDIA_TMP/bin"):$PATH" \
   WIKI_TRANSCRIPTION_MODEL=/models/test WIKI_TRANSCRIPTION_LANGUAGE=en \
   WIKI_TRANSCRIPTION_ORIGIN=https://example.com/recordings/42 \
   bash "$ROOT/skills/meeting-notes/scripts/transcribe-media.sh" \
@@ -1295,7 +1305,7 @@ git -C "$W" remote add origin file:///nonexistent-origin-for-test >/dev/null 2>&
 git -C "$W" update-ref "refs/remotes/origin/$br" "$(git -C "$W" rev-parse HEAD)" >/dev/null 2>&1
 git -C "$W" branch --set-upstream-to="origin/$br" "$br" >/dev/null 2>&1
 start=$(date +%s)
-out=$(WIKI_ROOT="$W" WIKI_PULL_TIMEOUT=2 PATH="$FAKEBIN:$PATH" bash "$H/session-status.sh" 2>&1)
+out=$(WIKI_ROOT="$W" WIKI_PULL_TIMEOUT=2 PATH="$(pathdir "$FAKEBIN"):$PATH" bash "$H/session-status.sh" 2>&1)
 elapsed=$(( $(date +%s) - start ))
 assert "session-status returns well before the stalled pull would finish" "yes" "$([ "$elapsed" -le 8 ] && echo yes || echo no)"
 assert_contains "session-status warns about the stalled pull" "exceeded" "$out"
@@ -2902,7 +2912,9 @@ git -C "$SR" init -q
 REC="python3 $H/session-record.py $SR"
 OUTS="$(mktemp -d)"
 ev() { cut -f2 "$SR/.git/compendium/sessions/$1.tsv" 2>/dev/null | tr '\n' ' '; }
-rec() { python3 -c 'import json,sys; print(json.dumps({"session_id": sys.argv[1], "tool_name": "Bash", "cwd": sys.argv[2], "tool_input": {"command": sys.argv[3]}, "tool_response": {"stdout": sys.argv[4], "stderr": sys.argv[5]}}))' "$@" | $REC; }
+# MSYS2_ARG_CONV_EXCL: Git Bash would otherwise rewrite a command string that starts with /usr/...
+# into a C:/Program Files/... path before Python sees it; a real hook payload is never rewritten.
+rec() { MSYS2_ARG_CONV_EXCL='*' python3 -c 'import json,sys; print(json.dumps({"session_id": sys.argv[1], "tool_name": "Bash", "cwd": sys.argv[2], "tool_input": {"command": sys.argv[3]}, "tool_response": {"stdout": sys.argv[4], "stderr": sys.argv[5]}}))' "$@" | $REC; }
 rec g1 "$OUTS" 'grep -rn "git commit" docs/' '' ''
 assert "a grep for the words is not work" "" "$(ev g1)"
 rec g2 "$SR" "git -C $OUTS commit -m x" '' ''
@@ -2923,6 +2935,8 @@ rec l3 "$SR" "wiki-fm set initiatives/nope.md next=x" '' 'wiki-fm: page has no f
 assert "a failed wiki-fm is not a log" "" "$(ev l3)"
 rec l4 "$SR" "wiki-fm set initiatives/a.md next=x" 'set initiatives/a.md: next (1w)' ''
 assert "a successful wiki-fm is a log" "log " "$(ev l4)"
+rec l6 "$SR" "bash \"$SR/hooks/wiki-python.sh\" \"$SR/bin/wiki-fm\" set initiatives/a.md next=x" 'set initiatives/a.md: next (1w)' ''
+assert "wiki-fm through the launcher, as the skills document it, is a log" "log " "$(ev l6)"
 printf '{"session_id":"l5","tool_name":"Edit","tool_input":{"file_path":"%s/initiatives/index.md"}}' "$SR" | $REC
 assert "an index edit is not a log" "" "$(ev l5)"
 rm -rf "$(dirname "$SR")" "$OUTS"
@@ -3347,7 +3361,7 @@ printf -- '---\ntype: notes\ntitle: Zebrafinch page\n---\nzebrafinch\n' > "$VW/n
 git -C "$VW" init -q && git -C "$VW" add -A >/dev/null 2>&1
 vq=$(WIKI_ROOT="$W" python3 "$VW/bin/wiki-query" zebrafinch 2>&1)
 assert_contains "vendored wiki-query searches its own wiki" "notes/z.md" "$vq"
-assert "vendored wikilib resolves its own wiki" "$VW" "$(cd / && WIKI_ROOT="$W" python3 -c "import sys; sys.path.insert(0, '$VW/hooks'); import wikilib; print(wikilib.resolve_root())")"
+assert "vendored wikilib resolves its own wiki" "$VW" "$(cd / && WIKI_ROOT="$W" python3 -c "import sys; sys.path.insert(0, '$VW/hooks'); import wikilib; print(wikilib.resolve_root().replace(chr(92), '/'))")"
 rm -rf "$(dirname "$VW")"
 
 echo "--- gate proof, gate log, next age ---"
@@ -3363,11 +3377,13 @@ python3 "$ROOT/bin/wiki-vendor" --install "$GW" >/dev/null 2>&1
 git -C "$GW" init -q && git -C "$GW" config user.email t@example.com && git -C "$GW" config user.name T
 git -C "$GW" add -A >/dev/null 2>&1 && git -C "$GW" commit -qm base --no-verify
 gw_head=$(git -C "$GW" rev-parse HEAD)
-gp=$(env -u CLAUDECODE python3 "$ROOT/bin/wiki" --root "$GW" gate-proof 2>&1); rc=$?
+# Not `env -u`: an MSYS `env` cannot exec some Windows Python launchers (exit 127).
+nocc() { (unset CLAUDECODE; "$@"); }
+gp=$(nocc python3 "$ROOT/bin/wiki" --root "$GW" gate-proof 2>&1); rc=$?
 assert "gate-proof fails on a wiki with no gate wired" "1" "$rc"
 assert_contains "and says so" "no pre-commit gate is wired" "$gp"
 git -C "$GW" config core.hooksPath hooks
-gp=$(env -u CLAUDECODE python3 "$ROOT/bin/wiki" --root "$GW" gate-proof 2>&1); rc=$?
+gp=$(nocc python3 "$ROOT/bin/wiki" --root "$GW" gate-proof 2>&1); rc=$?
 assert "gate-proof passes on a wired wiki" "0" "$rc"
 assert_contains "it proves both refusals" "PROVEN (broken link, unlinked page)" "$gp"
 assert_contains "and reads them back from the gate log" "2 refusals and 1 commit recorded" "$gp"
@@ -3376,10 +3392,10 @@ assert "and its working tree clean" "" "$(git -C "$GW" status --porcelain)"
 
 printf -- '---\ntype: notes\ntitle: B\n---\n[gone](missing.md) [catalog](index.md)\n' > "$GW/notes/b.md"
 printf -- '- [B](b.md): second\n' >> "$GW/notes/index.md"
-env -u CLAUDECODE python3 "$ROOT/bin/wiki-commit" --root "$GW" -m "bad" notes/b.md notes/index.md >/dev/null 2>&1
+nocc python3 "$ROOT/bin/wiki-commit" --root "$GW" -m "bad" notes/b.md notes/index.md >/dev/null 2>&1
 assert "a broken link is refused" "1" "$?"
 printf -- '---\ntype: notes\ntitle: B\n---\n[catalog](index.md)\n' > "$GW/notes/b.md"
-env -u CLAUDECODE python3 "$ROOT/bin/wiki-commit" --root "$GW" -m "good" notes/b.md notes/index.md >/dev/null 2>&1
+nocc python3 "$ROOT/bin/wiki-commit" --root "$GW" -m "good" notes/b.md notes/index.md >/dev/null 2>&1
 assert "the repaired page commits" "0" "$?"
 gl=$(python3 "$ROOT/bin/wiki" --root "$GW" gate-log 2>&1)
 assert_contains "gate-log counts one refusal and one commit" "Attempts: 2  committed: 1  refused: 1" "$gl"
@@ -3520,11 +3536,11 @@ printf '#!/bin/sh\necho MINGW64_NT-10.0\n' > "$WB/bin/uname"
 printf '#!/bin/sh\necho "store stub" >&2; exit 9009\n' > "$WB/bin/python3"
 printf '#!/bin/sh\n"%s" "$@" | sed "s/$/\r/"\nexit 0\n' "$REALPY" > "$WB/bin/python"
 chmod +x "$WB/bin/"*
-out=$(printf 'from stdin' | PATH="$WB/bin:$PATH" "$ROOT/hooks/wiki-python.sh" -c 'import sys; print(sys.argv[1] + "|" + sys.stdin.read())' "a b")
+out=$(printf 'from stdin' | PATH="$(pathdir "$WB/bin"):$PATH" "$ROOT/hooks/wiki-python.sh" -c 'import sys; print(sys.argv[1] + "|" + sys.stdin.read())' "a b")
 assert "the launcher skips the Store stub and passes args and stdin" "a b|from stdin" "$out"
-assert "and strips CRLF from Windows Python output" "0" "$(printf '%s' "$out" | grep -c $'\r')"
+assert "and strips CRLF from Windows Python output" "0" "$(printf '%s' "$out" | grep -c "$CR")"
 printf '#!/bin/sh\n"%s" "$@"\n' "$REALPY" > "$WB/bin/python"; chmod +x "$WB/bin/python"
-PATH="$WB/bin:$PATH" "$ROOT/hooks/wiki-python.sh" -c 'import sys; sys.exit(7)'; rc=$?
+PATH="$(pathdir "$WB/bin"):$PATH" "$ROOT/hooks/wiki-python.sh" -c 'import sys; sys.exit(7)'; rc=$?
 assert "and keeps the interpreter's exit status" "7" "$rc"
 out=$(bash "$ROOT/hooks/journal-append.sh" "C:/no such wiki" "10:00 · x · y" 2>&1)
 assert_contains "journal-append accepts a drive-letter root" "does not exist" "$out"
@@ -3537,7 +3553,7 @@ assert "a scaffolded wiki pins LF line endings" "yes" "$([ -f "$WB/w/fresh/.gita
 git -C "$WB/w/fresh" init -q; git -C "$WB/w/fresh" add -A
 git -C "$WB/w/fresh" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null commit -qm s
 git -c core.autocrlf=true clone -q "$WB/w/fresh" "$WB/w/clone"
-assert "a CRLF-configured clone still checks out the gate with LF" "0" "$(grep -c $'\r' "$WB/w/clone/hooks/pre-commit")"
+assert "a CRLF-configured clone still checks out the gate with LF" "0" "$(grep -c "$CR" "$WB/w/clone/hooks/pre-commit")"
 assert "hooks.json starts Python hooks through the launcher" "2" "$(grep -c 'wiki-python.sh' "$ROOT/hooks/hooks.json")"
 rm -rf "$WB"
 

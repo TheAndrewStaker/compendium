@@ -63,7 +63,7 @@ def create_pointer(root, arguments):
         f"Canonical team home: [{args.title}]({args.url}) at `{args.remote_path}`.\n\n"
         "This page stores the private hub's local context and links; do not copy the team-owned content here.\n"
     )
-    destination.write_text(text, encoding="utf-8")
+    destination.write_bytes(text.encode("utf-8"))  # LF on every platform
     print(destination)
     return 0
 

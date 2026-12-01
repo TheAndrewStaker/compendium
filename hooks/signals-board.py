@@ -175,7 +175,7 @@ def write(kb, cfg, block):
         return False
     new = text[:text.index(BEGIN)] + block + text[text.index(END) + len(END):]
     if new != text:
-        with open(path, "w", encoding="utf-8") as fh:
+        with open(path, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(new)
     return True
 

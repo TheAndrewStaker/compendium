@@ -899,4 +899,9 @@ def main():
 
 
 if __name__ == "__main__":
+    for _stream in (sys.stdout, sys.stderr):  # UTF-8 even under a Windows code page
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="backslashreplace", newline="\n")
+        except Exception:
+            pass
     sys.exit(main())

@@ -9,7 +9,7 @@ description: >-
 # Wrap: file the session's durable findings
 
 Conclude this session by filing its **durable** findings into the wiki, then commit. (Routine capture is
-already auto-committed each turn by the plugin's Stop hook; this is the synthesis a hook cannot do.) **Wiki root.** The configured root is `${user_config.WIKI_ROOT}`. If that still reads as a placeholder (no root configured, or a harness that does not fill it in), use `$WIKI_ROOT`, else `~/wiki`. The shell does not carry the configured value, so in the commands below `$WIKI_ROOT` stands for this path: write the path itself into each command. On Windows, where `python3` may be the Microsoft Store stub, run these commands with `python` (or `py`).
+already auto-committed each turn by the plugin's Stop hook; this is the synthesis a hook cannot do.) **Wiki root.** The configured root is `${user_config.WIKI_ROOT}`. If that still reads as a placeholder (no root configured, or a harness that does not fill it in), use `$WIKI_ROOT`, else `~/wiki`. The shell does not carry the configured value, so in the commands below `$WIKI_ROOT` stands for this path: write the path itself into each command. Run Python scripts through `hooks/wiki-python.sh` exactly as written below, never a bare `python3`: the launcher finds a real Python 3 on macOS, Linux and Windows (where `python3` may be the Microsoft Store stub).
 
 1. Review what this session did. Separate **durable** findings (decisions, verified facts, syntheses, new
    entities/concepts, refined open-asks) from throwaway chatter. Skip the chatter.
@@ -29,7 +29,7 @@ already auto-committed each turn by the plugin's Stop hook; this is the synthesi
    - a meaningful edit to an existing page bumps its `timestamp:` to today (cosmetic link/typo edits bump
      nothing; `reviewed:` = re-verification without change).
 3. Run `bash "$WIKI_ROOT/hooks/lint.sh"`; fix any broken links or unresolved tokens.
-   Then run `python3 "$WIKI_ROOT/hooks/stale-source.py" --due "$WIKI_ROOT"`. For each RE-CHECK page
+   Then run `bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/hooks/stale-source.py" --due "$WIKI_ROOT"`. For each RE-CHECK page
    whose source this session changed: re-read the page against the changed source; if it still holds,
    set `reviewed:` to today; if it does not, fix it (and bump `timestamp:`) or leave it for `reflect`.
    Never bump `reviewed:` without the re-read. Name the RE-CHECK pages you left in the summary.

@@ -84,7 +84,7 @@ def main():
                 print(f"stage-source: malformed ledger line in {ledger}", file=sys.stderr)
                 return 2
     if (relative, source_hash) not in previous:
-        with ledger.open("a", encoding="utf-8") as stream:
+        with ledger.open("a", encoding="utf-8", newline="\n") as stream:
             stream.write(json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n")
             stream.flush()
             os.fsync(stream.fileno())

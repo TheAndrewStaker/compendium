@@ -15,7 +15,7 @@ This is the **`ingest-source` adapter** of the shared **Ingest** operation. The 
 This skill only adds the **acquisition** specifics for web/PDF/book sources; the filing (synthesis page,
 index, linked pages, decisions, cross-links, the git-commit = log entry) is defined by the contract.
 
-**Wiki root.** The configured root is `${user_config.WIKI_ROOT}`. If that still reads as a placeholder (no root configured, or a harness that does not fill it in), use `$WIKI_ROOT`, else `~/wiki`. The shell does not carry the configured value, so in the commands below `$WIKI_ROOT` stands for this path: write the path itself into each command. On Windows, where `python3` may be the Microsoft Store stub, run these commands with `python` (or `py`).
+**Wiki root.** The configured root is `${user_config.WIKI_ROOT}`. If that still reads as a placeholder (no root configured, or a harness that does not fill it in), use `$WIKI_ROOT`, else `~/wiki`. The shell does not carry the configured value, so in the commands below `$WIKI_ROOT` stands for this path: write the path itself into each command. Run Python scripts through `hooks/wiki-python.sh` exactly as written below, never a bare `python3`: the launcher finds a real Python 3 on macOS, Linux and Windows (where `python3` may be the Microsoft Store stub).
 
 > Accuracy over speed — synthesis pages are treated as reference; a wrong fact is worse than a missing one.
 
@@ -50,7 +50,7 @@ wiki configures `signals` in `wiki.config.json` (its `dir`, `kinds` with per-kin
   force a signal for something that has no next event.
 - **Find before creating.** Pull every identifier from the source (document IDs for each stage,
   docket, RIN, bill number, statute section, popular name) and run
-  `python3 hooks/signals-board.py --find <id>` on each (exact match on slug, title and `aliases:`,
+  `bash hooks/wiki-python.sh hooks/signals-board.py --find <id>` on each (exact match on slug, title and `aliases:`,
   ignoring case and punctuation; exit 1 means no match), then `wiki-query` for looser context. A
   `--find` hit is the same storyline: append to it. Name new pages by storyline, not by a
   stage's document ID (a proposed rule's ID changes when it is finalized).
@@ -101,7 +101,7 @@ If the wiki's declared knowledge topology (KNOWLEDGE.md "Local configuration") r
 to a team home, file it there and keep the pointer + your view here.
 
 ## Step 5 — Backlink sweep, then verify
-- **Backlink sweep** (contract step 7): run `python3 "$WIKI_ROOT/hooks/missed-links.py"` and act on any
+- **Backlink sweep** (contract step 7): run `bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/hooks/missed-links.py"` and act on any
   flagged pair that involves a page you created or updated, in both directions: link the new page where
   existing prose already mentions it, and link mentioned entities/concepts from the new page. Leave
   flags on untouched pages for `reflect`.

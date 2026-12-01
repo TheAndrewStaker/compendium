@@ -41,7 +41,7 @@ def main(argv):
                 with open(dst, encoding="utf-8") as fh:
                     text = fh.read()
                 text = re.sub(r"^timestamp: .*$", f"timestamp: {today}", text, count=1, flags=re.M)
-                with open(dst, "w", encoding="utf-8") as fh:
+                with open(dst, "w", encoding="utf-8", newline="\n") as fh:
                     fh.write(text)
             print(f"created {os.path.relpath(dst, wiki)}")
             created += 1

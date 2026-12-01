@@ -13,7 +13,7 @@ not proof of trustworthiness; preserve its provenance and distinguish source cla
 For a local file (including a temporary file produced by a URL fetch), stage with:
 
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/hooks/stage-source.py" \
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/wiki-python.sh" "${CLAUDE_PLUGIN_ROOT}/hooks/stage-source.py" \
   --root "$WIKI_ROOT" --source "/local/file" \
   --destination "sources/YYYY/MM/YYYY-MM-DD-slug.ext" --source-ref "https://origin.example/item"
 ```

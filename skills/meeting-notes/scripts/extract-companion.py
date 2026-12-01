@@ -120,7 +120,7 @@ def extract(markup, out_dir, label, max_px, base_dir):
     if not found:
         os.rmdir(images_dir)
     text_path = os.path.join(out_dir, "%s.md" % label)
-    with open(text_path, "w", encoding="utf-8") as handle:
+    with open(text_path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(html_to_text(markup))
     return text_path, found
 

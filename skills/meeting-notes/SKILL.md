@@ -15,7 +15,7 @@ The transcript adapter of the **Ingest** operation (shared contract, steps 0–7
 "Operations — Ingest"). Produce a human-grade, verified source-summary page filed at `notes/` (git-tracked),
 with the raw transcript staged in the immutable raw layer `sources/`.
 
-**Wiki root.** The configured root is `${user_config.WIKI_ROOT}`. If that still reads as a placeholder (no root configured, or a harness that does not fill it in), use `$WIKI_ROOT`, else `~/wiki`. The shell does not carry the configured value, so in the commands below `$WIKI_ROOT` stands for this path: write the path itself into each command. On Windows, where `python3` may be the Microsoft Store stub, run these commands with `python` (or `py`).
+**Wiki root.** The configured root is `${user_config.WIKI_ROOT}`. If that still reads as a placeholder (no root configured, or a harness that does not fill it in), use `$WIKI_ROOT`, else `~/wiki`. The shell does not carry the configured value, so in the commands below `$WIKI_ROOT` stands for this path: write the path itself into each command. Run Python scripts through `hooks/wiki-python.sh` exactly as written below, never a bare `python3`: the launcher finds a real Python 3 on macOS, Linux and Windows (where `python3` may be the Microsoft Store stub).
 
 > Be accurate over fast — these pages are reference; a wrong name/fact is worse than a missing one.
 
@@ -70,9 +70,9 @@ so in the page when there is none.
 Extract with the bundled script, which handles the two ways this material stores images (inline
 base64 `data:` URIs and references to local files):
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/meeting-notes/scripts/extract-companion.py" \
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/wiki-python.sh" "${CLAUDE_PLUGIN_ROOT}/skills/meeting-notes/scripts/extract-companion.py" \
   --apple-note "<title substring>" --out <scratch-dir> --label <slug>      # macOS Notes
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/meeting-notes/scripts/extract-companion.py" \
+bash "${CLAUDE_PLUGIN_ROOT}/hooks/wiki-python.sh" "${CLAUDE_PLUGIN_ROOT}/skills/meeting-notes/scripts/extract-companion.py" \
   --html /path/to/note.html --out <scratch-dir> --label <slug>             # exported HTML
 ```
 It writes `<slug>.md` with an `[[image N: <path>]]` marker **where each image sat in the text**, so a

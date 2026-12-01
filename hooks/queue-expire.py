@@ -109,7 +109,7 @@ def main():
     for it, _ in expired:
         drop.update(range(it["start"], it["end"]))
     kept = [l for n, l in enumerate(lines) if n not in drop]
-    with open(path, "w", encoding="utf-8") as fh:
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(re.sub(r"\n{3,}", "\n\n", "\n".join(kept)))
 
     apath = os.path.join(kb, arel)
@@ -121,7 +121,7 @@ def main():
     block = f"\n## Expired from the queue ({today})\n\n"
     for it, why in expired:
         block += f"{it['raw']}\n  _Archived: {why}._\n"
-    with open(apath, "w", encoding="utf-8") as fh:
+    with open(apath, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(existing.rstrip("\n") + "\n" + block)
 
     note = f"{datetime.datetime.now():%H:%M} · queue · archived {len(expired)} from {rel}: " + "; ".join(

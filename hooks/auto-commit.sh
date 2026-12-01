@@ -14,6 +14,11 @@
 # clean exit (Claude continues; the transcript shows feedback, not a hook error), or appended to
 # the stderr of an exit-2 block.
 set -uo pipefail
+# On core.autocrlf hosts (Git for Windows' default) git prints "LF will be replaced by CRLF" on
+# stderr for each touched file, and that noise reaches the agent as hook output. Silence the
+# notice for this script's git calls; line-ending conversion itself is unchanged.
+n="${GIT_CONFIG_COUNT:-0}"
+export "GIT_CONFIG_KEY_$n=core.safecrlf" "GIT_CONFIG_VALUE_$n=false" GIT_CONFIG_COUNT=$((n + 1))
 PY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/wiki-python.sh"
 
 input=$(cat 2>/dev/null || true)

@@ -155,7 +155,7 @@ def cmd_set(kb, path, rel, pairs, board):
         if open(path, encoding="utf-8").read() != before:
             continue
         tmp = f"{path}.wiki-fm.{os.getpid()}"
-        with open(tmp, "w", encoding="utf-8") as fh:
+        with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(new)
         os.replace(tmp, path)
         break
@@ -195,7 +195,7 @@ def cmd_backfill(kb, dry):
         if not dry:
             new, _, _ = apply(text, {"next_set": date}, {}, touch=False)
             tmp = f"{path}.wiki-fm.{os.getpid()}"
-            with open(tmp, "w", encoding="utf-8") as fh:
+            with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
                 fh.write(new)
             os.replace(tmp, path)
     print(f"{n} page(s) {'would be ' if dry else ''}stamped")

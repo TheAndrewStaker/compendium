@@ -84,7 +84,7 @@ for f in wikilib.git_files(KB):
         changed_files += 1
         print(f"  REWRITE {f} ({hits} link{'s' if hits > 1 else ''} -> {new})")
         if apply_:
-            with open(f, "w", encoding="utf-8") as fh:
+            with open(f, "w", encoding="utf-8", newline="\n") as fh:
                 fh.write("\n".join(out))
 
 print(f"REWRITES={total} FILES={changed_files} APPLIED={1 if apply_ else 0}")

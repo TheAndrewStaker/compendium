@@ -17,6 +17,19 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
   a scope. The board flags a `planning` page with journal lines in the last
   `planning_active_days` (default 7) so a worked-on page gets set active.
 
+### Fixed
+
+- Windows, first run on a real machine: scripts that import `wikilib` (and `wiki-query`, `wiki-links`,
+  `user-turns.py`) write UTF-8 with LF however they are started, so a `→` no longer raises
+  `UnicodeEncodeError` under cp1252. The launcher also sets `PYTHONUTF8=1` and
+  `PYTHONDONTWRITEBYTECODE=1` (no `hooks/__pycache__/` dirtying the wiki; the scaffolded
+  `.gitignore` ignores it too). Shell hooks and `wikilib` silence git's "LF will be replaced by CRLF"
+  notices (`core.safecrlf=false` for their own git calls), so hook stdout stays clean on
+  `core.autocrlf=true` hosts.
+- Skills and the scaffolded contract run Python as `bash "<root>/hooks/wiki-python.sh" <script>`
+  instead of a bare `python3`, which is the Microsoft Store stub on stock Windows. The log guard
+  recognises `wiki-fm set` through the launcher.
+
 ## [0.1.0-pre.4] - 2026-11-30
 
 ### Added

@@ -11,6 +11,11 @@
 #     the loop, capped so several stale initiatives at once doesn't flood session start)
 #   - sources org/personal drop-ins from $KB/status.d/*.sh (extension point)
 set -uo pipefail
+# On core.autocrlf hosts (Git for Windows' default) git prints "LF will be replaced by CRLF" on
+# stderr for each touched file, and that noise reaches the agent as hook output. Silence the
+# notice for this script's git calls; line-ending conversion itself is unchanged.
+n="${GIT_CONFIG_COUNT:-0}"
+export "GIT_CONFIG_KEY_$n=core.safecrlf" "GIT_CONFIG_VALUE_$n=false" GIT_CONFIG_COUNT=$((n + 1))
 PY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/wiki-python.sh"
 
 KB="${CLAUDE_PLUGIN_OPTION_WIKI_ROOT:-${WIKI_ROOT:-$HOME/wiki}}"
@@ -326,7 +331,10 @@ def ran_clear(f):
 
 prev = tp
 if src == "clear":
-    others = sorted((f for f in glob.glob(os.path.join(os.path.dirname(tp), "*.jsonl"))
+    d = os.path.dirname(tp)
+    # Keep the separator the payload used: on Windows, os.path.join would print C:/x\\old.jsonl.
+    sib = (lambda f: d + tp[len(d)] + os.path.basename(f)) if d else (lambda f: f)
+    others = sorted((sib(f) for f in glob.glob(os.path.join(d, "*.jsonl"))
                      if os.path.abspath(f) != os.path.abspath(tp)), key=os.path.getmtime, reverse=True)
     prev = next((f for f in others[:20] if ran_clear(f)), "")
 if prev and os.path.isfile(prev):

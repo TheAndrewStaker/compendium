@@ -15,14 +15,14 @@ deterministic `lint.sh` cannot do. It is **scoped** (never the whole wiki) and *
 edits to a dated reflection-log note and changes **nothing** until the user confirms. No model writes to the
 wiki on a hook; git is the audit trail. See the Staleness policy in the wiki's `KNOWLEDGE.md`.
 
-**Wiki root.** The configured root is `${user_config.WIKI_ROOT}`. If that still reads as a placeholder (no root configured, or a harness that does not fill it in), use `$WIKI_ROOT`, else `~/wiki`. The shell does not carry the configured value, so in the commands below `$WIKI_ROOT` stands for this path: write the path itself into each command. On Windows, where `python3` may be the Microsoft Store stub, run these commands with `python` (or `py`). Run the scripts from `$WIKI_ROOT/hooks/`.
+**Wiki root.** The configured root is `${user_config.WIKI_ROOT}`. If that still reads as a placeholder (no root configured, or a harness that does not fill it in), use `$WIKI_ROOT`, else `~/wiki`. The shell does not carry the configured value, so in the commands below `$WIKI_ROOT` stands for this path: write the path itself into each command. Run Python scripts through `hooks/wiki-python.sh` exactly as written below, never a bare `python3`: the launcher finds a real Python 3 on macOS, Linux and Windows (where `python3` may be the Microsoft Store stub). Run the scripts from `$WIKI_ROOT/hooks/`.
 
 ## Phase A — PROPOSE (no page edits)
 
 ### A1. Compute the bounded scope
 ```bash
-python3 "$WIKI_ROOT/hooks/reflect-scope.py"                  # stale RE-CHECK + missed-links + oldest
-python3 "$WIKI_ROOT/hooks/reflect-scope.py" --range <A>..<B> # after a specific ingest/commit range
+bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/hooks/reflect-scope.py"                  # stale RE-CHECK + missed-links + oldest
+bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/hooks/reflect-scope.py" --range <A>..<B> # after a specific ingest/commit range
 ```
 Use the printed list (capped at 15). Do not expand beyond it mid-run.
 

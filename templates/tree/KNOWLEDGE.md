@@ -85,19 +85,19 @@ The git commit is the log.
 **Point-of-contact reconcile (applies to EVERY meaningful page edit, not just ingest):** a page's inbound
 linkers summarize or depend on what it says, so changing it can silently stale them. The lint prints a
 bounded `NEIGHBOR` list at commit time (inbound linkers of the pages you changed that you did not co-edit;
-also on demand via `python3 hooks/neighbor-scope.py`). Walk that list and either reconcile each linker or
+also on demand via `bash hooks/wiki-python.sh hooks/neighbor-scope.py`). Walk that list and either reconcile each linker or
 consciously leave it. This is the cheap, every-commit half of staleness control; the judgment half stays
 with `reflect`.
 
-**Query** (ask the wiki): consult the **index first**; then `python3 "$WIKI_ROOT/bin/wiki-query" <terms>` (deterministic lexical
+**Query** (ask the wiki): consult the **index first**; then `bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/bin/wiki-query" <terms>` (deterministic lexical
 search, `--type/--tag/--neighbors`) to locate pages; link-walk; **answer with citations** (relative-md
 links to the pages used); **file good answers back as pages** so explorations compound.
 
-**Board state** (initiative frontmatter): write it with `python3 "$WIKI_ROOT/bin/wiki-fm" set <page>
+**Board state** (initiative frontmatter): write it with `bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/bin/wiki-fm" set <page>
 field=value ...`, which validates against `initiative_schema` before writing, refuses an over-cap or
 off-enum value with the count, and regenerates the board. `wiki-fm caps` prints the limits.
 
-**Committing:** `python3 "$WIKI_ROOT/bin/wiki-commit" -m "<message>" <path>...` (or `--all`). It commits
+**Committing:** `bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/bin/wiki-commit" -m "<message>" <path>...` (or `--all`). It commits
 through a private index, so parallel sessions never commit or unstage each other's work; set
 `agent_commit_guard: true` in `wiki.config.json` to refuse a bare `git commit` from an agent shell.
 

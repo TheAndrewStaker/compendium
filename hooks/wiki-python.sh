@@ -21,6 +21,9 @@ else
   done
 fi
 [ -n "$py" ] || { echo "wiki-python: no Python 3 found (install Python 3.8+)" >&2; exit 127; }
+# UTF-8 for files, pipes and subprocess output whatever the host code page (cp1252 on Windows),
+# and no __pycache__/ beside the hooks: inside a wiki it is an untracked dir dirtying the tree.
+export PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1
 if [ "$win" = 0 ]; then
   exec "$py" "$@"
 fi

@@ -4,6 +4,8 @@
 /.auto-commit-failed
 /.push-failed
 .DS_Store
+# Bytecode Python may write beside the vendored hooks when run outside hooks/wiki-python.sh.
+__pycache__/
 
 # Local media archive referenced by transcript provenance NOTEs (meeting-notes skill).
 # Recordings are too large and too raw for git history — keep only their text transcripts

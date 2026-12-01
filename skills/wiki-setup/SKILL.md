@@ -16,7 +16,7 @@ default** — this skill must be safe to run against a directory that already ho
 ## Step 1 — Resolve and confirm the wiki root
 - The configured root is `${user_config.WIKI_ROOT}`. If that still reads as a placeholder (no root configured,
   or a harness that does not fill it in), use `$WIKI_ROOT`, else `~/wiki`. Expand a leading `~`. The shell does
-  not carry the configured value: write the path itself into every command. On Windows, where `python3` may be the Microsoft Store stub, run these commands with `python` (or `py`).
+  not carry the configured value: write the path itself into every command. Run Python scripts through `hooks/wiki-python.sh` exactly as written below, never a bare `python3`: the launcher finds a real Python 3 on macOS, Linux and Windows (where `python3` may be the Microsoft Store stub).
 - If the user names a different path in conversation, use theirs and tell them to set it as the plugin's
   `WIKI_ROOT` option (`/plugin configure llm-wiki-plugin`) and restart: the hooks read only that option, so
   until then session start and auto-commit look somewhere else.
@@ -35,7 +35,7 @@ default** — this skill must be safe to run against a directory that already ho
 - **Already a wiki** (has `KNOWLEDGE.md`) → this is a re-run: only fill gaps, idempotently.
 
 ## Step 3 — Scaffold the tree (create-only)
-Run `python3 "${CLAUDE_PLUGIN_ROOT}/bin/wiki-scaffold" <wiki>`. It copies `templates/tree/` into the wiki
+Run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/wiki-python.sh" "${CLAUDE_PLUGIN_ROOT}/bin/wiki-scaffold" <wiki>`. It copies `templates/tree/` into the wiki
 root, **skipping any file that already exists**, renames the template `gitignore` to `.gitignore`, stamps
 `timestamp:` in the `KNOWLEDGE.md`/`STATE.md`/`ROADMAP.md` it created to today (so a fresh wiki isn't born
 stale), and performs Step 4. Show the user its `created` lines. Then fill the KNOWLEDGE.md "Local configuration" section by asking
@@ -49,7 +49,7 @@ Set `auto_commit: false` for a `shared-wiki` unless its maintainers explicitly a
 commits. Keep `auto_push: false` unless the user explicitly opts into network writes.
 
 ## Step 4 — Install the wiki's own lint + search scripts
-`wiki-scaffold` already ran `python3 "${CLAUDE_PLUGIN_ROOT}/bin/wiki-vendor" --install <wiki>`. It copies the deterministic
+`wiki-scaffold` already ran `bash "${CLAUDE_PLUGIN_ROOT}/hooks/wiki-python.sh" "${CLAUDE_PLUGIN_ROOT}/bin/wiki-vendor" --install <wiki>`. It copies the deterministic
 engine into `<wiki>/hooks/` and the CLIs into `<wiki>/bin/`, and writes `hooks/VENDOR.manifest`
 recording the plugin version and a hash per file. This makes the wiki self-contained: a bare clone
 lints AND searches with no plugin installed.
@@ -59,9 +59,10 @@ maintained in prose here goes stale the first time a hook is added, and a wiki m
 reports `?` for its counter rather than failing. `vendor-check.py` reports a missing, modified or
 out-of-date copy on every lint, and `lint.sh` refuses to run at all if a checker it calls is absent.
 
-Always invoke search as `python3 "<wiki>/bin/wiki-query" <terms>`, never bare `wiki-query`: the
-`#!/usr/bin/env python3` shebang is not exec-able on every host (some Python launchers cannot be run
-through `env`), so the plugin always calls the interpreter explicitly.
+Always invoke search as `bash "<wiki>/hooks/wiki-python.sh" "<wiki>/bin/wiki-query" <terms>`, never bare `wiki-query` or
+`python3 .../wiki-query`: the `#!/usr/bin/env python3` shebang is not exec-able on every host (some Python
+launchers cannot be run through `env`), and on Windows `python3` may be the Microsoft Store stub. The
+launcher picks a real Python 3 on every platform, which is how the hooks call it too.
 
 To refresh after a plugin update, re-run the same command.
 

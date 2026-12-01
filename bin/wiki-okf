@@ -297,7 +297,8 @@ def export(source, destination, force=False):
         rel = src.relative_to(source).as_posix()
         dst = destination / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
-        dst.write_text(enrich(src.read_text(encoding="utf-8"), rel, config, exported), encoding="utf-8")
+        # write_bytes: LF on every platform (text mode writes CRLF on Windows)
+        dst.write_bytes(enrich(src.read_text(encoding="utf-8"), rel, config, exported).encode("utf-8"))
         copied += 1
 
     # Generate canonical navigation indexes rather than leaking working-tree prose or
@@ -322,9 +323,8 @@ def export(source, destination, force=False):
         # Declare the targeted spec version at the bundle root (the one index
         # permitted to carry frontmatter).
         preamble = f'---\nokf_version: "{OKF_VERSION}"\n---\n\n' if directory == destination else ""
-        (directory / "index.md").write_text(
-            preamble + f"# {heading}\n\n" + ("\n".join(entries) + "\n" if entries else ""),
-            encoding="utf-8",
+        (directory / "index.md").write_bytes(
+            (preamble + f"# {heading}\n\n" + ("\n".join(entries) + "\n" if entries else "")).encode("utf-8")
         )
         copied += 1
 

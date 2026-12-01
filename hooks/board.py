@@ -440,7 +440,7 @@ def write_state(kb, board):
     stamp = re.compile(r"\(generated \d{4}-\d\d-\d\d \d\d:\d\d")
     if stamp.sub("", new_text) == stamp.sub("", text):
         return False
-    with open(path, "w", encoding="utf-8") as fh:
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(new_text)
     return True
 

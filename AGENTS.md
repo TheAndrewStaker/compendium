@@ -49,7 +49,13 @@ carries one. The release checklist sets it; after that, bump it with every shipp
 - Commit identity: `Andrew Staker <stephenstaker@gmail.com>`. Do not add AI attribution trailers.
 - Portability: bash plus stdlib-only Python on macOS and Linux; on Windows, Git for Windows (Git
   Bash) plus Python 3.8+. Call Python through `hooks/wiki-python.sh` in hooks and scripts, never a bare
-  `python3`. `jq` is optional.
+  `python3`; agent-facing commands in skills and templates do the same, as
+  `bash "<root>/hooks/wiki-python.sh" "<root>/bin/<tool>" ...`. The launcher picks a real interpreter
+  (on Windows `python3` may be the Microsoft Store stub) and sets UTF-8 I/O and no `__pycache__/`.
+  Python that prints must still not assume a UTF-8 console: `wikilib` pins UTF-8 on the standard
+  streams for any script that imports it. Hook output must stay clean on `core.autocrlf` hosts, so
+  shell hooks and `wikilib` silence git's CRLF notices (`core.safecrlf=false` via `GIT_CONFIG_COUNT`).
+  `jq` is optional.
 - Configuration: host-specific values load from `wiki.config.json`; root resolution is explicit argument,
   then harness-specific plugin option, then `$WIKI_ROOT`, then `~/wiki`.
 - Canonical agent instructions live in `AGENTS.md`. `CLAUDE.md` imports this file for Claude compatibility.

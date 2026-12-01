@@ -10,22 +10,22 @@ description: >-
 # Query the wiki (and file the answer back)
 
 The **Query** operation. The point is not just to answer — it is to answer *from* the compounding artifact
-and to *grow* it, so the next query is cheaper. **Wiki root.** The configured root is `${user_config.WIKI_ROOT}`. If that still reads as a placeholder (no root configured, or a harness that does not fill it in), use `$WIKI_ROOT`, else `~/wiki`. The shell does not carry the configured value, so in the commands below `$WIKI_ROOT` stands for this path: write the path itself into each command. On Windows, where `python3` may be the Microsoft Store stub, run these commands with `python` (or `py`).
+and to *grow* it, so the next query is cheaper. **Wiki root.** The configured root is `${user_config.WIKI_ROOT}`. If that still reads as a placeholder (no root configured, or a harness that does not fill it in), use `$WIKI_ROOT`, else `~/wiki`. The shell does not carry the configured value, so in the commands below `$WIKI_ROOT` stands for this path: write the path itself into each command. Run Python scripts through `hooks/wiki-python.sh` exactly as written below, never a bare `python3`: the launcher finds a real Python 3 on macOS, Linux and Windows (where `python3` may be the Microsoft Store stub).
 
 ## Steps
 1. **Index first.** Read the wiki's `KNOWLEDGE.md` and the relevant `*/index.md` — cheap, and it orients the
    search before any retrieval.
-2. **Locate with `wiki-query`** (deterministic lexical search; invoke via `python3` for portability,
-   the same way the hooks are called):
+2. **Locate with `wiki-query`** (deterministic lexical search; invoke through the `wiki-python.sh`
+   launcher, the same way the hooks are called):
    ```bash
-   python3 "$WIKI_ROOT/bin/wiki-query" <terms>                 # ranked pages, one row each
-   python3 "$WIKI_ROOT/bin/wiki-query" --detail <terms>        # plus best line and why matched
-   python3 "$WIKI_ROOT/bin/wiki-query" --type concept <terms>  # filter by frontmatter type
-   python3 "$WIKI_ROOT/bin/wiki-query" --tag <tag> <terms>
-   python3 "$WIKI_ROOT/bin/wiki-query" --path notes/ <terms>   # only pages under a folder
-   python3 "$WIKI_ROOT/bin/wiki-query" --since 2026-01-01 <terms>  # dated on or after (frontmatter or git)
-   python3 "$WIKI_ROOT/bin/wiki-query" --neighbors <terms>     # pages the top hits link to or from
-   python3 "$WIKI_ROOT/bin/wiki-query" --backlinks <page>      # pages that link to <page>
+   bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/bin/wiki-query" <terms>                 # ranked pages, one row each
+   bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/bin/wiki-query" --detail <terms>        # plus best line and why matched
+   bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/bin/wiki-query" --type concept <terms>  # filter by frontmatter type
+   bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/bin/wiki-query" --tag <tag> <terms>
+   bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/bin/wiki-query" --path notes/ <terms>   # only pages under a folder
+   bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/bin/wiki-query" --since 2026-01-01 <terms>  # dated on or after (frontmatter or git)
+   bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/bin/wiki-query" --neighbors <terms>     # pages the top hits link to or from
+   bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/bin/wiki-query" --backlinks <page>      # pages that link to <page>
    ```
    The default prints one row per hit (score, path, type, title), safe to pipe. `--detail` adds each
    hit's best-matching line (`L<n> [heading]`), which fields matched which words, and how many matches

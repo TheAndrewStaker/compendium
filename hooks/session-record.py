@@ -90,7 +90,13 @@ def matches(entry, toks):
     if want[0] == "git":
         sub, _ = git_call(toks)
         return "git" if (sub == want[1] if len(want) > 1 else sub is not None) else None
-    j = 1 if os.path.basename(toks[0]) in INTERPRETERS and len(toks) > 1 else 0
+    # Skip an interpreter and the wiki-python.sh launcher, as in the documented
+    # `bash "<wiki>/hooks/wiki-python.sh" "<wiki>/bin/wiki-fm" set ...`.
+    j = 0
+    while j < len(toks) - 1 and (
+            os.path.splitext(os.path.basename(toks[j]))[0] in INTERPRETERS
+            or os.path.basename(toks[j]) == "wiki-python.sh"):
+        j += 1
     name = os.path.basename(toks[j]).split(".")[0]
     if name == want[0] and [os.path.basename(t) for t in toks[j + 1:j + len(want)]] == want[1:]:
         return name

@@ -71,7 +71,8 @@ done
 # WIKI_TRANSCRIPTION_ORIGIN optionally records where the canonical copy lives (URL or
 # archive path); when unset, staging fills in source-origin by hand.
 vtt="$output_dir/$stem.vtt"
-abs_input="$(cd "$(dirname "$input")" && pwd)/$(basename "$input")"
+# pwd -W (Git Bash) records C:/... rather than /c/..., a path Windows tools can open.
+abs_input="$(cd "$(dirname "$input")" && { pwd -W 2>/dev/null || pwd; })/$(basename "$input")"
 tmp="$vtt.tmp"
 {
 	head -n 1 "$vtt"
