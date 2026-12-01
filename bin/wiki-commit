@@ -15,7 +15,8 @@ Usage:
 
 Root: --root, else the git toplevel of the current directory when it holds wiki.config.json,
 else $CLAUDE_PLUGIN_OPTION_WIKI_ROOT, else $WIKI_ROOT, else ~/wiki.
-Exit: 0 committed or nothing to commit; 1 the commit was refused (hook output printed).
+Exit: 0 committed or nothing to commit; 1 refused by the gate (a line starting
+`wiki-commit: refused`, then the hook output) or an error (`wiki-commit: error: ...`).
 """
 import argparse
 import os
@@ -69,7 +70,7 @@ def attempt(kb, message, paths, everything):
         add = ["add", "-A"] if everything else ["add", "-A", "--", *paths]
         r = git(kb, *add, env=env)
         if r.returncode:
-            return "fail", r.stderr.strip()
+            return "error", r.stderr.strip()
         if git(kb, "diff", "--cached", "--quiet", "HEAD", env=env).returncode == 0:
             return "empty", ""
         r = git(kb, "commit", "-q", "-m", message, env=env)
@@ -77,7 +78,7 @@ def attempt(kb, message, paths, everything):
             text = (r.stdout + r.stderr).strip()
             if blob(kb, "HEAD") != base or any(m in text for m in RACE):
                 return "race", text
-            return "fail", text
+            return "refused", text
         return "ok", base
     finally:
         for p in (idx, idx + ".lock"):
@@ -128,8 +129,12 @@ def main():
         if status == "empty":
             print("nothing to commit")
             return 0
-        if status == "fail":
+        if status == "refused":
+            print("wiki-commit: refused, the commit gate held this commit back:", file=sys.stderr)
             print(detail, file=sys.stderr)
+            return 1
+        if status == "error":
+            print(f"wiki-commit: error: git add failed: {detail}", file=sys.stderr)
             return 1
         time.sleep(0.5 * (n + 1))
     print("wiki-commit: HEAD kept moving; nothing committed", file=sys.stderr)

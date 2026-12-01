@@ -35,6 +35,13 @@ for _ in $(seq 1 100); do
     break
   fi
   owner=$(cat "$LOCK/pid" 2>/dev/null || true)
+  if [ -z "$owner" ]; then
+    made=$(stat -c %Y "$LOCK" 2>/dev/null || stat -f %m "$LOCK" 2>/dev/null || echo "")
+    if [ -n "$made" ] && [ $(( $(date +%s) - made )) -gt 10 ]; then
+      rmdir "$LOCK" 2>/dev/null
+      continue
+    fi
+  fi
   if [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null; then
     rm -f "$LOCK/pid" 2>/dev/null
     rmdir "$LOCK" 2>/dev/null
@@ -43,7 +50,7 @@ for _ in $(seq 1 100); do
   sleep 0.05
 done
 if [ "$acquired" -ne 1 ]; then
-  echo "journal-append: could not acquire $LOCK after 5s" >&2
+  echo "journal-append: error: could not acquire $LOCK after 5s (held by pid ${owner:-unknown})" >&2
   exit 1
 fi
 printf '%s\n' "$$" > "$LOCK/pid"

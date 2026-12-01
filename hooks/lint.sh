@@ -32,7 +32,7 @@ for c in lint-core.py graph-check.py missed-links.py wanted-pages.py inbox-check
   [ -f "$H/$c" ] || missing_checkers="${missing_checkers:+$missing_checkers }$c"
 done
 if [ -n "$missing_checkers" ]; then
-  echo "${R}FAIL${Z} (checkers missing from $H: $missing_checkers)" >&2
+  echo "lint: error: ${R}FAIL${Z} (checkers missing from $H: $missing_checkers)" >&2
   echo "refresh the vendored engine: bin/wiki-vendor --install \"$KB\"" >&2
   exit 2
 fi
@@ -83,7 +83,7 @@ if [ "$gate_only" = "1" ]; then
 fi
 echo "${C}== knowledge-base lint ==${Z}"
 if [ "$core_rc" -ne 0 ]; then
-  echo "${R}FAIL${Z} (lint-core crashed; failing closed rather than passing blind):" >&2
+  echo "lint: error: ${R}FAIL${Z} (lint-core crashed; failing closed rather than passing blind):" >&2
   cat "$core_err" >&2
   rm -f "$core_err"; exit 2
 fi
@@ -154,20 +154,20 @@ echo "${C}== summary ==${Z}  ${summary_line}"
 } || true
 # If the gate counters didn't parse, the CORE line is malformed -> fail closed, don't pass blind.
 if [ -z "$b" ] || [ -z "$u" ] || [ -z "$by" ]; then
-  echo "${R}FAIL${Z} (could not read lint-core counts; failing closed)"; exit 2
+  echo "lint: error: ${R}FAIL${Z} (could not read lint-core counts; failing closed)"; exit 2
 fi
 if [ "$b" -gt 0 ] || [ "$u" -gt 0 ] || [ "$by" -gt 0 ]; then
-  echo "${R}FAIL${Z} (broken links, unresolved tokens, or malformed YAML frontmatter)"; exit 1
+  echo "${R}FAIL${Z} (broken links, unresolved tokens, or malformed YAML frontmatter)"; echo "lint: refused, the wiki fails its gate (see above)" >&2; exit 1
 fi
 # Duplicate keys, tabs and values cut at ' #' silently corrupt frontmatter in every parser -> hard gate.
 # (Counts parsed from the PORT line; if the script crashed they are empty and we stay advisory.)
 if [ -n "${dk:-}" ] && [ -n "${tb:-}" ] && { [ "$dk" -gt 0 ] || [ "$tb" -gt 0 ] || [ "${hc:-0}" -gt 0 ]; }; then
-  echo "${R}FAIL${Z} (duplicate frontmatter keys, tab indentation, or a value cut at ' #' -- parsers silently drop data)"; exit 1
+  echo "${R}FAIL${Z} (duplicate frontmatter keys, tab indentation, or a value cut at ' #' -- parsers silently drop data)"; echo "lint: refused, the wiki fails its gate (see above)" >&2; exit 1
 fi
 # Initiative schema, Inbox tombstone and STATE.md word budget: hard-gated the same way, not
 # through advisory_budgets (that block is a closed, hardcoded tuple of unrelated counters).
 if [ -n "${ic:-}" ] && [ "$ic" -gt 0 ]; then
-  echo "${R}FAIL${Z} (initiative schema violations -- see INIT-FAIL lines above)"; exit 1
+  echo "${R}FAIL${Z} (initiative schema violations -- see INIT-FAIL lines above)"; echo "lint: refused, the wiki fails its gate (see above)" >&2; exit 1
 fi
 # A page (a .md carrying type:) inside a configured content dir that git ignores is never
 # committed or linted (both iterate tracked files), with no other signal.
@@ -194,7 +194,7 @@ PY
 )
   if [ -n "$ignored_pages" ]; then
     printf '%s\n' "$ignored_pages" | sed 's/^/  IGNORED-PAGE /'
-    echo "${R}FAIL${Z} (wiki pages in content_dirs are gitignored, so they are never committed or linted)"; exit 1
+    echo "${R}FAIL${Z} (wiki pages in content_dirs are gitignored, so they are never committed or linted)"; echo "lint: refused, the wiki fails its gate (see above)" >&2; exit 1
   fi
 fi
 budget_report=$("$PY" - "$KB" "${orp:--1}" "${islands:--1}" "${ml:--1}" "${col:--1}" "${unx:--1}" "${de:--1}" "${em:--1}" "${ig:--1}" "${rs:--1}" "${mla:--1}" "${os:--1}" "${ut:--1}" "${ua:--1}" <<'PY'
@@ -239,6 +239,6 @@ if [ "$budget_rc" -ne 0 ]; then
       uncheckable_sources_added) printf '%s\n' "$vocab" | grep '^  UNCHECKABLE-ADDED ' ;;
     esac
   done
-  echo "${R}FAIL${Z} (configured advisory budget exceeded)"; exit 1
+  echo "${R}FAIL${Z} (configured advisory budget exceeded)"; echo "lint: refused, the wiki fails its gate (see above)" >&2; exit 1
 fi
 echo "${G}OK${Z} (hard checks clean; warnings advisory)"; exit 0

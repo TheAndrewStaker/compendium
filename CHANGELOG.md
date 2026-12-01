@@ -16,6 +16,16 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
   where maintained tools fall short: hand writes to wiki pages (by operation and folder), tool
   faults (excluding refusals by design and harness denials), hand fixes after a tool stopped, and
   `gap:` journal lines. Tool pages name their commands in `invokes:`.
+- Tools say why they stopped: `wiki-commit: refused, ...` when the gate holds a commit back and
+  `wiki-commit: error: ...` otherwise; `lint: refused, ...` for a gate failure and `lint: error:
+  ...` when lint itself could not run; `journal-append: error: ...` with the lock holder.
+  `wiki-friction` counts only errors as faults.
+
+### Fixed
+
+- `journal-append.sh` reclaims a lock directory left without a pid for more than 10 seconds,
+  which otherwise blocked every later append.
+
 - `KNOWLEDGE.md` defines when a page is an initiative (an owned outcome with an end state that spans
   sessions) and what each status means; research for an initiative is an analysis, a part of one is
   a scope. The board flags a `planning` page with journal lines in the last

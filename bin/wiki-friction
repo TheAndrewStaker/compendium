@@ -28,20 +28,19 @@ import glob
 import json
 import os
 import re
-import shlex
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hooks"))
 import wikilib  # noqa: E402
 
 TMP = re.compile(r"^(/tmp/|/private/tmp/|/var/folders/|/private/var/folders/)")
-HARNESS = re.compile(r"<tool_use_error>|Permission to use|doesn't want to proceed|was blocked|"
-                     r"requires approval|too complex to verif|isolated in the worktree|"
-                     r"interrupted by user|Request interrupted", re.I)
+HARNESS = re.compile(r"<tool_use_error>|Permission to use \w+ has been denied|"
+                     r"The user doesn't want to proceed|is too complex to verify|"
+                     r"This session is isolated in the worktree|\[Request interrupted by user")
 REFUSAL = re.compile(r"(?m)^(?:[\w.-]+: )?refused\b")
 DIAG = re.compile(r"error|fail|cannot|can't|could not|unable|traceback|exception|not found|"
                   r"invalid|missing|refused|timed? ?out|denied", re.I)
-BANNER = re.compile(r"^(=+|-+|#+)\s.*|^\S*$")
+BANNER = re.compile(r"^(=+|-+|#+)\s.*|^[~.]?/[\w./-]+$|^[\w.-]+/[\w./-]+$")
 INTERP = {"python", "python3", "perl", "node", "ruby"}
 WRAPPERS = {"bash", "sh", "zsh", "sudo", "env", "exec", "time", "nohup", "command"}
 PATH_TOKEN = re.compile(r"[^\s'\"()=,;<>|&`]+\.md(?![\w.])")
@@ -110,27 +109,63 @@ def split_heredocs(cmd):
     return "\n".join(out), bodies
 
 
-def unquoted_newlines(text):
-    out, q = [], None
-    for ch in text:
+OPS = ("&&", "||", ">>", ";", "|", "&", ">", "<")
+
+
+def words(text):
+    """Shell words as (text, is_operator). Quotes are removed but keep a word a word, so a
+    quoted '>' is data; an unquoted # at a word start comments out the rest of the line, and an
+    unquoted newline separates commands."""
+    out, cur, quoted, q, i = [], [], False, None, 0
+
+    def flush():
+        nonlocal cur, quoted
+        if cur or quoted:
+            out.append(("".join(cur), False))
+        cur, quoted = [], False
+    while i < len(text):
+        ch = text[i]
         if q:
-            q = None if ch == q else q
+            if ch == q:
+                q = None
+            elif ch == "\\" and q == '"' and i + 1 < len(text):
+                i += 1
+                cur.append(text[i])
+            else:
+                cur.append(ch)
         elif ch in "'\"":
-            q = ch
+            q, quoted = ch, True
+        elif ch == "\\" and i + 1 < len(text):
+            i += 1
+            if text[i] != "\n":
+                cur.append(text[i])
+        elif ch == "#" and not cur and not quoted:
+            while i < len(text) and text[i] != "\n":
+                i += 1
+            continue
         elif ch == "\n":
-            ch = " ; "
-        out.append(ch)
-    return "".join(out)
-
-
-def words(seg):
-    seg = unquoted_newlines(seg)
-    try:
-        lex = shlex.shlex(seg, posix=True, punctuation_chars=";&|<>")
-        lex.whitespace_split = True
-        return list(lex)
-    except ValueError:
-        return seg.split()
+            flush()
+            out.append((";", True))
+        elif ch.isspace():
+            flush()
+        else:
+            op = next((o for o in OPS if text.startswith(o, i)), None)
+            if op:
+                if op in (">", ">>") and cur and "".join(cur).isdigit():
+                    cur = []
+                    if text.startswith("&", i + len(op)):
+                        i += len(op) + 1
+                        while i < len(text) and text[i].isdigit():
+                            i += 1
+                        continue
+                flush()
+                out.append((op, True))
+                i += len(op)
+                continue
+            cur.append(ch)
+        i += 1
+    flush()
+    return out
 
 
 def program(ws):
@@ -165,46 +200,49 @@ def body_writes(body):
 
 
 def segments(cmd, cwd, kb):
-    """Yield (words, cwd, env, heredoc bodies) per simple command, applying cd and VAR= in order."""
+    """Yield (words, ops, cwd, env, heredoc bodies) per simple command, applying cd and VAR= in
+    order. `ops` holds the indexes of redirect operators in `words`."""
     shell, bodies = split_heredocs(cmd)
-    env = {}
-    cur = []
-    for w in words(shell) + [";"]:
-        if w in (";", "&&", "||", "|", "&", "\n"):
+    env, cur, ops = {}, [], []
+    for w, is_op in words(shell) + [(";", True)]:
+        if is_op and w in (";", "&&", "||", "|", "&"):
             if cur:
-                first = cur[0]
-                if first == "cd" and len(cur) > 1:
+                if cur[0] == "cd" and len(cur) > 1:
                     cwd = resolve(cur[1] + "/x.md", cwd, env, "")
                     cwd = os.path.dirname(cwd) if cwd else None
-                elif len(cur) == 1 and re.match(r"^\w+=", first):
-                    k, v = first.split("=", 1)
+                elif len(cur) == 1 and re.match(r"^\w+=", cur[0]):
+                    k, v = cur[0].split("=", 1)
                     env[k] = os.path.expanduser(v)
                 else:
-                    hd = [bodies[int(n)] for t in cur for n in re.findall(r"__heredoc(\d+)__", t) if int(n) < len(bodies)]
-                    yield cur, cwd, dict(env), hd
-            cur = []
+                    hd = [bodies[int(n)] for t in cur for n in re.findall(r"__heredoc(\d+)__", t)
+                          if int(n) < len(bodies)]
+                    yield cur, ops, cwd, dict(env), hd
+            cur, ops = [], []
         else:
+            if is_op:
+                ops.append(len(cur))
             cur.append(w)
 
 
 def write_targets(cmd, cwd, kb):
     """{(wiki-relative path, 'append'|'rewrite')} a shell command writes."""
     out = set()
-    for ws, wcwd, env, hd in segments(cmd, cwd, kb):
-        prog = program(ws)
+    for ws, ops, wcwd, env, hd in segments(cmd, cwd, kb):
+        prog = program([w for i, w in enumerate(ws) if i not in ops])
         found = []
-        for i, w in enumerate(ws[:-1]):
-            if w in (">", ">>") and PATH_TOKEN.fullmatch(ws[i + 1]):
-                found.append((ws[i + 1], "append" if w == ">>" else "rewrite"))
-        if prog in ("sed", "perl") and any(re.match(r"^-\w*i", w) for w in ws[1:]):
-            found += [(w, "rewrite") for w in ws[1:] if PATH_TOKEN.fullmatch(w)]
+        for i in ops:
+            if ws[i] in (">", ">>") and i + 1 < len(ws) and ws[i + 1].endswith(".md"):
+                found.append((ws[i + 1], "append" if ws[i] == ">>" else "rewrite"))
+        args = [w for i, w in enumerate(ws) if i not in ops and (i - 1) not in ops]
+        if prog in ("sed", "perl") and any(re.match(r"^-\w*i", w) for w in args[1:]):
+            found += [(w, "rewrite") for w in args[1:] if w.endswith(".md")]
         if prog == "tee":
-            app = "-a" in ws
-            found += [(w, "append" if app else "rewrite") for w in ws[1:] if PATH_TOKEN.fullmatch(w)]
+            app = "-a" in args
+            found += [(w, "append" if app else "rewrite") for w in args[1:] if w.endswith(".md")]
         if prog in INTERP:
             scripts = list(hd)
-            if "-c" in ws and ws.index("-c") + 1 < len(ws):
-                scripts.append(ws[ws.index("-c") + 1])
+            if "-c" in args and args.index("-c") + 1 < len(args):
+                scripts.append(args[args.index("-c") + 1])
             for s in scripts:
                 found += body_writes(s)
         for tok, op in found:
@@ -216,13 +254,15 @@ def write_targets(cmd, cwd, kb):
 
 def tool_targets(cmd, cwd, kb, listed):
     """[(slug, {wiki-relative .md args})] for listed tools in command position."""
-    out = []
-    for ws, wcwd, env, _ in segments(cmd, cwd, kb):
-        slug = by_name(program(ws), listed)
+    out, n = [], 0
+    for ws, ops, wcwd, env, _ in segments(cmd, cwd, kb):
+        n += 1
+        args = [w for i, w in enumerate(ws) if i not in ops]
+        slug = by_name(program(args), listed)
         if slug:
-            rels = {resolve(w, wcwd, env, kb) for w in ws[1:] if PATH_TOKEN.fullmatch(w)}
+            rels = {resolve(w, wcwd, env, kb) for w in args[1:] if w.endswith(".md")}
             out.append((slug, {r for r in rels if r}))
-    return out
+    return out, n
 
 
 def path_class(rel):
@@ -283,12 +323,13 @@ def scan(path, kb, listed, clusters, tracked, cut):
             for c in content:
                 if not isinstance(c, dict):
                     continue
-                if c.get("type") == "tool_use" and c.get("id"):
+                if c.get("type") == "tool_use" and isinstance(c.get("id"), str):
                     inp = c.get("input") if isinstance(c.get("input"), dict) else {}
                     calls[c["id"]] = {"name": str(c.get("name") or ""), "input": inp, "cwd": cwd,
                                       "ts": e.get("timestamp") or "", "t": ts_of(e), "done": False}
                     order.append(c["id"])
-                elif c.get("type") == "tool_result" and c.get("tool_use_id") in calls:
+                elif c.get("type") == "tool_result" and isinstance(c.get("tool_use_id"), str) \
+                        and c["tool_use_id"] in calls:
                     call = calls[c["tool_use_id"]]
                     call.update(done=True, error=bool(c.get("is_error")), text=result_text(c),
                                 denied=bool(e.get("toolDenialKind")))
@@ -327,14 +368,15 @@ def scan(path, kb, listed, clusters, tracked, cut):
         if name == "Bash":
             cmd = str(inp.get("command") or "")
             if ok(call):
-                for rel, op in writes(call):
-                    if rel in tracked:
-                        add(("adhoc-write", op, path_class(rel)), call, " ".join(cmd.split()))
-            stops = tool_targets(cmd, call["cwd"], kb, listed)
+                for op, cls in sorted({(op, path_class(rel)) for rel, op in writes(call) if rel in tracked}):
+                    add(("adhoc-write", op, cls), call, " ".join(cmd.split()))
+            stops, nseg = tool_targets(cmd, call["cwd"], kb, listed)
         elif name.startswith("mcp__"):
+            nseg = 1
             slug = by_name(name.split("__")[1], listed)
             stops = [(slug, set())] if slug else []
         elif name == "Skill":
+            nseg = 1
             slug = by_name(str(inp.get("skill") or "").split(":")[-1], listed)
             stops = [(slug, set())] if slug else []
         if not stops or not call["done"] or not call.get("error") or call.get("denied"):
@@ -344,6 +386,9 @@ def scan(path, kb, listed, clusters, tracked, cut):
             continue
         slug, rels = stops[0] if len(stops) == 1 else (None, set())
         if not slug:
+            continue
+        names = dict(listed).get(slug, [])
+        if nseg > 1 and not any(re.search(r"(?m)^\S*" + re.escape(n) + r"\S*:", text) for n in names):
             continue
         if not REFUSAL.search(text):
             add(("fault", slug, diagnostic(text)), call, diagnostic(text))

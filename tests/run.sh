@@ -3489,11 +3489,12 @@ printf -- '- [ ] a\n' > "$FK/open-asks/me.md"
 printf -- '- 10:00 · tx · gap: tool-x cannot do y\n' > "$FK/journal/$(date +%Y-%m-%d).md"
 git -C "$FK" init -q; git -C "$FK" add -A; git -C "$FK" -c user.name=t -c user.email=t@t commit -qm i
 python3 - "$FK" "$FT/s1.jsonl" <<'PY'
-import json, sys
+import datetime, json, sys
 kb, out = sys.argv[1], sys.argv[2]
+NOW = (datetime.datetime.utcnow() - datetime.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
 ev = []
 def call(i, cmd, err=None, denial=False):
-    ev.append({"cwd": "/work", "timestamp": "2026-11-30T10:00:0%dZ" % i, "message": {"content": [
+    ev.append({"cwd": "/work", "timestamp": NOW, "message": {"content": [
         {"type": "tool_use", "id": "t%d" % i, "name": "Bash", "input": {"command": cmd}}]}})
     r = {"cwd": "/work", "message": {"content": [{"type": "tool_result", "tool_use_id": "t%d" % i,
          "is_error": err is not None, "content": err or "ok"}]}}
@@ -3516,10 +3517,11 @@ assert "a refusal by design is not a fault" "0" "$(printf '%s' "$out" | grep -c 
 assert "a permission denial is not a fault" "0" "$(printf '%s' "$out" | grep -c 'Permission')"
 assert_contains "a recorded gap line is folded in" "recorded tx · tool-x cannot do y" "$out"
 python3 - "$FK" "$FT/s2.jsonl" <<'PY'
-import json, sys
+import datetime, json, sys
 kb, out = sys.argv[1], sys.argv[2]
+NOW = (datetime.datetime.utcnow() - datetime.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
 ev = []
-def call(i, name, inp, err=None, ts="2026-11-30T10:00:00Z", denial=False, result=True):
+def call(i, name, inp, err=None, ts=NOW, denial=False, result=True):
     ev.append({"cwd": "/work", "timestamp": ts, "message": {"content": [
         {"type": "tool_use", "id": "u%d" % i, "name": name, "input": inp}]}})
     if result:
@@ -3534,7 +3536,10 @@ call(3, "Edit", {"file_path": kb + "/open-asks/me.md"})
 call(4, "Bash", {"command": "echo old >> %s/open-asks/me.md" % kb}, ts="2001-01-01T00:00:00Z")
 call(5, "Bash", {"command": "grep -q tool-x %s/open-asks/me.md" % kb}, err="Exit code 1")
 call(6, "Bash", {"command": "echo x >> %s/open-asks/me.md" % kb}, err="denied", denial=True)
+call(7, "Bash", {"command": "tool-x go && false"}, err="Exit code 1")
+call(8, "Bash", {"command": "tool-x go"}, err="Exit code 137\nKilled")
 ev.append(None); ev.append({"message": {"content": [{"type": "tool_result", "tool_use_id": "u9", "content": [{"text": None}]}]}})
+ev.append({"message": {"content": [{"type": "tool_result", "tool_use_id": [], "content": "x"}]}})
 open(out, "w").write("\n".join(json.dumps(e) for e in ev) + "\n")
 PY
 git -C "$FK" -c user.name=t -c user.email=t@t commit -qm j --allow-empty
@@ -3544,6 +3549,8 @@ assert_contains "a connection failure is a fault, not a refusal" "fault tx · co
 assert_contains "a successful edit after the tool stopped is a hand-fix" "hand-fix tx · open-asks/*.md · 1 in 1" "$out"
 assert "a call older than the window does not count" "1" "$(printf '%s' "$out" | grep -c 'adhoc-write append · open-asks')"
 assert "a grep naming the tool is not the tool" "0" "$(printf '%s' "$out" | grep -c 'no message')"
+assert_contains "a one-word diagnostic is kept" "fault tx · Killed" "$out"
+assert "a failure elsewhere in a compound command is not the tool's" "0" "$(printf '%s' "$out" | grep -c 'tx · Exit')"
 python3 - "$ROOT" "$FK" <<'PY'
 import importlib.machinery as m, os, sys, time
 sys.path.insert(0, sys.argv[1] + "/hooks")
@@ -3557,6 +3564,10 @@ cases = [
     ("printf '%s\\n' '__heredoc0__'", []),
     ("sed -n 1p initiatives/tx.md", []),
     ("cd initiatives && echo hi >> tx.md", [("initiatives/tx.md", "append")]),
+    ("printf '%s %s\\n' '>' initiatives/tx.md", []),
+    ("# reason\necho x >> initiatives/tx.md", [("initiatives/tx.md", "append")]),
+    ("echo x >> \"initiatives/tx.md\" 2>&1", [("initiatives/tx.md", "append")]),
+    ("ls 2>/dev/null; cat initiatives/tx.md > /tmp/o.md", []),
 ]
 bad = [(c, W(c), w) for c, w in cases if W(c) != w]
 t = time.time(); W("python3 - <<'EOF'\nopen('initiatives/tx.md','a').write('" + "x" * 20000 + "')\nEOF")
