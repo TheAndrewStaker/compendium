@@ -12,6 +12,10 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
   `maintained` marks a tool with no end date: never ranked, not counted as active, exempt from
   staleness; it requires `use_for:` (cap: `use_for_max_words`). The agent contract carries the
   rule. `tests/tool-awareness.sh` checks it with live sessions.
+- `bin/wiki-friction`: a read-only scan of Claude Code main-session transcripts that clusters
+  where maintained tools fall short: hand writes to wiki pages (by operation and folder), tool
+  faults (excluding refusals by design and harness denials), hand fixes after a tool stopped, and
+  `gap:` journal lines. Tool pages name their commands in `invokes:`.
 - `KNOWLEDGE.md` defines when a page is an initiative (an owned outcome with an end state that spans
   sessions) and what each status means; research for an initiative is an analysis, a part of one is
   a scope. The board flags a `planning` page with journal lines in the last

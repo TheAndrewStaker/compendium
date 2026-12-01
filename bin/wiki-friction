@@ -1,0 +1,422 @@
+#!/usr/bin/env python3
+"""wiki-friction: find where the tools you maintain fall short, from agent transcripts.
+
+    wiki-friction [--root WIKI] [--days N] [--transcripts DIR] [--top N] [--json]
+
+Reads Claude Code main-session transcripts (subagent runs and sessions started in a temporary
+directory are skipped; only calls inside the window count) and clusters:
+
+  adhoc-write  a shell command that succeeded and wrote a tracked wiki page by hand (sed -i,
+               perl -i, a redirect, tee, or an interpreter script that opens the page for
+               writing), grouped by operation (append or rewrite) and folder: repeated hand
+               writes of one kind usually mean a missing command
+  fault        a listed tool failed for a reason other than a refusal by design (a line
+               starting `refused` or `<tool>: refused`) or a harness denial, grouped by tool
+               and its first diagnostic line
+  hand-fix     a listed tool stopped on a page and the same page was then written by hand,
+               successfully, within the next few calls
+  recorded     a journal line whose text starts `gap:` (journal-append.sh "<wiki>" "HH:MM ·
+               <tool-slug> · gap: ...")
+
+A listed tool is an initiative page with `use_for:`; its `invokes:` list names the executables,
+skills and MCP servers that belong to it. Transcripts default to ~/.claude/projects, or
+`transcripts_dir` in wiki.config.json. Read-only.
+"""
+import argparse
+import datetime
+import glob
+import json
+import os
+import re
+import shlex
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hooks"))
+import wikilib  # noqa: E402
+
+TMP = re.compile(r"^(/tmp/|/private/tmp/|/var/folders/|/private/var/folders/)")
+HARNESS = re.compile(r"<tool_use_error>|Permission to use|doesn't want to proceed|was blocked|"
+                     r"requires approval|too complex to verif|isolated in the worktree|"
+                     r"interrupted by user|Request interrupted", re.I)
+REFUSAL = re.compile(r"(?m)^(?:[\w.-]+: )?refused\b")
+DIAG = re.compile(r"error|fail|cannot|can't|could not|unable|traceback|exception|not found|"
+                  r"invalid|missing|refused|timed? ?out|denied", re.I)
+BANNER = re.compile(r"^(=+|-+|#+)\s.*|^\S*$")
+INTERP = {"python", "python3", "perl", "node", "ruby"}
+WRAPPERS = {"bash", "sh", "zsh", "sudo", "env", "exec", "time", "nohup", "command"}
+PATH_TOKEN = re.compile(r"[^\s'\"()=,;<>|&`]+\.md(?![\w.])")
+HAND_FIX_WINDOW = 5
+
+
+def tools(kb):
+    out = []
+    for f in wikilib.git_files(kb):
+        if not f.startswith("initiatives/") or os.path.basename(f) == "index.md":
+            continue
+        fm = wikilib.fm_block(wikilib.read(kb, f))
+        if not wikilib.frontmatter_value(fm, "use_for"):
+            continue
+        if wikilib.frontmatter_value(fm, "assignment_status") in ("parked", "done"):
+            continue
+        names = [n.strip() for n in wikilib.fm_list(fm, "invokes") if n.strip()]
+        if names:
+            out.append((os.path.basename(f)[:-3], names))
+    return out
+
+
+def by_name(name, listed):
+    for slug, names in listed:
+        if name in names:
+            return slug
+    return None
+
+
+def resolve(tok, cwd, env, kb):
+    """Wiki-relative path for a token, or None when it is outside the wiki or unresolvable."""
+    home = os.path.expanduser("~")
+    bad = []
+    tok = re.sub(r"\$\{?(\w+)\}?",
+                 lambda m: env.get(m.group(1)) or (home if m.group(1) == "HOME" else bad.append(1) or ""),
+                 tok)
+    if bad:
+        return None
+    tok = os.path.expanduser(tok)
+    if not os.path.isabs(tok):
+        if not cwd:
+            return None
+        tok = os.path.join(cwd, tok)
+    tok = os.path.realpath(tok)
+    if kb and tok.startswith(kb + os.sep):
+        return os.path.relpath(tok, kb).replace(os.sep, "/")
+    return None if kb else tok
+
+
+def split_heredocs(cmd):
+    """(shell text with each heredoc body removed, [bodies]); the opener line keeps the rest of
+    its own text, such as a redirect after `<<'EOF'`."""
+    bodies, out, lines, i = [], [], cmd.split("\n"), 0
+    while i < len(lines):
+        line = lines[i]
+        tags = re.findall(r"<<-?\s*['\"]?(\w+)['\"]?", line)
+        out.append(re.sub(r"<<-?\s*['\"]?\w+['\"]?", f" __heredoc{len(bodies)}__ ", line))
+        i += 1
+        for tag in tags:
+            body = []
+            while i < len(lines) and lines[i].strip() != tag:
+                body.append(lines[i])
+                i += 1
+            i += 1
+            bodies.append("\n".join(body))
+    return "\n".join(out), bodies
+
+
+def unquoted_newlines(text):
+    out, q = [], None
+    for ch in text:
+        if q:
+            q = None if ch == q else q
+        elif ch in "'\"":
+            q = ch
+        elif ch == "\n":
+            ch = " ; "
+        out.append(ch)
+    return "".join(out)
+
+
+def words(seg):
+    seg = unquoted_newlines(seg)
+    try:
+        lex = shlex.shlex(seg, posix=True, punctuation_chars=";&|<>")
+        lex.whitespace_split = True
+        return list(lex)
+    except ValueError:
+        return seg.split()
+
+
+def program(ws):
+    """The command word of a segment, past VAR= prefixes and wrappers like bash or sudo."""
+    for w in ws:
+        if re.match(r"^\w+=", w) or w in WRAPPERS or w.startswith("-"):
+            continue
+        return os.path.basename(w)
+    return ""
+
+
+def body_writes(body):
+    """Paths an interpreter script writes: open(X, 'w'|'a'), Path(X).write_text, X.write_text,
+    where X is a string literal or a name assigned one."""
+    names = dict(re.findall(r"\b(\w+)\s*=\s*(?:\w+\.)?(?:Path\()?\s*['\"]([^'\"]+\.md)['\"]", body))
+    out = []
+
+    def lit(x):
+        x = x.strip()
+        m = re.match(r"^(?:\w+\.)?(?:Path\()?\s*['\"]([^'\"]+)['\"]\)?$", x)
+        return m.group(1) if m else names.get(x)
+    for x, mode in re.findall(r"open\(\s*([^,()]+(?:\([^()]*\))?)\s*,\s*['\"]([rwa]\+?)['\"]", body):
+        if mode != "r":
+            p = lit(x)
+            if p:
+                out.append((p, "append" if mode.startswith("a") else "rewrite"))
+    for x in re.findall(r"((?:\w+\.)?Path\(\s*['\"][^'\"]+['\"]\s*\)|\b\w+)\.write_text\(", body):
+        p = lit(x)
+        if p:
+            out.append((p, "rewrite"))
+    return out
+
+
+def segments(cmd, cwd, kb):
+    """Yield (words, cwd, env, heredoc bodies) per simple command, applying cd and VAR= in order."""
+    shell, bodies = split_heredocs(cmd)
+    env = {}
+    cur = []
+    for w in words(shell) + [";"]:
+        if w in (";", "&&", "||", "|", "&", "\n"):
+            if cur:
+                first = cur[0]
+                if first == "cd" and len(cur) > 1:
+                    cwd = resolve(cur[1] + "/x.md", cwd, env, "")
+                    cwd = os.path.dirname(cwd) if cwd else None
+                elif len(cur) == 1 and re.match(r"^\w+=", first):
+                    k, v = first.split("=", 1)
+                    env[k] = os.path.expanduser(v)
+                else:
+                    hd = [bodies[int(n)] for t in cur for n in re.findall(r"__heredoc(\d+)__", t) if int(n) < len(bodies)]
+                    yield cur, cwd, dict(env), hd
+            cur = []
+        else:
+            cur.append(w)
+
+
+def write_targets(cmd, cwd, kb):
+    """{(wiki-relative path, 'append'|'rewrite')} a shell command writes."""
+    out = set()
+    for ws, wcwd, env, hd in segments(cmd, cwd, kb):
+        prog = program(ws)
+        found = []
+        for i, w in enumerate(ws[:-1]):
+            if w in (">", ">>") and PATH_TOKEN.fullmatch(ws[i + 1]):
+                found.append((ws[i + 1], "append" if w == ">>" else "rewrite"))
+        if prog in ("sed", "perl") and any(re.match(r"^-\w*i", w) for w in ws[1:]):
+            found += [(w, "rewrite") for w in ws[1:] if PATH_TOKEN.fullmatch(w)]
+        if prog == "tee":
+            app = "-a" in ws
+            found += [(w, "append" if app else "rewrite") for w in ws[1:] if PATH_TOKEN.fullmatch(w)]
+        if prog in INTERP:
+            scripts = list(hd)
+            if "-c" in ws and ws.index("-c") + 1 < len(ws):
+                scripts.append(ws[ws.index("-c") + 1])
+            for s in scripts:
+                found += body_writes(s)
+        for tok, op in found:
+            r = resolve(tok, wcwd, env, kb)
+            if r:
+                out.add((r, op))
+    return out
+
+
+def tool_targets(cmd, cwd, kb, listed):
+    """[(slug, {wiki-relative .md args})] for listed tools in command position."""
+    out = []
+    for ws, wcwd, env, _ in segments(cmd, cwd, kb):
+        slug = by_name(program(ws), listed)
+        if slug:
+            rels = {resolve(w, wcwd, env, kb) for w in ws[1:] if PATH_TOKEN.fullmatch(w)}
+            out.append((slug, {r for r in rels if r}))
+    return out
+
+
+def path_class(rel):
+    parts = rel.split("/")
+    if len(parts) == 1:
+        return rel
+    return parts[0] + ("/index.md" if parts[-1] == "index.md" else "/*.md")
+
+
+def diagnostic(text):
+    lines = [l.strip() for l in str(text).splitlines() if l.strip()]
+    lines = [l for l in lines if not l.lower().startswith("exit code")]
+    pick = next((l for l in lines if DIAG.search(l) and not BANNER.match(l)), None) \
+        or next((l for l in lines if not BANNER.match(l)), None)
+    if not pick:
+        return "(no message)"
+    pick = re.sub(r"(?:~|\.{0,2})?/[\w./-]+|\b[\w.-]+/[\w./-]+", "<path>", pick)
+    return re.sub(r"\d+", "N", pick)[:100]
+
+
+def result_text(c):
+    v = c.get("content")
+    if isinstance(v, list):
+        return "\n".join(str(x.get("text") or "") for x in v if isinstance(x, dict))
+    return str(v or "")
+
+
+def sessions(root, cut):
+    for f in glob.glob(os.path.join(root, "*", "*.jsonl")):
+        if os.path.getmtime(f) >= cut:
+            yield f
+
+
+def ts_of(e):
+    t = e.get("timestamp")
+    if not isinstance(t, str):
+        return None
+    try:
+        return datetime.datetime.fromisoformat(t.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+def scan(path, kb, listed, clusters, tracked, cut):
+    calls, order, cwd0 = {}, [], None
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(e, dict) or e.get("isSidechain"):
+                continue
+            cwd = e.get("cwd") if isinstance(e.get("cwd"), str) else cwd0
+            cwd0 = cwd0 or cwd
+            msg = e.get("message") if isinstance(e.get("message"), dict) else {}
+            content = msg.get("content") if isinstance(msg.get("content"), list) else []
+            for c in content:
+                if not isinstance(c, dict):
+                    continue
+                if c.get("type") == "tool_use" and c.get("id"):
+                    inp = c.get("input") if isinstance(c.get("input"), dict) else {}
+                    calls[c["id"]] = {"name": str(c.get("name") or ""), "input": inp, "cwd": cwd,
+                                      "ts": e.get("timestamp") or "", "t": ts_of(e), "done": False}
+                    order.append(c["id"])
+                elif c.get("type") == "tool_result" and c.get("tool_use_id") in calls:
+                    call = calls[c["tool_use_id"]]
+                    call.update(done=True, error=bool(c.get("is_error")), text=result_text(c),
+                                denied=bool(e.get("toolDenialKind")))
+    if cwd0 and TMP.match(cwd0):
+        return False
+    sid = os.path.basename(path)[:-6]
+
+    def add(key, call, sample):
+        cl = clusters.setdefault(key, {"count": 0, "sessions": set(), "first": call["ts"],
+                                       "last": call["ts"], "samples": []})
+        cl["count"] += 1
+        if sid not in cl["sessions"] and len(cl["samples"]) < 3:
+            cl["samples"].append(sample[:160])
+        cl["sessions"].add(sid)
+        if call["ts"]:
+            cl["first"] = min(cl["first"] or call["ts"], call["ts"])
+            cl["last"] = max(cl["last"], call["ts"])
+
+    def ok(call):
+        return call["done"] and not call.get("error") and not call.get("denied")
+
+    def writes(call):
+        if call["name"] in ("Edit", "Write", "MultiEdit"):
+            r = resolve(str(call["input"].get("file_path") or ""), call["cwd"], {}, kb)
+            return {(r, "edit")} if r else set()
+        if call["name"] == "Bash":
+            return write_targets(str(call["input"].get("command") or ""), call["cwd"], kb)
+        return set()
+
+    for i, cid in enumerate(order):
+        call = calls[cid]
+        if call["t"] is not None and call["t"] < cut:
+            continue
+        name, inp = call["name"], call["input"]
+        stops = []
+        if name == "Bash":
+            cmd = str(inp.get("command") or "")
+            if ok(call):
+                for rel, op in writes(call):
+                    if rel in tracked:
+                        add(("adhoc-write", op, path_class(rel)), call, " ".join(cmd.split()))
+            stops = tool_targets(cmd, call["cwd"], kb, listed)
+        elif name.startswith("mcp__"):
+            slug = by_name(name.split("__")[1], listed)
+            stops = [(slug, set())] if slug else []
+        elif name == "Skill":
+            slug = by_name(str(inp.get("skill") or "").split(":")[-1], listed)
+            stops = [(slug, set())] if slug else []
+        if not stops or not call["done"] or not call.get("error") or call.get("denied"):
+            continue
+        text = call.get("text", "")
+        if HARNESS.search(text):
+            continue
+        slug, rels = stops[0] if len(stops) == 1 else (None, set())
+        if not slug:
+            continue
+        if not REFUSAL.search(text):
+            add(("fault", slug, diagnostic(text)), call, diagnostic(text))
+        for later in order[i + 1:i + 1 + HAND_FIX_WINDOW]:
+            nxt = calls[later]
+            if not ok(nxt):
+                continue
+            hit = {r for r, _ in writes(nxt)} & rels
+            if hit:
+                rel = sorted(hit)[0]
+                add(("hand-fix", slug, path_class(rel)), nxt, f"{slug} stopped on {rel}, then a hand edit")
+                break
+    return True
+
+
+def journal_gaps(kb, days, clusters):
+    jdir = os.path.join(kb, "journal")
+    since = datetime.date.today() - datetime.timedelta(days=days)
+    for name in sorted(os.listdir(jdir)) if os.path.isdir(jdir) else []:
+        try:
+            day = datetime.date.fromisoformat(name[:-3])
+        except ValueError:
+            continue
+        if day < since:
+            continue
+        for line in open(os.path.join(jdir, name), encoding="utf-8", errors="replace"):
+            m = re.match(r"^- [\d:]+ · ([a-z0-9-]+) · gap:\s*(.+)$", line.strip())
+            if m:
+                key = ("recorded", m.group(1), m.group(2)[:80])
+                cl = clusters.setdefault(key, {"count": 0, "sessions": set(), "first": str(day),
+                                               "last": str(day), "samples": [m.group(2)[:160]]})
+                cl["count"] += 1
+                cl["last"] = max(cl["last"], str(day))
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--root")
+    ap.add_argument("--days", type=int, default=30)
+    ap.add_argument("--transcripts")
+    ap.add_argument("--top", type=int, default=15)
+    ap.add_argument("--json", action="store_true")
+    a = ap.parse_args(argv)
+    kb = os.path.realpath(wikilib.resolve_root(a.root))
+    cfg = wikilib.load_config(kb)
+    root = os.path.expanduser(a.transcripts or cfg.get("transcripts_dir") or "~/.claude/projects")
+    listed = tools(kb)
+    dirs = tuple(cfg.get("content_dirs") or ())
+    tracked = {f for f in wikilib.git_files(kb) if f.endswith(".md")
+               and (not dirs or "/" not in f or f.startswith(dirs))}
+    cut = datetime.datetime.now().timestamp() - a.days * 86400
+    clusters, scanned = {}, 0
+    for f in sessions(root, cut):
+        scanned += scan(f, kb, listed, clusters, tracked, cut)
+    journal_gaps(kb, a.days, clusters)
+    rows = sorted(clusters.items(), key=lambda kv: (-len(kv[1]["sessions"]), -kv[1]["count"]))
+    if a.json:
+        print(json.dumps([{"signal": k[0], "tool": k[1], "key": k[2], "count": v["count"],
+                           "sessions": len(v["sessions"]), "first": v["first"][:10],
+                           "last": v["last"][:10], "samples": v["samples"]}
+                          for k, v in rows[:a.top]], indent=1))
+        return 0
+    print(f"FRICTION sessions={scanned} days={a.days} tools={len(listed)} clusters={len(clusters)}")
+    if not listed:
+        print("  (no tool page carries invokes:, so only adhoc-write and recorded gaps can show)")
+    for (sig, tool, key), v in rows[:a.top]:
+        who = f" {tool}" if tool else ""
+        print(f"- {sig}{who} · {key} · {v['count']} in {len(v['sessions'])} sessions"
+              f" · {v['first'][:10]}..{v['last'][:10]}")
+        for s in v["samples"][:2]:
+            print(f"    e.g. {s}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

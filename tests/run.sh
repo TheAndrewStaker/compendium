@@ -3481,6 +3481,89 @@ assert_contains "the contract points at it" "Open an initiative only for an outc
 assert_contains "the contract tells agents to use and improve listed tools" "Use the tools the board lists" "$(cat "$ROOT/templates/tree/AGENTS.md")"
 rm -rf "$(dirname "$TW")"
 
+echo "--- wiki-friction: hand writes, tool faults, refusals and denials ---"
+FW="$(mktemp -d)"; FK="$FW/wiki"; FT="$FW/projects/p"; mkdir -p "$FK/initiatives" "$FK/open-asks" "$FK/journal" "$FT"
+printf '{"content_dirs": ["initiatives/", "open-asks/"]}\n' > "$FK/wiki.config.json"
+printf -- '---\ntype: initiative\ntitle: T\nassignment_status: maintained\nuse_for: "doing x: run tool-x"\ninvokes: [tool-x]\nnext: n.\n---\nb\n' > "$FK/initiatives/tx.md"
+printf -- '- [ ] a\n' > "$FK/open-asks/me.md"
+printf -- '- 10:00 · tx · gap: tool-x cannot do y\n' > "$FK/journal/$(date +%Y-%m-%d).md"
+git -C "$FK" init -q; git -C "$FK" add -A; git -C "$FK" -c user.name=t -c user.email=t@t commit -qm i
+python3 - "$FK" "$FT/s1.jsonl" <<'PY'
+import json, sys
+kb, out = sys.argv[1], sys.argv[2]
+ev = []
+def call(i, cmd, err=None, denial=False):
+    ev.append({"cwd": "/work", "timestamp": "2026-11-30T10:00:0%dZ" % i, "message": {"content": [
+        {"type": "tool_use", "id": "t%d" % i, "name": "Bash", "input": {"command": cmd}}]}})
+    r = {"cwd": "/work", "message": {"content": [{"type": "tool_result", "tool_use_id": "t%d" % i,
+         "is_error": err is not None, "content": err or "ok"}]}}
+    if denial:
+        r["toolDenialKind"] = "classifier"
+    ev.append(r)
+call(1, "cd %s && python3 - <<'EOF'\np='open-asks/me.md'; open(p,'a').write('- [ ] b')\nEOF" % kb)
+call(2, "cd %s && sed -n 1p open-asks/me.md" % kb)
+call(3, "tool-x --go", err="Exit code 1\nTraceback: boom in tool-x")
+call(4, "tool-x --go", err="wiki-fm: refused, would fail the commit gate")
+call(5, "tool-x --go", err="Permission to use Bash has been denied", denial=True)
+call(6, "cd %s && echo hi > /tmp/out.md" % kb)
+open(out, "w").write("\n".join(json.dumps(e) for e in ev) + "\n")
+PY
+out=$(python3 "$ROOT/bin/wiki-friction" --root "$FK" --transcripts "$FW/projects" --days 3)
+assert_contains "a scripted append to an ask page is an adhoc write" "adhoc-write append · open-asks/*.md · 1 in 1 sessions" "$out"
+assert "a read of a wiki page is not a write" "1" "$(printf '%s' "$out" | grep -c 'adhoc-write')"
+assert_contains "a tool fault is clustered by its first error line" "fault tx · Traceback: boom in tool-x" "$out"
+assert "a refusal by design is not a fault" "0" "$(printf '%s' "$out" | grep -c 'commit gate')"
+assert "a permission denial is not a fault" "0" "$(printf '%s' "$out" | grep -c 'Permission')"
+assert_contains "a recorded gap line is folded in" "recorded tx · tool-x cannot do y" "$out"
+python3 - "$FK" "$FT/s2.jsonl" <<'PY'
+import json, sys
+kb, out = sys.argv[1], sys.argv[2]
+ev = []
+def call(i, name, inp, err=None, ts="2026-11-30T10:00:00Z", denial=False, result=True):
+    ev.append({"cwd": "/work", "timestamp": ts, "message": {"content": [
+        {"type": "tool_use", "id": "u%d" % i, "name": name, "input": inp}]}})
+    if result:
+        r = {"cwd": "/work", "message": {"content": [{"type": "tool_result", "tool_use_id": "u%d" % i,
+             "is_error": err is not None, "content": err or "ok"}]}}
+        if denial:
+            r["toolDenialKind"] = "classifier"
+        ev.append(r)
+call(1, "Bash", {"command": "tool-x %s/open-asks/me.md" % kb}, err="Exit code 1\nconnect: Connection refused")
+call(2, "Edit", {"file_path": kb + "/open-asks/me.md"}, err="denied", denial=True)
+call(3, "Edit", {"file_path": kb + "/open-asks/me.md"})
+call(4, "Bash", {"command": "echo old >> %s/open-asks/me.md" % kb}, ts="2001-01-01T00:00:00Z")
+call(5, "Bash", {"command": "grep -q tool-x %s/open-asks/me.md" % kb}, err="Exit code 1")
+call(6, "Bash", {"command": "echo x >> %s/open-asks/me.md" % kb}, err="denied", denial=True)
+ev.append(None); ev.append({"message": {"content": [{"type": "tool_result", "tool_use_id": "u9", "content": [{"text": None}]}]}})
+open(out, "w").write("\n".join(json.dumps(e) for e in ev) + "\n")
+PY
+git -C "$FK" -c user.name=t -c user.email=t@t commit -qm j --allow-empty
+out=$(python3 "$ROOT/bin/wiki-friction" --root "$FK" --transcripts "$FW/projects" --days 3 2>&1); rc=$?
+assert "malformed rows do not abort the scan" "0" "$rc"
+assert_contains "a connection failure is a fault, not a refusal" "fault tx · connect: Connection refused" "$out"
+assert_contains "a successful edit after the tool stopped is a hand-fix" "hand-fix tx · open-asks/*.md · 1 in 1" "$out"
+assert "a call older than the window does not count" "1" "$(printf '%s' "$out" | grep -c 'adhoc-write append · open-asks')"
+assert "a grep naming the tool is not the tool" "0" "$(printf '%s' "$out" | grep -c 'no message')"
+python3 - "$ROOT" "$FK" <<'PY'
+import importlib.machinery as m, os, sys, time
+sys.path.insert(0, sys.argv[1] + "/hooks")
+mod = m.SourceFileLoader("wf", sys.argv[1] + "/bin/wiki-friction").load_module()
+kb = os.path.realpath(sys.argv[2])
+W = lambda c: sorted(mod.write_targets(c, kb, kb))
+cases = [
+    ("python3 - <<'EOF'\ns=open('open-asks/src.md').read()\nopen('initiatives/tx.md','a').write(s)\nEOF", [("initiatives/tx.md", "append")]),
+    ("printf '%s\\n' 'see > initiatives/tx.md'", []),
+    ("cat <<'EOF' >> initiatives/tx.md\nbody\nEOF", [("initiatives/tx.md", "append")]),
+    ("printf '%s\\n' '__heredoc0__'", []),
+    ("sed -n 1p initiatives/tx.md", []),
+    ("cd initiatives && echo hi >> tx.md", [("initiatives/tx.md", "append")]),
+]
+bad = [(c, W(c), w) for c, w in cases if W(c) != w]
+t = time.time(); W("python3 - <<'EOF'\nopen('initiatives/tx.md','a').write('" + "x" * 20000 + "')\nEOF")
+print("parser-ok" if not bad and time.time() - t < 2 else "parser-bad %r %.1fs" % (bad, time.time() - t))
+PY
+rm -rf "$FW"
+
 echo "--- skills take the configured root from substitution, not the shell ---"
 # Claude Code fills ${user_config.KEY} into skill text; CLAUDE_PLUGIN_OPTION_* reaches hooks only.
 for f in "$ROOT"/skills/*/SKILL.md; do
