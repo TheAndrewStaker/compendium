@@ -159,35 +159,6 @@ def journal_counts(kb, today, days):
     return counts
 
 
-GAP = re.compile(r"· ([a-z0-9][a-z0-9-]*) · gap( closed)?:\s*(.+)$")
-
-
-def open_gaps(kb, today, days=60):
-    """{slug: [gap text, newest first]} from journal `gap:` lines over `days`, minus any gap a
-    later `gap closed: <text>` line names (it matches gaps that start with that text)."""
-    jdir = os.path.join(kb, "journal")
-    since = today - datetime.timedelta(days=days)
-    seen = []
-    for name in sorted(os.listdir(jdir)) if os.path.isdir(jdir) else []:
-        day = _iso(name[:-3]) if name.endswith(".md") else None
-        if not day or day < since:
-            continue
-        with open(os.path.join(jdir, name), encoding="utf-8", errors="replace") as fh:
-            for line in fh:
-                m = GAP.search(line.strip())
-                if m:
-                    seen.append((m.group(1), bool(m.group(2)), m.group(3).strip()))
-    out = {}
-    for slug, closed, text in seen:
-        gaps = out.setdefault(slug, [])
-        if closed:
-            key = text.split(";")[0].strip().lower()
-            gaps[:] = [g for g in gaps if not g.lower().startswith(key)]
-        elif text not in gaps:
-            gaps.append(text)
-    return {k: list(reversed(v)) for k, v in out.items() if v}
-
-
 def sort_key(item):
     return (
         item.get("tier", 0),
@@ -328,6 +299,7 @@ def build(kb, repo=None):
         active.append(it)
     active.sort(key=sort_key)
     ranked = [i for i in active if i["status"] != MAINTAINED]
+    gaps_open = wikilib.open_gaps(kb, today - datetime.timedelta(days=60))
     tools = [i for i in active if i["use_for"] and i["status"] not in CLOSED]
 
     later_rows = [i for i in ranked if i["rank"] >= 6]
@@ -410,12 +382,12 @@ def build(kb, repo=None):
     )[:5]
     lines.append("Shipped: " + (" · ".join(i["slug"] for i in recent_shipped) or "none"))
     if tools:
-        lines.append("Tools (use the listed tool for its task; when it falls short, improve it"
-                     " and record the gap on its page instead of working around it):")
-        gaps = open_gaps(kb, today)
+        lines.append("Tools (use the listed tool for its task; when it falls short, fix it if"
+                     " small and blocking, else record a journal line `<slug> · gap: <what it"
+                     " cannot do>; ...` and continue):")
         for i in tools[:MAX_TOOLS]:
             where = f" (repos: {', '.join(i['repos'])})" if i["repos"] else ""
-            n = len(gaps.get(i["slug"], []))
+            n = len(gaps_open.get(i["slug"], []))
             open_ = f" · {n} open gap{'s' if n != 1 else ''}" if n else ""
             lines.append(f"- {i['slug']}: {unquote(i['use_for'])}{where}{open_} → page: {i['path']}")
         if len(tools) > MAX_TOOLS:
@@ -435,9 +407,10 @@ def build(kb, repo=None):
                     line = f"Resume {i['slug']} (#{i['rank']}, {i['status']}): next → {unquote(i['next'])}"
                 if i["use_for"]:
                     line += f" → use for: {unquote(i['use_for'])}"
-                    g = open_gaps(kb, today).get(i["slug"], [])
+                    g = gaps_open.get(i["slug"], [])
                     if g:
-                        line += " → open gaps (pick one or defer): " + "; ".join(x[:120] for x in g[:3])
+                        line += " → open gaps (pick one or defer): " + " | ".join(
+                            x[1][:120] for x in reversed(g[-3:]))
                 if i["verify"]:
                     line += f" → verify: {unquote(i['verify'])}"
                 if i["waiting_on"] != "none":

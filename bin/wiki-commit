@@ -84,7 +84,8 @@ def attempt(kb, message, paths, everything):
             text = (r.stdout + r.stderr).strip()
             if blob(kb, "HEAD") != base or any(m in text for m in RACE):
                 return "race", text
-            return ("refused" if GATE.search(text) else "error"), text
+            gate = GATE.search(text) and not re.search(r"(?m)^\S*OK\S* \(hard checks clean", text)
+            return ("refused" if gate else "error"), text
         return "ok", base
     finally:
         for p in (idx, idx + ".lock"):

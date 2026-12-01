@@ -3453,7 +3453,7 @@ printf -- '---\ntype: initiative\ntitle: Engine\nassignment_kind: self\nassignme
 git -C "$TW" init -q; git -C "$TW" add -A; git -C "$TW" -c user.name=t -c user.email=t@t commit -qm init
 out=$(python3 "$ROOT/hooks/board.py" "$TW")
 assert_contains "a maintained page with use_for is listed under Tools" "- recorder: transcribing a meeting recording" "$out"
-assert_contains "the tools line says to improve, not work around" "improve it and record the gap" "$out"
+assert_contains "the tools line says to fix or record, not work around" "else record a journal line" "$out"
 assert "a maintained page is not ranked as work" "0" "$(printf '%s' "$out" | grep -c '\[self·maintained\]')"
 assert_contains "and does not count toward the active cap" "active 1/1" "$out"
 assert "a parked page with use_for is not listed as a tool" "0" "$(printf '%s' "$out" | grep -c '^- engine:')"
@@ -3475,6 +3475,9 @@ assert_contains "the tool's repository gets its backlog" "Tool recorder (maintai
 assert_contains "with the task it serves" "use for: transcribing a meeting recording" "$out"
 assert_contains "the tool's repository sees its open gaps" "open gaps (pick one or defer): no speaker labels" "$out"
 assert "a closed gap is not shown" "0" "$(printf '%s' "$out" | grep -c 'cannot read .ogg')"
+printf -- '- 09:20 · recorder · gap: Cannot import OGG; x\n- 09:21 · recorder · gap: Cannot import OGG metadata; y\n- 09:22 · recorder · gap closed: cannot  import ogg; abc\n- 09:23 · recorder · gap closed: ; abc\n' >> "$TW/journal/$(date +%Y-%m-%d).md"
+gaps=$(python3 -c 'import sys,datetime; sys.path.insert(0,sys.argv[1]+"/hooks"); import wikilib; print(sorted(s for s,_,_ in wikilib.open_gaps(sys.argv[2], datetime.date.today()-datetime.timedelta(days=1)).get("recorder",[])))' "$ROOT" "$TW")
+assert "a close matches its exact subject only, and an empty close closes nothing" "['cannot import ogg metadata', 'no speaker labels for remote people']" "$gaps"
 out=$(python3 "$ROOT/bin/wiki-fm" set "$TW/initiatives/recorder.md" use_for= 2>&1); rc=$?
 assert "maintained without use_for is refused" "1" "$([ $rc -ne 0 ] && echo 1 || echo 0)"
 assert_contains "and says why" "required because assignment_status is maintained" "$out"
@@ -3575,14 +3578,25 @@ cases = [
     ("echo x >> \"initiatives/tx.md\" 2>&1", [("initiatives/tx.md", "append")]),
     ("ls 2>/dev/null; cat initiatives/tx.md > /tmp/o.md", []),
     ("F=initiatives/tx.md; echo x >> $F", [("initiatives/tx.md", "append")]),
+    ("python3 - <<'EOF'\nfrom pathlib import Path\nPath(\"initiatives/meeting notes.md\").write_text('x')\nEOF", [("initiatives/meeting notes.md", "rewrite")]),
 ]
 bad = [(c, W(c), w) for c, w in cases if W(c) != w]
-t = time.time(); W("python3 - <<'EOF'\nopen('initiatives/tx.md','a').write('" + "x" * 80000 + "')\nEOF")
+t = time.time(); W("python3 - <<'EOF'\nopen('initiatives/tx.md','a').write('" + "x" * 80000 + "')\nEOF"); W("python3 - <<'EOF'\np =" + " " * 80000 + "x\nEOF")
 print("parser-ok" if not bad and time.time() - t < 2 else "parser-bad %r %.1fs" % (bad, time.time() - t))
 PY
 )
 assert "the shell parser cases all hold" "parser-ok" "$parser"
 rm -rf "$FW"
+
+echo "--- wiki-commit: a signing failure after a passing gate is an error, not a refusal ---"
+SG="$(mktemp -d)/w"; python3 "$ROOT/bin/wiki-scaffold" "$SG" >/dev/null
+git -C "$SG" init -q; git -C "$SG" config core.hooksPath hooks; git -C "$SG" config user.name t; git -C "$SG" config user.email t@t
+git -C "$SG" add -A; git -C "$SG" -c commit.gpgsign=false commit -qm i --no-verify
+git -C "$SG" config commit.gpgsign true; git -C "$SG" config gpg.program /usr/bin/false
+printf 'one more line\n' >> "$SG/ROADMAP.md"
+out=$(python3 "$ROOT/bin/wiki-commit" --root "$SG" -m t ROADMAP.md 2>&1)
+assert_contains "a failure after the gate passed is reported as an error" "wiki-commit: error" "$out"
+rm -rf "$(dirname "$SG")"
 
 echo "--- skills take the configured root from substitution, not the shell ---"
 # Claude Code fills ${user_config.KEY} into skill text; CLAUDE_PLUGIN_OPTION_* reaches hooks only.

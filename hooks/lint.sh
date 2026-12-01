@@ -219,11 +219,11 @@ except Exception as exc:  # noqa: BLE001
     print(f"budget check failed: {exc}")
     sys.exit(2)
 print("\n".join(over))
-sys.exit(1 if over else 0)
+sys.exit(3 if over else 0)
 PY
 )
 budget_rc=$?
-if [ "$budget_rc" -eq 2 ] || { [ "$budget_rc" -ne 0 ] && [ "$budget_rc" -ne 1 ]; }; then
+if [ "$budget_rc" -ne 0 ] && [ "$budget_rc" -ne 3 ]; then
   printf '%s\n' "$budget_report"
   echo "lint: error: ${R}FAIL${Z} (the budget check could not run; failing closed)"; exit 2
 fi

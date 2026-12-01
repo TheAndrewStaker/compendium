@@ -180,19 +180,19 @@ def program(ws):
 def body_writes(body):
     """Paths an interpreter script writes: open(X, 'w'|'a'), Path(X).write_text, X.write_text,
     where X is a string literal or a name assigned one."""
-    names = dict(re.findall(r"\b(\w+)\s*=\s*(?:\w+\.)?(?:Path\()?\s*['\"]([^'\"\s]{1,300}?\.md)['\"]", body))
+    names = dict(re.findall(r"\b(\w{1,64})[ \t]{0,8}=[ \t]{0,8}(?:\w{1,64}\.)?(?:Path\()?['\"]([^'\"\n]{1,300}?\.md)['\"]", body))
     out = []
 
     def lit(x):
         x = x.strip()
-        m = re.match(r"^(?:\w+\.)?(?:Path\()?\s*['\"]([^'\"]+)['\"]\)?$", x)
+        m = re.match(r"^(?:\w{1,64}\.)?(?:Path\()?['\"]([^'\"\n]{1,300})['\"]\)?$", x)
         return m.group(1) if m else names.get(x)
-    for x, mode in re.findall(r"open\(\s*([^,()]{1,300}(?:\([^()]{0,300}\))?)\s*,\s*['\"]([rwa]\+?)['\"]", body):
+    for x, mode in re.findall(r"open\(([^,()\n]{1,300}(?:\([^()\n]{0,300}\))?),[ \t]{0,8}['\"]([rwa]\+?)['\"]", body):
         if mode != "r":
             p = lit(x)
             if p:
                 out.append((p, "append" if mode.startswith("a") else "rewrite"))
-    for x in re.findall(r"((?:\w{1,64}\.)?Path\(\s*['\"][^'\"\s]{1,300}['\"]\s*\)|\b\w{1,64})\.write_text\(", body):
+    for x in re.findall(r"((?:\w{1,64}\.)?Path\(['\"][^'\"\n]{1,300}['\"]\)|\b\w{1,64})\.write_text\(", body):
         p = lit(x)
         if p:
             out.append((p, "rewrite"))
@@ -406,30 +406,11 @@ def scan(path, kb, listed, clusters, tracked, cut):
 
 
 def journal_gaps(kb, days, clusters):
-    jdir = os.path.join(kb, "journal")
     since = datetime.date.today() - datetime.timedelta(days=days)
-    for name in sorted(os.listdir(jdir)) if os.path.isdir(jdir) else []:
-        try:
-            day = datetime.date.fromisoformat(name[:-3])
-        except ValueError:
-            continue
-        if day < since:
-            continue
-        for line in open(os.path.join(jdir, name), encoding="utf-8", errors="replace"):
-            if " · gap closed:" in line:
-                m = re.match(r"^- [\d:]+ · ([a-z0-9-]+) · gap closed:\s*(.+)$", line.strip())
-                if m:
-                    for key in [k for k in clusters if k[0] == "recorded" and k[1] == m.group(1)
-                                and k[2].lower().startswith(m.group(2).split(";")[0].strip().lower())]:
-                        del clusters[key]
-                continue
-            m = re.match(r"^- [\d:]+ · ([a-z0-9-]+) · gap:\s*(.+)$", line.strip())
-            if m:
-                key = ("recorded", m.group(1), m.group(2)[:80])
-                cl = clusters.setdefault(key, {"count": 0, "sessions": set(), "first": str(day),
-                                               "last": str(day), "samples": [m.group(2)[:160]]})
-                cl["count"] += 1
-                cl["last"] = max(cl["last"], str(day))
+    for slug, gaps in wikilib.open_gaps(kb, since).items():
+        for subj, text, day in gaps:
+            clusters[("recorded", slug, subj)] = {"count": 1, "sessions": set(), "first": day,
+                                                  "last": day, "samples": [text[:160]]}
 
 
 def main(argv=None):
@@ -464,7 +445,7 @@ def main(argv=None):
         print("  (no tool page carries invokes:, so only adhoc-write and recorded gaps can show)")
     for (sig, tool, key), v in rows[:a.top]:
         who = f" {tool}" if tool else ""
-        print(f"- {sig}{who} · {key} · {v['count']} in {len(v['sessions'])} sessions"
+        print(f"- {sig}{who} · {key[:100]} · {v['count']} in {len(v['sessions'])} sessions"
               f" · {v['first'][:10]}..{v['last'][:10]}")
         for s in v["samples"][:2]:
             print(f"    e.g. {s}")

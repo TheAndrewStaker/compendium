@@ -22,11 +22,9 @@ interpreter.
   names the tools this wiki's owner builds and dogfoods, each with the task it serves. For that
   task, use the listed tool, not a one-off script or another tool. When it falls short, improve it
   in its own repository when the gap blocks the task and the fix is small; otherwise record it and
-  continue: `bash "<wiki>/hooks/journal-append.sh" "<wiki>" "HH:MM · <tool-slug> · gap: <what it
-  cannot do>; expected <x>, got <y>; used <workaround>"`. Never work around it silently; usage
-  defines what the tool should support, and `bin/wiki-friction` collects these lines. When a fix
-  ships, append `HH:MM · <tool-slug> · gap closed: <the gap's opening words>; <revision>` after
-  rerunning the task that hit it.
+  continue. Never work around it silently: usage defines what the tool should support.
+  Record: `bash "<wiki>/hooks/journal-append.sh" "<wiki>" "HH:MM · <tool-slug> · gap: <subject>; expected <x>, got <y>; used <workaround>"`
+  Close, after rerunning the task that hit it: `bash "<wiki>/hooks/journal-append.sh" "<wiki>" "HH:MM · <tool-slug> · gap closed: <the same subject>; <revision>"`
   A tool page carries `use_for:` (the task, one line); `assignment_status: maintained` marks a
   tool kept up with no end date, which is never ranked or counted as active work.
 - **Commit with** `python3 "<wiki>/bin/wiki-commit" -m "<message>" <path>...`, naming the files you
