@@ -15,9 +15,8 @@ Usage:
                                          stands" line for the first Now/Next row not waiting
                                          on anyone that carries no repos
 
-A page with `use_for:` (the task the tool serves) and a status other than parked or done is
-listed under "Tools", which every session sees. Status `maintained` marks a tool kept up with
-no end date: it is listed only under Tools, never ranked, and exempt from staleness.
+Statuses in `initiative_schema.unranked_statuses` stay bound to their repositories but are
+never ranked and are exempt from staleness.
 """
 import argparse
 import datetime
@@ -36,9 +35,6 @@ MAX_ROWS = 12
 STALE_RANK_DAYS = 30
 MAX_RESUME = 3
 MAX_SCOPES = 6
-MAX_TOOLS = 10
-MAINTAINED = "maintained"
-CLOSED = ("parked", "done")
 SCOPE_RE = re.compile(r"(?m)^### (.+?) · (planned|active|review|done)\s*$")
 
 
@@ -87,7 +83,6 @@ def load_initiatives(kb):
             "waiting_on": wikilib.frontmatter_value(fm, "waiting_on") or "none",
             "ask": wikilib.frontmatter_value(fm, "ask") or "",
             "repos": wikilib.fm_list(fm, "repos"),
-            "use_for": wikilib.frontmatter_value(fm, "use_for") or "",
             "timestamp": wikilib.frontmatter_value(fm, "timestamp") or "",
             "scopes": scope_lines(text),
         })
@@ -135,7 +130,8 @@ def next_age(item, today):
     """Days since `next` was written or re-verified, when over the configured
     `next_stale_days` on a page that is not parked or done; else None."""
     limit = item.get("next_stale_days")
-    if not isinstance(limit, int) or item["status"] in CLOSED + (MAINTAINED,):
+    if not isinstance(limit, int) or item["status"] in ("parked", "done") \
+            or item["status"] in item.get("unranked", ()):
         return None
     dates = [d for d in (_iso(item.get("next_set")), _iso(item.get("next_checked"))) if d]
     if not dates:
@@ -289,6 +285,7 @@ def build(kb, repo=None):
     items = load_initiatives(kb)
     for it in items:
         it["next_stale_days"] = schema.get("next_stale_days")
+        it["unranked"] = tuple(schema.get("unranked_statuses") or ())
     shipped, active = [], []
     for it in items:
         if it["status"] == "done":
@@ -298,9 +295,8 @@ def build(kb, repo=None):
         it["tier"] = tier_of(it, schema)
         active.append(it)
     active.sort(key=sort_key)
-    ranked = [i for i in active if i["status"] != MAINTAINED]
-    gaps_open = wikilib.open_gaps(kb, today - datetime.timedelta(days=60))
-    tools = [i for i in active if i["use_for"] and i["status"] not in CLOSED]
+    unranked = tuple(schema.get("unranked_statuses") or ())
+    ranked = [i for i in active if i["status"] not in unranked]
 
     later_rows = [i for i in ranked if i["rank"] >= 6]
     shown_rows = [i for i in ranked if i["rank"] <= 5]
@@ -381,17 +377,6 @@ def build(kb, repo=None):
         key=lambda i: i["timestamp"], reverse=True,
     )[:5]
     lines.append("Shipped: " + (" · ".join(i["slug"] for i in recent_shipped) or "none"))
-    if tools:
-        lines.append("Tools (use the listed tool for its task; when it falls short, fix it if"
-                     " small and blocking, else record a journal line `<slug> · gap: <what it"
-                     " cannot do>; ...` and continue):")
-        for i in tools[:MAX_TOOLS]:
-            where = f" (repos: {', '.join(i['repos'])})" if i["repos"] else ""
-            n = len(gaps_open.get(i["slug"], []))
-            open_ = f" · {n} open gap{'s' if n != 1 else ''}" if n else ""
-            lines.append(f"- {i['slug']}: {unquote(i['use_for'])}{where}{open_} → page: {i['path']}")
-        if len(tools) > MAX_TOOLS:
-            lines.append(f"+{len(tools) - MAX_TOOLS} more tools in initiatives/")
     lines.append(END)
     board = "\n".join(lines)
 
@@ -401,16 +386,8 @@ def build(kb, repo=None):
         if bound:
             out = []
             for i in bound[:MAX_RESUME]:
-                if i["status"] == MAINTAINED:
-                    line = f"Tool {i['slug']} (maintained): next → {unquote(i['next'])}"
-                else:
-                    line = f"Resume {i['slug']} (#{i['rank']}, {i['status']}): next → {unquote(i['next'])}"
-                if i["use_for"]:
-                    line += f" → use for: {unquote(i['use_for'])}"
-                    g = gaps_open.get(i["slug"], [])
-                    if g:
-                        line += " → open gaps (pick one or defer): " + " | ".join(
-                            x[1][:120] for x in reversed(g[-3:]))
+                rank = "" if i["status"] in unranked else f"#{i['rank']}, "
+                line = f"Resume {i['slug']} ({rank}{i['status']}): next → {unquote(i['next'])}"
                 if i["verify"]:
                     line += f" → verify: {unquote(i['verify'])}"
                 if i["waiting_on"] != "none":

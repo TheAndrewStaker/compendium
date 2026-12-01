@@ -6,31 +6,20 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ### Added
 
-- Tools the owner builds and dogfoods: an initiative page with `use_for:` (the task it serves) is
-  listed in a "Tools" section of the session-start board, so every session in every repository
-  knows to use it and to improve it, or record the gap, instead of working around it. Status
-  `maintained` marks a tool with no end date: never ranked, not counted as active, exempt from
-  staleness; it requires `use_for:` (cap: `use_for_max_words`). The agent contract carries the
-  rule. `tests/tool-awareness.sh` checks it with live sessions.
+- `KNOWLEDGE.md` defines when a page is an initiative (an owned outcome with an end state that spans
+  sessions) and what each status means; research for an initiative is an analysis, a part of one is
+  a scope. The board flags a `planning` page with journal lines in the last
+  `planning_active_days` (default 7) so a worked-on page gets set active.
+- `initiative_schema.unranked_statuses`: statuses the board never ranks or calls stale, while their
+  pages still resume in their repositories.
 - Tools say why they stopped: `wiki-commit: refused, ...` when the gate holds a commit back and
   `wiki-commit: error: ...` otherwise; `lint: refused, ...` for a gate failure and `lint: error:
   ...` when lint itself could not run; `journal-append: error: ...` with the lock holder.
-  A transcript scanner can count only errors as faults.
-
-- Recorded gaps: an agent records a tool's shortfall as a journal line
-  `<tool-slug> · gap: <what it cannot do>; expected ...; got ...; used ...` and closes it with
-  `gap closed: <opening words>; <revision>`. The board's Tools line counts each tool's open gaps,
-  and a session in the tool's repository sees the newest three to pick or defer.
 
 ### Fixed
 
 - `lint.sh` fails closed with exit 2 when the advisory-budget check itself cannot run, instead
   of reporting the wiki over budget.
-
-- `KNOWLEDGE.md` defines when a page is an initiative (an owned outcome with an end state that spans
-  sessions) and what each status means; research for an initiative is an analysis, a part of one is
-  a scope. The board flags a `planning` page with journal lines in the last
-  `planning_active_days` (default 7) so a worked-on page gets set active.
 
 ## [0.1.0-pre.4] - 2026-11-30
 

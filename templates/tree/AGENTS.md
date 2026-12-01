@@ -18,15 +18,6 @@ interpreter.
 - **Open an initiative only for an outcome you own** with an end state that spans sessions; research
   for one is an analysis linked from it, a part of one is its scope (`KNOWLEDGE.md`, "When a page is an
   initiative").
-- **Use the tools the board lists, and improve them.** The session-start board's "Tools" section
-  names the tools this wiki's owner builds and dogfoods, each with the task it serves. For that
-  task, use the listed tool, not a one-off script or another tool. When it falls short, improve it
-  in its own repository when the gap blocks the task and the fix is small; otherwise record it and
-  continue. Never work around it silently: usage defines what the tool should support.
-  Record: `bash "<wiki>/hooks/journal-append.sh" "<wiki>" "HH:MM · <tool-slug> · gap: <subject>; expected <x>, got <y>; used <workaround>"`
-  Close, after rerunning the task that hit it: `bash "<wiki>/hooks/journal-append.sh" "<wiki>" "HH:MM · <tool-slug> · gap closed: <the same subject>; <revision>"`
-  A tool page carries `use_for:` (the task, one line); `assignment_status: maintained` marks a
-  tool kept up with no end date, which is never ranked or counted as active work.
 - **Commit with** `python3 "<wiki>/bin/wiki-commit" -m "<message>" <path>...`, naming the files you
   wrote; never `git add` plus `git commit`, since other sessions share the index.
 - **A subagent's report becomes a page first**, then a journal line that points at it.

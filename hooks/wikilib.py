@@ -313,46 +313,6 @@ def bash_writes(cmd, rel):
     return bool(_WRITE_MARKERS.search(cmd))
 
 
-GAP_LINE = re.compile(r"^- [\d:]+ · ([a-z0-9][a-z0-9-]*) · gap( closed)?:\s*(.*)$")
-
-
-def gap_subject(text):
-    return re.sub(r"\s+", " ", text.split(";")[0]).strip().lower()
-
-
-def open_gaps(kb, since):
-    """{slug: [(subject, text, 'YYYY-MM-DD'), ...] oldest first} from journal lines
-    `<slug> · gap: <subject>; ...` dated on or after `since` (a date), minus each gap whose
-    subject a later `<slug> · gap closed: <subject>; ...` line repeats exactly (case and spacing
-    ignored). A close with an empty subject closes nothing."""
-    import datetime
-    jdir = os.path.join(kb, "journal")
-    out = {}
-    names = sorted(os.listdir(jdir)) if os.path.isdir(jdir) else []
-    for name in names:
-        try:
-            day = datetime.date.fromisoformat(name[:-3]) if name.endswith(".md") else None
-        except ValueError:
-            day = None
-        if not day or day < since:
-            continue
-        with open(os.path.join(jdir, name), encoding="utf-8", errors="replace") as fh:
-            for line in fh:
-                m = GAP_LINE.match(line.strip())
-                if not m:
-                    continue
-                slug, closed, text = m.group(1), bool(m.group(2)), m.group(3).strip()
-                subj = gap_subject(text)
-                if not subj:
-                    continue
-                gaps = out.setdefault(slug, [])
-                if closed:
-                    gaps[:] = [g for g in gaps if g[0] != subj]
-                elif all(g[0] != subj for g in gaps):
-                    gaps.append((subj, text, str(day)))
-    return {k: v for k, v in out.items() if v}
-
-
 def queue_owner(schema):
     """(waiting_on key, display label) for the wiki owner's personal queue; the owner's
     file-level asks live at open-asks/<key>.md."""
@@ -426,13 +386,10 @@ def initiative_issues(schema, fm, prev_fm=None, active_count=None):
         out.append(("cycle", "required because assignment_kind is pitch"))
     if waiting and wo not in waiting:
         out.append(("waiting_on", f"'{wo}' not in {sorted(waiting)}"))
-    if status == "maintained" and not get("use_for"):
-        out.append(("use_for", "required because assignment_status is maintained"))
     if wo != "none" and not ask:
         out.append(("ask", f"required because waiting_on is '{wo}', not 'none'"))
     for field, cap_key in (("summary", "summary_max_words"), ("next", "next_max_words"),
-                           ("verify", "verify_max_words"), ("ask", "ask_max_words"),
-                           ("use_for", "use_for_max_words")):
+                           ("verify", "verify_max_words"), ("ask", "ask_max_words")):
         cap, val = schema.get(cap_key, 0), get(field)
         if cap and val and wc(val) > cap:
             out.append((field, f"{wc(val)}w > {cap}w cap"))

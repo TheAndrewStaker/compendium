@@ -250,7 +250,8 @@ for f in wikilib.git_files(kb):
         continue
     if wikilib.frontmatter_value(fm, "board") == "false":
         continue
-    if wikilib.frontmatter_value(fm, "assignment_status") in ("done", "parked", "maintained"):
+    unranked = tuple((wikilib.load_config(kb).get("initiative_schema") or {}).get("unranked_statuses") or ())
+    if wikilib.frontmatter_value(fm, "assignment_status") in ("done", "parked") + unranked:
         continue
     ts = wikilib.frontmatter_value(fm, "timestamp")
     if not ts:
