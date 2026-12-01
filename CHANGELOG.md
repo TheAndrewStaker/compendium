@@ -12,14 +12,10 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
   `maintained` marks a tool with no end date: never ranked, not counted as active, exempt from
   staleness; it requires `use_for:` (cap: `use_for_max_words`). The agent contract carries the
   rule. `tests/tool-awareness.sh` checks it with live sessions.
-- `bin/wiki-friction`: a read-only scan of Claude Code main-session transcripts that clusters
-  where maintained tools fall short: hand writes to wiki pages (by operation and folder), tool
-  faults (excluding refusals by design and harness denials), hand fixes after a tool stopped, and
-  `gap:` journal lines. Tool pages name their commands in `invokes:`.
 - Tools say why they stopped: `wiki-commit: refused, ...` when the gate holds a commit back and
   `wiki-commit: error: ...` otherwise; `lint: refused, ...` for a gate failure and `lint: error:
   ...` when lint itself could not run; `journal-append: error: ...` with the lock holder.
-  `wiki-friction` counts only errors as faults.
+  A transcript scanner can count only errors as faults.
 
 - Recorded gaps: an agent records a tool's shortfall as a journal line
   `<tool-slug> · gap: <what it cannot do>; expected ...; got ...; used ...` and closes it with
