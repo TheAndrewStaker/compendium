@@ -207,17 +207,26 @@ try:
     cfg = json.load(open(os.path.join(root, "wiki.config.json"), encoding="utf-8"))
 except (FileNotFoundError, ValueError, OSError):
     cfg = {}
-limits = cfg.get("advisory_budgets", {})
+limits = cfg.get("advisory_budgets") if isinstance(cfg, dict) else None
+limits = limits if isinstance(limits, dict) else {}
 over = []
-for name, raw in zip(names, values):
-    limit = limits.get(name)
-    if isinstance(limit, int) and limit >= 0 and raw.isdigit() and int(raw) > limit:
-        over.append(f"  BUDGET {name}={raw} limit={limit}")
+try:
+    for name, raw in zip(names, values):
+        limit = limits.get(name)
+        if isinstance(limit, int) and limit >= 0 and raw.isdigit() and int(raw) > limit:
+            over.append(f"  BUDGET {name}={raw} limit={limit}")
+except Exception as exc:  # noqa: BLE001
+    print(f"budget check failed: {exc}")
+    sys.exit(2)
 print("\n".join(over))
 sys.exit(1 if over else 0)
 PY
 )
 budget_rc=$?
+if [ "$budget_rc" -eq 2 ] || { [ "$budget_rc" -ne 0 ] && [ "$budget_rc" -ne 1 ]; }; then
+  printf '%s\n' "$budget_report"
+  echo "lint: error: ${R}FAIL${Z} (the budget check could not run; failing closed)"; exit 2
+fi
 if [ "$budget_rc" -ne 0 ]; then
   printf '%s\n' "$budget_report"
   # Name the pages behind each exceeded counter (gate-only included), so a blocked commit

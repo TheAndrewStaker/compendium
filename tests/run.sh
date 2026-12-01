@@ -3466,9 +3466,15 @@ git -C "$TW" add -A; git -C "$TW" -c user.name=t -c user.email=t@t commit -qm mo
 out=$(python3 "$ROOT/hooks/board.py" "$TW")
 assert_contains "a planning page with recent journal lines is flagged" "Planning but worked on (journal lines, last 7d; set active if so): idea (1)" "$out"
 assert "an old journal line does not flag" "0" "$(printf '%s' "$out" | grep -c 'quiet (')"
+printf -- '- 09:00 · recorder · gap: cannot read .ogg; expected a transcript, got an error; used ffmpeg\n- 09:05 · recorder · gap: no speaker labels for remote people\n- 09:10 · recorder · gap closed: cannot read .ogg; abc123\n' >> "$TW/journal/$(date +%Y-%m-%d).md"
+git -C "$TW" add -A; git -C "$TW" -c user.name=t -c user.email=t@t commit -qm gaps
+out=$(python3 "$ROOT/hooks/board.py" "$TW")
+assert_contains "the Tools line counts a tool's open gaps" "(repos: recorder) · 1 open gap →" "$out"
 out=$(python3 "$ROOT/hooks/board.py" "$TW" --repo recorder)
 assert_contains "the tool's repository gets its backlog" "Tool recorder (maintained): next → Warn on a silent mic." "$out"
 assert_contains "with the task it serves" "use for: transcribing a meeting recording" "$out"
+assert_contains "the tool's repository sees its open gaps" "open gaps (pick one or defer): no speaker labels" "$out"
+assert "a closed gap is not shown" "0" "$(printf '%s' "$out" | grep -c 'cannot read .ogg')"
 out=$(python3 "$ROOT/bin/wiki-fm" set "$TW/initiatives/recorder.md" use_for= 2>&1); rc=$?
 assert "maintained without use_for is refused" "1" "$([ $rc -ne 0 ] && echo 1 || echo 0)"
 assert_contains "and says why" "required because assignment_status is maintained" "$out"
@@ -3551,7 +3557,7 @@ assert "a call older than the window does not count" "1" "$(printf '%s' "$out" |
 assert "a grep naming the tool is not the tool" "0" "$(printf '%s' "$out" | grep -c 'no message')"
 assert_contains "a one-word diagnostic is kept" "fault tx · Killed" "$out"
 assert "a failure elsewhere in a compound command is not the tool's" "0" "$(printf '%s' "$out" | grep -c 'tx · Exit')"
-python3 - "$ROOT" "$FK" <<'PY'
+parser=$(python3 - "$ROOT" "$FK" <<'PY'
 import importlib.machinery as m, os, sys, time
 sys.path.insert(0, sys.argv[1] + "/hooks")
 mod = m.SourceFileLoader("wf", sys.argv[1] + "/bin/wiki-friction").load_module()
@@ -3568,11 +3574,14 @@ cases = [
     ("# reason\necho x >> initiatives/tx.md", [("initiatives/tx.md", "append")]),
     ("echo x >> \"initiatives/tx.md\" 2>&1", [("initiatives/tx.md", "append")]),
     ("ls 2>/dev/null; cat initiatives/tx.md > /tmp/o.md", []),
+    ("F=initiatives/tx.md; echo x >> $F", [("initiatives/tx.md", "append")]),
 ]
 bad = [(c, W(c), w) for c, w in cases if W(c) != w]
-t = time.time(); W("python3 - <<'EOF'\nopen('initiatives/tx.md','a').write('" + "x" * 20000 + "')\nEOF")
+t = time.time(); W("python3 - <<'EOF'\nopen('initiatives/tx.md','a').write('" + "x" * 80000 + "')\nEOF")
 print("parser-ok" if not bad and time.time() - t < 2 else "parser-bad %r %.1fs" % (bad, time.time() - t))
 PY
+)
+assert "the shell parser cases all hold" "parser-ok" "$parser"
 rm -rf "$FW"
 
 echo "--- skills take the configured root from substitution, not the shell ---"

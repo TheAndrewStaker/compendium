@@ -19,6 +19,7 @@ Exit: 0 committed or nothing to commit; 1 refused by the gate (a line starting
 `wiki-commit: refused`, then the hook output) or an error (`wiki-commit: error: ...`).
 """
 import argparse
+import re
 import os
 import subprocess
 import sys
@@ -59,6 +60,11 @@ def shared_blob(kb, path):
     return out[1] if len(out) >= 2 else None
 
 
+GATE = re.compile(r"(?m)^(?:[\w.-]+: )?refused\b|^\s*(?:INIT-FAIL|BROKEN LINK|UNRESOLVED|BADYAML|"
+                  r"PORT-DUPKEY|PORT-TAB|PORT-HASH|PORT-STATUS|UNKNOWN-TYPE|UNCHECKABLE-ADDED|ORPHAN|"
+                  r"UNINDEXED|DEADEND|MISSED-LINK-ADDED|IGNORED-TARGET|BUDGET) ")
+
+
 def attempt(kb, message, paths, everything):
     base = blob(kb, "HEAD")
     fd, idx = tempfile.mkstemp(prefix="wiki-commit-index.")
@@ -70,7 +76,7 @@ def attempt(kb, message, paths, everything):
         add = ["add", "-A"] if everything else ["add", "-A", "--", *paths]
         r = git(kb, *add, env=env)
         if r.returncode:
-            return "error", r.stderr.strip()
+            return "error", "git add failed: " + r.stderr.strip()
         if git(kb, "diff", "--cached", "--quiet", "HEAD", env=env).returncode == 0:
             return "empty", ""
         r = git(kb, "commit", "-q", "-m", message, env=env)
@@ -78,7 +84,7 @@ def attempt(kb, message, paths, everything):
             text = (r.stdout + r.stderr).strip()
             if blob(kb, "HEAD") != base or any(m in text for m in RACE):
                 return "race", text
-            return "refused", text
+            return ("refused" if GATE.search(text) else "error"), text
         return "ok", base
     finally:
         for p in (idx, idx + ".lock"):
@@ -134,10 +140,11 @@ def main():
             print(detail, file=sys.stderr)
             return 1
         if status == "error":
-            print(f"wiki-commit: error: git add failed: {detail}", file=sys.stderr)
+            print("wiki-commit: error: the commit failed:", file=sys.stderr)
+            print(detail, file=sys.stderr)
             return 1
         time.sleep(0.5 * (n + 1))
-    print("wiki-commit: HEAD kept moving; nothing committed", file=sys.stderr)
+    print("wiki-commit: error: HEAD kept moving; nothing committed", file=sys.stderr)
     return 1
 
 

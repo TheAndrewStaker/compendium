@@ -21,10 +21,15 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
   ...` when lint itself could not run; `journal-append: error: ...` with the lock holder.
   `wiki-friction` counts only errors as faults.
 
+- Recorded gaps: an agent records a tool's shortfall as a journal line
+  `<tool-slug> · gap: <what it cannot do>; expected ...; got ...; used ...` and closes it with
+  `gap closed: <opening words>; <revision>`. The board's Tools line counts each tool's open gaps,
+  and a session in the tool's repository sees the newest three to pick or defer.
+
 ### Fixed
 
-- `journal-append.sh` reclaims a lock directory left without a pid for more than 10 seconds,
-  which otherwise blocked every later append.
+- `lint.sh` fails closed with exit 2 when the advisory-budget check itself cannot run, instead
+  of reporting the wiki over budget.
 
 - `KNOWLEDGE.md` defines when a page is an initiative (an owned outcome with an end state that spans
   sessions) and what each status means; research for an initiative is an analysis, a part of one is

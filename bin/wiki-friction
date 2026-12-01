@@ -180,19 +180,19 @@ def program(ws):
 def body_writes(body):
     """Paths an interpreter script writes: open(X, 'w'|'a'), Path(X).write_text, X.write_text,
     where X is a string literal or a name assigned one."""
-    names = dict(re.findall(r"\b(\w+)\s*=\s*(?:\w+\.)?(?:Path\()?\s*['\"]([^'\"]+\.md)['\"]", body))
+    names = dict(re.findall(r"\b(\w+)\s*=\s*(?:\w+\.)?(?:Path\()?\s*['\"]([^'\"\s]{1,300}?\.md)['\"]", body))
     out = []
 
     def lit(x):
         x = x.strip()
         m = re.match(r"^(?:\w+\.)?(?:Path\()?\s*['\"]([^'\"]+)['\"]\)?$", x)
         return m.group(1) if m else names.get(x)
-    for x, mode in re.findall(r"open\(\s*([^,()]+(?:\([^()]*\))?)\s*,\s*['\"]([rwa]\+?)['\"]", body):
+    for x, mode in re.findall(r"open\(\s*([^,()]{1,300}(?:\([^()]{0,300}\))?)\s*,\s*['\"]([rwa]\+?)['\"]", body):
         if mode != "r":
             p = lit(x)
             if p:
                 out.append((p, "append" if mode.startswith("a") else "rewrite"))
-    for x in re.findall(r"((?:\w+\.)?Path\(\s*['\"][^'\"]+['\"]\s*\)|\b\w+)\.write_text\(", body):
+    for x in re.findall(r"((?:\w{1,64}\.)?Path\(\s*['\"][^'\"\s]{1,300}['\"]\s*\)|\b\w{1,64})\.write_text\(", body):
         p = lit(x)
         if p:
             out.append((p, "rewrite"))
@@ -231,7 +231,7 @@ def write_targets(cmd, cwd, kb):
         prog = program([w for i, w in enumerate(ws) if i not in ops])
         found = []
         for i in ops:
-            if ws[i] in (">", ">>") and i + 1 < len(ws) and ws[i + 1].endswith(".md"):
+            if ws[i] in (">", ">>") and i + 1 < len(ws):
                 found.append((ws[i + 1], "append" if ws[i] == ">>" else "rewrite"))
         args = [w for i, w in enumerate(ws) if i not in ops and (i - 1) not in ops]
         if prog in ("sed", "perl") and any(re.match(r"^-\w*i", w) for w in args[1:]):
@@ -247,7 +247,7 @@ def write_targets(cmd, cwd, kb):
                 found += body_writes(s)
         for tok, op in found:
             r = resolve(tok, wcwd, env, kb)
-            if r:
+            if r and r.endswith(".md"):
                 out.add((r, op))
     return out
 
@@ -388,7 +388,8 @@ def scan(path, kb, listed, clusters, tracked, cut):
         if not slug:
             continue
         names = dict(listed).get(slug, [])
-        if nseg > 1 and not any(re.search(r"(?m)^\S*" + re.escape(n) + r"\S*:", text) for n in names):
+        stems = {re.escape(os.path.splitext(n)[0]) for n in names}
+        if nseg > 1 and not re.search(r"(?m)^(?:\S*/)?(?:" + "|".join(stems) + r")(?:\.\w+)?:", text):
             continue
         if not REFUSAL.search(text):
             add(("fault", slug, diagnostic(text)), call, diagnostic(text))
@@ -415,6 +416,13 @@ def journal_gaps(kb, days, clusters):
         if day < since:
             continue
         for line in open(os.path.join(jdir, name), encoding="utf-8", errors="replace"):
+            if " · gap closed:" in line:
+                m = re.match(r"^- [\d:]+ · ([a-z0-9-]+) · gap closed:\s*(.+)$", line.strip())
+                if m:
+                    for key in [k for k in clusters if k[0] == "recorded" and k[1] == m.group(1)
+                                and k[2].lower().startswith(m.group(2).split(";")[0].strip().lower())]:
+                        del clusters[key]
+                continue
             m = re.match(r"^- [\d:]+ · ([a-z0-9-]+) · gap:\s*(.+)$", line.strip())
             if m:
                 key = ("recorded", m.group(1), m.group(2)[:80])
