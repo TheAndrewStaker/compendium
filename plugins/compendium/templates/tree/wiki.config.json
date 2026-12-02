@@ -1,0 +1,18 @@
+{
+  "_comment": "Per-wiki settings, versioned with your content. Every key is optional: an omitted key uses its built-in default (hooks/wikilib.py DEFAULTS lists them all, with notes). The ones below are those a new wiki most often changes.",
+  "type_requirements": {
+    "notes": ["synthesized_from"],
+    "analysis": ["synthesized_from"],
+    "entity": ["description"],
+    "external-pointer": ["remote_url", "remote_path", "audience"]
+  },
+  "_comment_budgets": "A nonnegative limit turns an advisory into a commit gate (0 = none allowed). Keys: orphan, islands, missed_links, collision, unindexed, deadend, external_missing, ignored_targets, rubber_stamp, missed_links_added, okf_status, unknown_type, uncheckable_sources_added.",
+  "advisory_budgets": {"orphan": 0, "unindexed": 0},
+  "stale_days": 120,
+  "auto_commit": true,
+  "auto_push": false,
+  "reflect_nudge_days": 0,
+  "orphan_exempt_extra": [],
+  "missed_link_stop": [],
+  "extensions": []
+}

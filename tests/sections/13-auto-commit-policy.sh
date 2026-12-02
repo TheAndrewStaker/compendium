@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# auto-commit policy, lifecycle lock, breadcrumbs, and the machine-local lint history.
+# Sourced setup (tests/lib.sh) gives ROOT, H, Q, CR, pathdir, assert helpers and the commit-1
+# fixture wiki in $W; everything else this file uses, it creates.
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib.sh"
+
+echo "--- auto-commit policy and lifecycle lock ---"
+AUTO_TMP="$(mktemp -d)"
+git -C "$AUTO_TMP" init -q
+git -C "$AUTO_TMP" config user.name test
+git -C "$AUTO_TMP" config user.email test@example.invalid
+printf 'initial\n' > "$AUTO_TMP/page.md"
+git -C "$AUTO_TMP" add page.md
+git -C "$AUTO_TMP" commit -qm initial
+printf '{"auto_commit": false, "auto_push": false}\n' > "$AUTO_TMP/wiki.config.json"
+printf 'changed\n' >> "$AUTO_TMP/page.md"
+before=$(git -C "$AUTO_TMP" rev-parse HEAD)
+printf '{}\n' | WIKI_ROOT="$AUTO_TMP" bash "$H/auto-commit.sh" >/dev/null 2>&1; rc=$?
+assert "disabled auto-commit is a clean no-op" "0" "$rc"
+assert "disabled auto-commit creates no commit" "$before" "$(git -C "$AUTO_TMP" rev-parse HEAD)"
+printf '{"auto_commit": true, "auto_push": false}\n' > "$AUTO_TMP/wiki.config.json"
+mkdir "$AUTO_TMP/.git/wiki-auto-commit.lock"
+printf '%s\n' "$$" > "$AUTO_TMP/.git/wiki-auto-commit.lock/pid"
+printf '{}\n' | WIKI_ROOT="$AUTO_TMP" bash "$H/auto-commit.sh" >/dev/null 2>&1; rc=$?
+assert "live lifecycle lock makes concurrent hook a no-op" "0" "$rc"
+assert "lifecycle lock prevents concurrent commit" "$before" "$(git -C "$AUTO_TMP" rev-parse HEAD)"
+rm "$AUTO_TMP/.git/wiki-auto-commit.lock/pid"
+rmdir "$AUTO_TMP/.git/wiki-auto-commit.lock"
+printf '{}\n' | WIKI_ROOT="$AUTO_TMP" bash "$H/auto-commit.sh" >/dev/null 2>&1; rc=$?
+assert "enabled auto-commit succeeds" "0" "$rc"
+assert "enabled auto-commit records changes" "yes" "$([ "$(git -C "$AUTO_TMP" rev-parse HEAD)" != "$before" ] && echo yes || echo no)"
+printf 'stale failure\n' > "$AUTO_TMP/.auto-commit-failed"
+printf '{}\n' | WIKI_ROOT="$AUTO_TMP" bash "$H/auto-commit.sh" >/dev/null 2>&1
+assert "clean tree clears a resolved-by-hand failure breadcrumb" "no" \
+  "$([ -e "$AUTO_TMP/.auto-commit-failed" ] && echo yes || echo no)"
+
+# A dirty tree that stages to nothing: another committer took the same changes, or the
+# difference was stat-only. `git commit` calls that a failure, and a Stop hook that passes
+# the verdict on tells the author their session broke when nothing did.
+printf 'racing\n' >> "$AUTO_TMP/page.md"
+git -C "$AUTO_TMP" add -A
+git -C "$AUTO_TMP" commit -qm "another committer got there first"
+before=$(git -C "$AUTO_TMP" rev-parse HEAD)
+touch "$AUTO_TMP/page.md"
+printf '{}\n' | WIKI_ROOT="$AUTO_TMP" bash "$H/auto-commit.sh" >/dev/null 2>&1; rc=$?
+assert "a tree that stages to nothing is a no-op, not a failure" "0" "$rc"
+assert "staging to nothing writes no breadcrumb" "no" \
+  "$([ -e "$AUTO_TMP/.auto-commit-failed" ] && echo yes || echo no)"
+assert "staging to nothing creates no commit" "$before" "$(git -C "$AUTO_TMP" rev-parse HEAD)"
+
+# A blocked commit still has to be loud, or the branch above would swallow the gate.
+mkdir -p "$AUTO_TMP/.git/hooks"
+cat > "$AUTO_TMP/.git/hooks/pre-commit" <<'HOOK'
+#!/usr/bin/env bash
+echo "lint says no" >&2
+exit 1
+HOOK
+chmod +x "$AUTO_TMP/.git/hooks/pre-commit"
+printf 'a real change\n' >> "$AUTO_TMP/page.md"
+printf '{}\n' | WIKI_ROOT="$AUTO_TMP" bash "$H/auto-commit.sh" >/dev/null 2>&1; rc=$?
+assert "a blocked commit still fails loudly" "1" "$rc"
+assert "a blocked commit leaves the breadcrumb" "yes" \
+  "$([ -e "$AUTO_TMP/.auto-commit-failed" ] && echo yes || echo no)"
+printf 'codex edit\n' >> "$AUTO_TMP/page.md"
+rm -f "$AUTO_TMP/.auto-commit-failed"
+before=$(git -C "$AUTO_TMP" rev-parse HEAD)
+printf '{"hook_event_name":"Stop","turn_id":"t1","model":"m","stop_hook_active":false}\n' \
+  | WIKI_ROOT="$AUTO_TMP" bash "$H/auto-commit.sh" >/dev/null 2>&1; rc=$?
+assert "a Codex Stop payload is a clean no-op" "0" "$rc"
+assert "a Codex Stop payload commits nothing" "$before" "$(git -C "$AUTO_TMP" rev-parse HEAD)"
+assert "a Codex Stop payload leaves no breadcrumb" "no" \
+  "$([ -e "$AUTO_TMP/.auto-commit-failed" ] && echo yes || echo no)"
+rm -rf "$AUTO_TMP"
+
+echo "--- a commit leaves a clean tree: the lint history is machine-local ---"
+PC_TMP="$(mktemp -d)"
+git -C "$PC_TMP" init -q
+git -C "$PC_TMP" config user.name test
+git -C "$PC_TMP" config user.email test@example.invalid
+mkdir -p "$PC_TMP/hooks"
+cp "$H/pre-commit" "$PC_TMP/hooks/pre-commit"
+cp "$H/lint.sh" "$H/wiki-python.sh" "$H"/*.py "$PC_TMP/hooks/"
+chmod +x "$PC_TMP/hooks/pre-commit" "$PC_TMP/hooks/lint.sh"
+printf 'page\n' > "$PC_TMP/page.md"
+git -C "$PC_TMP" add -A
+git -C "$PC_TMP" -c core.hooksPath=hooks commit -qm first >/dev/null 2>&1
+assert "the lint history lives in the git dir" "1" \
+  "$(wc -l < "$PC_TMP/.git/compendium/lint-history.tsv" | tr -d ' ')"
+assert "so no commit carries it" "no" \
+  "$(git -C "$PC_TMP" ls-tree -r --name-only HEAD | grep -q 'lint-history' && echo yes || echo no)"
+assert "and the tree is clean afterwards" "" "$(git -C "$PC_TMP" status --porcelain)"
+rm -rf "$PC_TMP"
+
+finish

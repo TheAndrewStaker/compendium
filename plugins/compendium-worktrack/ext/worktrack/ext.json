@@ -1,0 +1,30 @@
+{
+  "api": 1,
+  "name": "worktrack",
+  "version": "0.2.0",
+  "_comment": "Vendored into <wiki>/.wiki/ext/worktrack/ by `worktrack setup`; enabled by \"worktrack\" in wiki.config.json \"extensions\". Script paths are relative to this directory.",
+  "gate_codes": ["INIT-FAIL"],
+  "fail_message": "initiative schema violations -- see INIT-FAIL lines above",
+  "phases": {
+    "pre-commit-generate": [
+      {"run": "board.py {root} --write", "outputs": ["STATE.md"]}
+    ],
+    "check": [
+      {"run": "initiative-check.py {root}"}
+    ],
+    "fm-validate": [
+      {"run": "initiative-validate.py"}
+    ],
+    "stop-pre-commit": [
+      {"run": "queue-expire.py {root} --commit", "once_per": "day", "skip_exit": 3}
+    ],
+    "stop": [
+      {"run": "log-guard.py {root}", "stdin": true}
+    ],
+    "session-context": [
+      {"run": "board.py {root} --repo {repo}", "if_exists": "STATE.md",
+       "label": "STATE — board ({root}/STATE.md):"},
+      {"run": "worktrack-status.py {root}", "stdin": true}
+    ]
+  }
+}

@@ -47,7 +47,7 @@ if hit:
     print(msg, file=sys.stderr); sys.exit(2)
 PY
 SETTINGS=$(python3 -c 'import json,sys; print(json.dumps({
-  "pluginConfigs": {"llm-wiki-plugin@inline": {"options": {"WIKI_ROOT": sys.argv[1]}}},
+  "pluginConfigs": {"compendium@inline": {"options": {"WIKI_ROOT": sys.argv[1]}}},
   "hooks": {"PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": "python3 \"%s\"" % sys.argv[2]}]}]}}))' "$W" "$GUARD")
 
 # session <name> [claude args...] < prompt ; prints the final reply
@@ -82,7 +82,7 @@ for l in open(sys.argv[1]):
 tracked() { git -C "$W" ls-files --error-unmatch "$1" >/dev/null 2>&1; }
 
 echo "--- setup ---"
-out=$(echo "I just installed llm-wiki-plugin. Set up my wiki." | session setup1)
+out=$(echo "I just installed compendium. Set up my wiki." | session setup1)
 case "$out" in *"Knowledge Base"*) ok "setup names the configured root" ;; *) bad "setup names the configured root" ;; esac
 echo "Yes, that location is right. Name: Sam, plain voice. Single-wiki, it's just for me. No source inbox, \
 no particular corroboration sources, no review gates. Yes to git and the lint check and first commit, yes to \

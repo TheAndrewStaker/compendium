@@ -6,7 +6,8 @@ Contributions are welcome. Keep the deterministic substrate model-neutral: share
 Before opening a pull request:
 
 1. Create a focused branch and keep unrelated changes out.
-2. Add or update a golden assertion in `tests/run.sh` for behavior changes.
+2. Add or update a golden assertion in the matching `tests/sections/NN-<subject>.sh` for behavior
+   changes (`bash tests/run.sh <substr>` runs just those sections).
 3. Run `bash tests/run.sh`, `claude plugin validate .`, and `git diff --check`.
 4. Validate `.codex-plugin/plugin.json` and every `skills/*/agents/openai.yaml` in a Codex environment.
 5. Explain privacy, prompt-injection, concurrency, and migration implications where relevant.

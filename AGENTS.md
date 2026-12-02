@@ -1,8 +1,10 @@
-# llm-wiki-plugin — contributor guide (for AI agents and humans)
+# compendium — contributor guide (for AI agents and humans)
 
 This is a generic, open-source-bound, dual-harness agent plugin: a compounding knowledge wiki based on
-the Karpathy LLM-Wiki pattern and Google OKF. The working name is `llm-wiki-plugin`; the published name
-will be `compendium`.
+the Karpathy LLM-Wiki pattern and Google OKF. It ships as two plugins from one marketplace, `compendium`
+(core) and `compendium-worktrack` (the work-tracking add-on). Docs name the repository
+`TheAndrewStaker/compendium`; the owner renames it from `llm-wiki-plugin` at the 0.2 merge (GitHub
+redirects the old URL).
 
 ## The overriding rule: no organization-specific content
 
@@ -20,7 +22,10 @@ The maintainer dogfoods this repository through live skill links. Improvements f
 be made here, kept generic, and verified before commit.
 
 1. Read the relevant skill and deterministic scripts before changing behavior.
-2. Run `bash tests/run.sh`; add assertions for new behavior.
+2. Run `bash tests/run.sh` (all sections in parallel; `bash tests/run.sh <substr>` runs only
+   matching sections, `--list` lists them). Add assertions for new behavior to the matching
+   `tests/sections/NN-<subject>.sh`; a new section sources `tests/lib.sh` and ends with `finish`.
+   Each section builds every fixture it uses, so sections never depend on each other.
 3. Run both plugin validators when available:
    - `claude plugin validate .`
    - `python3 ~/.codex/skills/.system/plugin-creator/scripts/validate_plugin.py .`
@@ -37,6 +42,27 @@ be made here, kept generic, and verified before commit.
    on the staged blobs, the commit message, and every commit about to be pushed; strict mode fails when
    the list is missing. The list never enters this repository.
 7. Before pushing a change to install or hook wiring, run `bash tests/install-smoke.sh`.
+
+## Core and extensions: the boundary rule
+
+The core is the wiki: setup, adoption, frontmatter, the lint gate, links and dates. Work tracking
+(initiatives, the board, queues, the journal, the log guard) and other optional layers are
+**extensions**, run by `hooks/ext.py` through the phases of contract v1 (documented in that file;
+the plan is `docs/plans/core-worktrack-split.md`).
+
+- Core lifecycle scripts (`pre-commit`, `lint.sh`, `auto-commit.sh`, `session-status.sh`) never
+  name an extension, its scripts, its config keys or its gate codes. They call `ext.py` at fixed
+  points. A test enforces this.
+- An extension reaches core only through the contract (phases, JSON channels, the runner's
+  environment) and `wikilib.STABLE_API`. Adding a name there is cheap; changing one is breaking.
+- No PostToolUse hooks: work that needs a session's history reads the transcript at Stop.
+- Layout: `plugins/compendium/` is core (all hooks), `plugins/compendium-worktrack/` is the
+  hookless work-tracking add-on. Its `ext/worktrack/` payload is vendored into a wiki's
+  `.wiki/ext/worktrack/` by `bin/worktrack setup`; its `hooks/wiki-python.sh` is a byte copy of
+  core's (a test checks). Signals ship as a built-in opt-in extension (`hooks/ext/signals/`).
+- The only places core may name an add-on are transition data: `LEGACY` in `hooks/ext.py` and
+  `MOVED` in `bin/wiki-fm`, both removed one release after the 0.2 cutover. A test scans the
+  whole core tree (`tests/sections/34-split-boundary.sh`).
 
 ## Versioning
 
@@ -67,5 +93,6 @@ carries one. The release checklist sets it; after that, bump it with every shipp
 - Ship the complete Apache-2.0 license and a NOTICE attributing the Karpathy LLM-Wiki gist and Google OKF.
 - Treat the working wiki and its exported OKF bundle as separate trust/privacy boundaries; test both.
 - Run a history-aware secret/PII scan and manually inspect every tracked file for private residue.
-- Rename the repository, manifests, marketplace metadata, and skill prefix to `compendium` in one release.
+- Manifests, marketplace metadata, skill prefix and install docs are `compendium` (0.2). Renaming the
+  GitHub repository is the owner's step at the merge (`docs/MIGRATING-0.2.md`).
 - Document security boundaries, contribution rules, compatibility, and migrations.

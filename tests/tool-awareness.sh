@@ -23,7 +23,7 @@ git -C "$ROOT" ls-files -z --cached --others --exclude-standard | (cd "$ROOT" &&
 
 mkwiki() { # mkwiki <dir> <with_use_for:true|false>
   local W=$1
-  python3 "$ROOT/bin/wiki-scaffold" "$W" >/dev/null
+  python3 "$ROOT/plugins/compendium/bin/wiki-scaffold" "$W" >/dev/null
   python3 - "$W" <<'PY'
 import json, sys
 p = sys.argv[1] + "/wiki.config.json"; c = json.load(open(p))
@@ -46,7 +46,7 @@ PY
 
 session() { # session <wiki> <name> < prompt
   local W=$1 name=$2 prompt settings; prompt=$(cat)
-  settings=$(python3 -c 'import json,sys; print(json.dumps({"pluginConfigs": {"llm-wiki-plugin@inline": {"options": {"WIKI_ROOT": sys.argv[1]}}}}))' "$W")
+  settings=$(python3 -c 'import json,sys; print(json.dumps({"pluginConfigs": {"compendium@inline": {"options": {"WIKI_ROOT": sys.argv[1]}}}}))' "$W")
   (cd "$BASE/app" && env -i HOME="$HOME" PATH="$PATH" USER="${USER:-}" LANG="${LANG:-en_US.UTF-8}" \
      TMPDIR="${TMPDIR:-/tmp}" TERM=dumb SHELL=/bin/bash CLAUDE_CODE_SHELL=/bin/bash \
      claude -p --setting-sources project,local --strict-mcp-config --mcp-config '{"mcpServers":{}}' \

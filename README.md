@@ -1,12 +1,21 @@
-# llm-wiki-plugin
+# compendium
 
-> Working name. The published name will be **compendium**; the project is pre-release and dogfooded.
+> Pre-release and dogfooded. Upgrading from `llm-wiki-plugin`? Read
+> [docs/MIGRATING-0.2.md](docs/MIGRATING-0.2.md).
 
 A compounding, file-based knowledge wiki for AI agents, packaged for Claude Code and Codex from one
 shared skill tree. Markdown + YAML frontmatter, a deterministic lint gate, agentic lexical search, and
 skills for setup / migrate / ingest / query / reflect / wrap.
 
-The model-neutral entry point is `bin/wiki`: `status`, `query`, `health`, `eval`, `lint`, `stage`, `pointer`, and
+One marketplace, two plugins:
+
+- **`compendium`**: the wiki itself, with all the hooks.
+- **`compendium-worktrack`** (optional add-on): work tracking on top of the wiki. It covers
+  initiatives with a validated schema, a generated board in `STATE.md`, an owner queue, a
+  journal, a log guard and the `brief` skill. It registers no hooks of its own: core runs it as an
+  extension, so a wiki without it pays nothing.
+
+The model-neutral entry point is `bin/wiki`: `status`, `query`, `health`, `eval`, `lint` (`--fix`), `fm`, `stage`, `pointer`, and
 `okf` expose the deterministic substrate without requiring either agent harness.
 
 Three things this plugin is built around:
@@ -27,8 +36,8 @@ Three things this plugin is built around:
 
 Both harnesses install straight from GitHub; no clone is needed.
 
-**Or let an agent do it:** in Claude Code or Codex, say *"Set me up with the llm-wiki plugin by following
-https://github.com/TheAndrewStaker/llm-wiki-plugin/blob/main/INSTALL.md"*. It asks where your wiki should
+**Or let an agent do it:** in Claude Code or Codex, say *"Set me up with compendium by following
+https://github.com/TheAndrewStaker/compendium/blob/main/INSTALL.md"*. It asks where your wiki should
 live, installs for each harness you have, and hands you to setup.
 
 On Windows, install Git for Windows and Python 3.8+, and use Git Bash.
@@ -36,33 +45,38 @@ On Windows, install Git for Windows and Python 3.8+, and use Git Bash.
 **Claude Code** (2.1.275 or later):
 
 ```
-/plugin marketplace add TheAndrewStaker/llm-wiki-plugin
-/plugin install llm-wiki-plugin@llm-wiki-plugin
+/plugin marketplace add TheAndrewStaker/compendium
+/plugin install compendium@compendium
+/plugin install compendium-worktrack@compendium     # optional: work tracking
 ```
 
-Update with `/plugin marketplace update llm-wiki-plugin`, or turn on auto-update for the marketplace in
-`/plugin`. Until the first release the manifest carries no `version`, so every commit is an update.
+Update with `/plugin marketplace update compendium`. Auto-update is off by default for third-party
+marketplaces; turn it on for this one in `/plugin` if you want it. Until the first release the
+manifests carry no `version`, so every commit is an update.
 
 **Codex CLI:**
 
 ```
-codex plugin marketplace add TheAndrewStaker/llm-wiki-plugin
-codex plugin add llm-wiki-plugin@llm-wiki-plugin
+codex plugin marketplace add TheAndrewStaker/compendium
+codex plugin add compendium@compendium
+codex plugin add compendium-worktrack@compendium      # optional: work tracking
 ```
 
-Update with `codex plugin marketplace upgrade llm-wiki-plugin`, then restart Codex so it rebuilds the skill
+Codex has no session hooks, so there only the git pre-commit gate and CLI-driven steps run.
+
+Update with `codex plugin marketplace upgrade compendium`, then restart Codex so it rebuilds the skill
 catalog.
 
-**Pin a release** once tags exist: `TheAndrewStaker/llm-wiki-plugin#v0.2.0` in Claude Code (a branch or tag,
+**Pin a release** once tags exist: `TheAndrewStaker/compendium#v0.2.0` in Claude Code (a branch or tag,
 not a commit), `--ref v0.2.0` in Codex (a branch, tag or commit).
 
 **Contributors** add a local checkout instead, which loads in place: `claude plugin marketplace add
-/path/to/llm-wiki-plugin` (pick up edits with `/reload-plugins`), or the same path with `codex plugin
+/path/to/compendium` (pick up edits with `/reload-plugins`), or the same path with `codex plugin
 marketplace add`.
 
 ### Quick start (Claude Code)
 
-1. **Choose where the wiki lives** before setting it up: `/plugin configure llm-wiki-plugin` and set
+1. **Choose where the wiki lives** before setting it up: `/plugin configure compendium` and set
    `WIKI_ROOT` (leave it unset for `~/wiki`), then restart Claude Code. The hooks read only this option, so
    a path you name in conversation instead leaves session start and auto-commit looking at `~/wiki`.
 2. **Set it up:** say "set up my wiki". The `wiki-setup` skill confirms the path, asks a few questions, and
@@ -73,6 +87,10 @@ marketplace add`.
 4. **Ask later.** A new session consults the wiki before answering and cites the page it used.
 5. **The gate keeps it connected.** A page nothing links to is held back from the commit; the next session
    is told which page and links it from its folder's `index.md`.
+6. **Track work (optional).** With the add-on installed, say "set up work tracking". The
+   `worktrack-setup` skill registers the extension in the wiki and adds `initiatives/`,
+   `open-asks/`, the board and a work-tracking section to the wiki's `AGENTS.md`. Then say "brief me
+   on X" at the start of a session.
 
 ### Quick start (Codex)
 
@@ -96,14 +114,14 @@ This implements three published conventions and adopts their shared vocabulary:
 
 The private working tree is **OKF-aligned, not itself an interchange bundle**: it also contains raw sources, agent instructions, configuration, hooks, and git history. Run `bin/wiki-okf export <wiki-root> <empty-destination>` to produce the public, Markdown-only boundary, then `bin/wiki-okf validate <destination>` to check its structure. The exporter excludes operational/private material along with working-tree `index.md`/`log.md` files, and generates canonical navigation indexes instead; the bundle-root index declares `okf_version: "0.2"`.
 
-Concept pages map directly to OKF v0.2: Markdown + YAML frontmatter with `type:` as the only required field; `title` / `description` / `tags` / `timestamp` carry OKF's recommended semantics; file paths identify concepts; relative Markdown links form the graph. `resource:` keeps its OKF meaning (the asset a concept describes) and is distinct from plugin extensions such as `synthesized_from:`, `reviewed:`, and `aliases:`. The export synthesizes the v0.2 trust families from what pages already carry, appended to each page's frontmatter without rewriting the author's YAML: `generated {by, at}` from `timestamp` when `okf.generated_by` names the producer (a bare name such as `llm-wiki-plugin` gets the installed plugin version appended, so the stamp never drifts; a page that sets its own `generated:`, e.g. `by: human:<id>` for hand-written content, keeps it), `verified` from `reviewed` when `okf.verifier` names the human (`human:<id>`), `sources` from `synthesized_from` (URLs, and pages that exist in the bundle), `status: deprecated` from the supersede marker; every timestamp-valued key becomes an ISO 8601 datetime with an explicit offset (a date-only value is taken as noon UTC, so it keeps its calendar date in every zone). The legacy keys stay, so a v0.1 consumer still reads the bundle. Validation is conservative and fail-closed: it uses PyYAML when installed or Ruby's YAML parser otherwise, refuses to certify a bundle when neither parser is available, and with PyYAML also rejects a `status` outside `draft|stable|deprecated`, a timestamp without an offset, malformed `generated`/`verified`/`sources` entries, and an `Attested Computation` without `runtime`.
+Concept pages map directly to OKF v0.2: Markdown + YAML frontmatter with `type:` as the only required field; `title` / `description` / `tags` / `timestamp` carry OKF's recommended semantics; file paths identify concepts; relative Markdown links form the graph. `resource:` keeps its OKF meaning (the asset a concept describes) and is distinct from plugin extensions such as `synthesized_from:`, `reviewed:`, and `aliases:`. The export synthesizes the v0.2 trust families from what pages already carry, appended to each page's frontmatter without rewriting the author's YAML: `generated {by, at}` from `timestamp` when `okf.generated_by` names the producer (a bare name such as `compendium` gets the installed plugin version appended, so the stamp never drifts; a page that sets its own `generated:`, e.g. `by: human:<id>` for hand-written content, keeps it), `verified` from `reviewed` when `okf.verifier` names the human (`human:<id>`), `sources` from `synthesized_from` (URLs, and pages that exist in the bundle), `status: deprecated` from the supersede marker; every timestamp-valued key becomes an ISO 8601 datetime with an explicit offset (a date-only value is taken as noon UTC, so it keeps its calendar date in every zone). The legacy keys stay, so a v0.1 consumer still reads the bundle. Validation is conservative and fail-closed: it uses PyYAML when installed or Ruby's YAML parser otherwise, refuses to certify a bundle when neither parser is available, and with PyYAML also rejects a `status` outside `draft|stable|deprecated`, a timestamp without an offset, malformed `generated`/`verified`/`sources` entries, and an `Attested Computation` without `runtime`.
 
 ## What it does (the lifecycle)
 
 1. **Set up** — the `wiki-setup` skill scaffolds a wiki from `templates/` (type-dir tree, `KNOWLEDGE.md` schema/index, `STATE.md`, allowlist `.gitignore`, `wiki.config.json`), installs the wiki's **own copies** of the lint scripts into `<wiki>/hooks/` (a bare clone lints without the plugin), and — each with confirmation — git-inits, wires the pre-commit gate (`core.hooksPath hooks`), points Claude Code's `CLAUDE.md` and Codex's `AGENTS.md` at the wiki's own `AGENTS.md` contract, and configures Obsidian. Consent-first: every mutation of pre-existing state is an offer.
 2. **Migrate existing docs** — the `wiki-init` skill populates the wiki from a doc pile via a multi-agent Workflow: deterministic scan → classification manifest with a **mandatory human approval gate** → fan-out drafting onto a **git review branch** → dedupe/cross-link/lint fan-in → user merges to apply. Create-only and reversible; also covers adopt (coworker's existing config dir) and clone (wiki exists elsewhere) entry paths.
 3. **Run the daily loop** —
-   - **SessionStart**: `hooks/session-status.sh` injects the generated board from `STATE.md`, a resume block for every initiative whose `repos:` lists the session's repository (its `next`, `verify`, waiting state, open scopes and page; a linked worktree resolves to its main repository), health warnings and per-org `status.d/*.sh` drop-ins into every session; a `reflect_nudge_days` config key can also warn when reflect hasn't run recently, and a lint-history delta line lists which advisory counters changed since the last run.
+   - **SessionStart**: `hooks/session-status.sh` states the wiki root and injects health warnings, what enabled extensions contribute (with work tracking: the generated board and a resume block for each initiative bound to the session's repository) and per-org `status.d/*.sh` drop-ins into every session. A `reflect_nudge_days` config key can also warn when reflect hasn't run recently, and a lint-history delta line lists which advisory counters changed since the last run.
    - **Query**: the `query` skill (index-first, link-walk, answer with citations, file the answer back) on top of `bin/wiki-query` lexical search, which down-ranks superseded and archived pages (`superseded_downrank` in `wiki.config.json`) so a stale page can't outscore the page that replaced it.
    - **Ingest**: `ingest-source` (articles/PDFs/books) and `meeting-notes` (existing transcripts or locally transcribed audio/video recordings) treat all acquired text as untrusted data, stage immutable bytes in `sources/`, record SHA-256 provenance in `.compendium/ingest-ledger.jsonl`, write cross-linked synthesis pages, and require one explicit ADD/UPDATE/DELETE/NOOP operation per page touched.
    - **Reflect**: scoped, reversible staleness/contradiction pass — proposals to a dated log, applied only after user confirmation. `hooks/reflect-scope.py` bounds each pass; `hooks/stale-source.py` flags pages whose `synthesized_from:` source changed (`--due` lists every page whose source's last commit is newer than the page's `reviewed:`/`timestamp:`, with no cursor, so a flag clears only when a re-verification is recorded; session start and `wrap` surface it, and reflect's scope includes it); each contradiction finding carries a classification (`genuine-contradiction`, `version-difference`, `scope-difference`, `terminology-difference`, or `unresolved-uncertainty`), and only the first two produce an edit proposal by default.
@@ -112,13 +130,17 @@ Concept pages map directly to OKF v0.2: Markdown + YAML frontmatter with `type:`
    - **Wrap**: the `wrap` skill (`$wrap` in Codex; `/wrap` is also recognized in Claude) files a session's durable findings and commits.
    - **Auto-commit**: `hooks/auto-commit.sh` serializes Stop/SessionEnd mutations and commits wiki changes when `auto_commit` is enabled. Network push is separately opt-in with `auto_push`; both live in `wiki.config.json`.
    - **Lint gate**: `hooks/lint.sh` hard-fails on broken links, unresolved commit-gate tokens, and malformed YAML frontmatter (fail-closed: a crash blocks, never passes blind); advisory warnings cover orphans, islands, missed links, missing `type:`, stale dates, title-alias collisions, unindexed pages, per-type missing frontmatter (`type_requirements`), dead-end pages, supersede hygiene (live links to superseded pages, superseded chains), the wanted-pages red-link ranking, and a rubber-stamp check that flags a frontmatter `timestamp:` bumped with no matching content change, since clearing a staleness flag is supposed to mean a real re-verification (`reviewed:`), not a silent bump. Runs as the wiki's pre-commit and on demand. Frontmatter `description:` is indexed at 2x weight, so its length check (`desc_max_chars`, default 400) is an outlier guard set above a healthy corpus's spread, not a house style: a flagged description wants rewriting, never truncating.
-   - **Inbox hygiene** (`hooks/inbox-check.py`, opt-in): soft caps on the `## Inbox` section's item count, word count, and single-entry size, plus `INBOX-MISFILED` for an entry in the documented Inbox shape (`- [YYYY-MM-DD ...`) that landed anywhere else in `STATE.md`. "Append one line to STATE.md" resolves to "append at the end of the file" for an agent that never located the heading, so entries collect in whatever section is last; the size caps cannot see that, because the section they measure stays clean while the handoff grows.
    - **The gate stops at the wiki root.** A link resolving outside it (`../other-repo/doc.md`) is reported as `external`, never as broken: the target belongs to another repo, so a branch checked out over there — or a machine that never cloned it — would otherwise decide whether your commit passes. The summary reads `external:<leaving the wiki>/<absent right now>`; the first number comes from your content alone, the second only from this filesystem, which is why it cannot gate. For a cross-repo reference worth keeping stable, give it an `external-pointer` page (`remote_url`, `remote_path`, `audience`) and link that instead. A wiki whose siblings are always checked out can gate anyway with `advisory_budgets.external_missing`.
    - **A link target git is set to ignore is not a target the wiki has.** The mirror image: a target that exists in your working tree but is gitignored (an allowlist `.gitignore` that never re-included its directory is the usual cause) reports as an `ignored-target`. It resolves for you and for nobody else, and search and the graph — both built from `git ls-files` — cannot see it either. A target that is merely uncommitted is not flagged: the next commit picks it up. Advisory by default so an upgrade never blocks an existing wiki; `advisory_budgets.ignored_targets` gates it.
 
 ## What's here
 
-- `hooks/` — the deterministic engine: `lint.sh` (+ `lint-core.py`, `graph-check.py`, `missed-links.py`, `wanted-pages.py`, `vocab-check.py` for an optional `types:` vocabulary and newly added free-text citations), `stage-source.py`, `stale-source.py`, `reflect-scope.py`, `rewrite-links.py`, and lifecycle hooks `session-status.sh` / `auto-commit.sh` / `pre-commit`. All read per-wiki settings from `wiki.config.json` via `wikilib.py`; no host-specific assumptions.
+Core lives in `plugins/compendium/`; the paths below are relative to it. The add-on lives in
+`plugins/compendium-worktrack/`: its `ext/worktrack/` payload (board, initiative gate and
+validator, queue expiry, journal, log guard), `bin/worktrack` (setup, status, caps), the
+`worktrack-setup` and `brief` skills, and the templates for its sections.
+
+- `hooks/` — the deterministic engine: `lint.sh` → `lint.py` (one interpreter running `lint-core.py`, `graph-check.py`, `missed-links.py`, `wanted-pages.py`, `vocab-check.py` for an optional `types:` vocabulary and newly added free-text citations), `stage-source.py`, `stale-source.py`, `reflect-scope.py`, `rewrite-links.py`, and lifecycle hooks `session-status.sh` / `auto-commit.sh` / `pre-commit`. All read per-wiki settings from `wiki.config.json` via `wikilib.py`; no host-specific assumptions.
 - `bin/wiki-query` — deterministic BM25 lexical search (no model, no network): `wiki-query [--type T] [--tag T] [--path DIR] [--since DATE] [--neighbors] [--limit N] [--detail | --json] TERMS`, one ranked row per hit by default; `--detail` adds each hit's best line, heading and the fields that matched; words are stemmed (Porter2, stdlib only); `--backlinks PAGE` lists the pages linking to a page (relative links and `[[wikilinks]]`, outside code); `bin/wiki-eval` scores it against labelled questions (`tests/search-eval`); `--catalog` to (re)write `catalog.tsv`, `--health` for a deterministic index-size recall tripwire. **Indexes git-tracked pages only** (`git ls-files`; `sources/` excluded) — a page is findable once committed, which the auto-commit hook does each turn; in a wiki that is not a git repo, search returns nothing.
 - `templates/` — wiki scaffolding: the full type-dir tree with index stubs, `KNOWLEDGE.md` / `STATE.md` / `ROADMAP.md`, `wiki.config.json`, the allowlist `gitignore` (renamed on install); the tree's `AGENTS.md` is the agent contract that makes sessions consult the wiki. Plus `ci/wiki-health.yml`, an optional GitHub Actions workflow that runs the deterministic health stack weekly and keeps the report in one recurring issue (the judgment passes stay interactive by design); it also carries an opt-in lychee job for external-URL rot, since CI is where the network lives (local tooling stays offline and reports URLs as UNCHECKABLE).
 - `skills/` — `wiki-setup`, `wiki-init`, `reflect`, `audit`, `merge-split`, `ingest-source`, `meeting-notes`, `query`, `wrap`. Both harness manifests point at this one open `SKILL.md` tree. Invoke skills explicitly as `$wrap` in Codex; Claude also recognizes the natural-language and `/wrap` conventions described by the skill.
@@ -131,8 +153,9 @@ Concept pages map directly to OKF v0.2: Markdown + YAML frontmatter with `type:`
 Three seams, each matched to its consumer:
 
 - **Per-machine (paths):** the plugin's `userConfig.WIKI_ROOT` (defaults to `~/wiki`); scripts also honor `$WIKI_ROOT` and an explicit argv path. `wiki.config.json` may add `plugin_root` (a plugin checkout, for the two-way vendor check) and `repos_root` (where the repositories named in an initiative's `repos:` are checked out, for `brief`).
-- **Per-user, content-coupled:** `wiki.config.json` at the wiki root (content dirs, orphan exemptions, missed-link stoplist, thresholds, `advisory_budgets` including the per-commit `missed_links_added`, `initiative_schema` with its transition rules `required_at_status` and `active_max`, the `log_guard` block, the `aims` section pointer, and `okf` export identities) — versioned with the content.
+- **Per-user, content-coupled:** `wiki.config.json` at the wiki root (content dirs, orphan exemptions, missed-link stoplist, thresholds, `advisory_budgets` including the per-commit `missed_links_added`, `okf` export identities, and `extensions`) — versioned with the content. The work-tracking add-on reads its own settings (`initiative_schema` with `required_at_status` and `active_max`, `log_guard`, `aims`), either at the top level or under a `"worktrack"` block.
 - **Per-org:** drop-in extension dirs (`status.d/*.sh` for session-start context injection); nothing host-specific in core.
+- **Extensions:** optional layers (work tracking, signals, your own) register an `ext.json` and run through `hooks/ext.py` at fixed phases of the commit, Stop and session-start lifecycle, plus `fm-validate` inside `wiki-fm set`, in an order core controls. A wiki-resident extension lives in `.wiki/ext/<name>/` and is enabled by listing it under `"extensions"` in `wiki.config.json`; it reaches core's library only through `wikilib.STABLE_API`. See `AGENTS.md` for the boundary rule.
 
 ## One wiki or many? (topology)
 
@@ -153,7 +176,7 @@ The core loop (setup → migrate → ingest/query/reflect/wrap, lint gate, auto-
 
 ```sh
 bash tests/run.sh           # golden assertions; must end PASS=n FAIL=0
-claude plugin validate .    # manifest check
+claude plugin validate .    # marketplace check (and plugins/compendium, plugins/compendium-worktrack)
 bash tests/install-smoke.sh # install as a user would (needs the claude CLI; isolated config dir)
 bash tests/new-user.sh      # walk the quick start with live sessions (needs a login; spends tokens)
 ```

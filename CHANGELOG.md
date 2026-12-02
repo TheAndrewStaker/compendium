@@ -4,8 +4,89 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ## [Unreleased]
 
+### Migration
+
+- **Renamed to compendium.** Plugin and marketplace are `compendium@compendium` (repository
+  `TheAndrewStaker/compendium`); skills are `/compendium:<skill>`. Installed settings do not carry
+  over: follow `docs/MIGRATING-0.2.md` (install, configure `WIKI_ROOT`, remove the old install).
+- **Work tracking is now an add-on.** The repository ships two plugins from one marketplace: the
+  core wiki (`plugins/compendium/`) and the work-tracking add-on (`plugins/compendium-worktrack/`,
+  hookless, depends on the core). A wiki that used initiatives, the board, the owner queue, the
+  journal or the log guard is told at every session start and Stop that work tracking is not
+  running until it runs the add-on's `worktrack-setup` skill: `worktrack setup --stage` (vendor the
+  extension into `.wiki/ext/worktrack/`, register it, add its folders), then the core refresh
+  (`wiki-vendor --install`), then `worktrack setup --finish` (optional `--migrate-config`, a report
+  of stale instructions, one commit). Until then the wiki's old engine keeps gating, both at a
+  terminal commit and at auto-commit, and the core refresh refuses (`--force-core-only` overrides).
+  Moving the settings under `"worktrack"` is optional; do it only once every machine runs the new
+  plugins.
+
+### Changed
+
+- Core/extension split, phase 2: the work-tracking scripts (board, initiative gate, queue expiry,
+  journal, log guard, status) moved to the add-on's `ext/worktrack/` payload and reach core only
+  through `wikilib.STABLE_API` (via `worktracklib`). Core's defaults no longer list `initiatives/`
+  or `open-asks/`; setup adds them to the wiki's own config. Core templates (`AGENTS.md`,
+  `STATE.md`, `KNOWLEDGE.md`, rewritten under 800 words, `ROADMAP.md`, `wiki.config.json`) carry no
+  work-tracking text; the add-on inserts marked sections. The `brief` skill moved to the add-on.
+- `wiki-fm set` asks enabled extensions to validate an edit (new runner phase `fm-validate`): an
+  extension may refuse the edit or add fields; keys you set win; a validator that fails is skipped
+  with a note. Generated files are refreshed after the write (`--no-generate`; `--no-board` is an
+  alias). `wiki-fm caps` and `backfill-next` are stubs pointing at `worktrack caps` /
+  `worktrack backfill-next`.
+- `wiki-vendor --install` removes engine files the previous install delivered and this one does
+  not (unedited ones; an edited one is kept as `VENDOR-ORPHAN`). `vendor-check` also checks
+  extension payloads (`EXT-MODIFIED`). Session start states the wiki root (`(wiki root: ...)`), which
+  add-on skills use. `--force-core-only` records the choice (`extensions_declined`), so the
+  warning and the refusal stop.
+- **The lint runs in one interpreter.** `hooks/lint.sh` is a thin wrapper around `hooks/lint.py`,
+  which runs every checker in-process (they stay standalone scripts) and replaces the shell's
+  `sed` parsing with one rule table (`lint.py --rules` lists each counter's tier, budget and
+  meaning). Output, gates and exit codes are unchanged; the summary gains `index-blurb`.
+  Measured on a 368-page wiki on Windows, a full lint went from 10.6 s to 4.5 s and the commit
+  gate (gate-only) runs in 0.9 s. A budgeted counter whose checker fails now fails the commit
+  closed (it used to pass blind), and the gitignored-page gate uses the default content folders
+  when the config sets none.
+- Extension counters can be budgeted in `advisory_budgets` as `<extension>.<counter>`.
+- `wiki.config.json` template slimmed to the keys a new wiki most often changes (every other key
+  keeps its default, listed in `hooks/wikilib.py`).
+
+- Core/extension split, phase 1 (`docs/plans/core-worktrack-split.md`): the lifecycle scripts
+  (`pre-commit`, `lint.sh`, `auto-commit.sh`, `session-status.sh`) no longer name any work-tracking
+  script. They call a new extension runner, `hooks/ext.py`, at fixed phases (`pre-commit-generate`,
+  `check`, `stop-pre-commit`, `stop`, `session-end`, `session-context`). Work tracking (board,
+  initiative gate, queue expiry, log guard, stale-initiative and aims nudges) runs as the
+  `worktrack` extension, still shipped in core and always on, so behavior is unchanged; signals run
+  as a built-in extension enabled by the `"signals"` config key. A wiki can register its own
+  extension under `.wiki/ext/<name>/ext.json` and list it in `"extensions"`.
+- An enabled extension whose check crashes, omits its summary line, lacks a script, or declares an
+  `api` this core does not run fails the commit closed (`EXT-CRASH`, `EXT-MISSING`, `EXT-API`, with
+  the fix). An older api a later core still supports runs with `EXT-API-DEPRECATED`. Removing the
+  extension from `"extensions"` is the way out, never `--no-verify`.
+- The log guard reads the session's transcript (and its subagents' transcripts) at Stop instead of
+  a per-tool-call recorder. `wiki-vendor` now vendors the log guard and `hooks/ext/`.
+- A failing daily expiry step is reported at session start from `<git-dir>/compendium/ext-<name>.err`
+  (was `wiki-queue-expire.err`). The post-compaction capture pointer is generic; where to file asks
+  comes from the worktrack extension.
+
+### Removed
+
+- The STATE.md Inbox soft-cap advisory (`inbox-check.py`, `inbox_soft_max_*`); the retired Inbox's
+  tombstone rule stays in the worktrack gate.
+- Both PostToolUse hooks, so no plugin hook runs on each Write/Edit/Bash call any more (measured at
+  about 600 ms per call on Windows): `session-record.py` (replaced by the transcript read above) and
+  `initiative-caps.py` (its checks already run in `wiki-fm set` and the commit gate).
+
 ### Added
 
+- `wiki lint --fix` (with `--dry-run`): adds the missing `index.md` row for an `UNINDEXED` page
+  and stamps pages whose body changed. `wiki fm stamp <page>...` (and `wiki-fm stamp`) bumps
+  `timestamp:` only when the body changed since HEAD, ignoring whitespace and frontmatter. `wiki fm`
+  passes through to `wiki-fm`.
+- `INDEX-BLURB` (advisory): a page whose title or description changed while its `index.md` row
+  did not.
+- A `Neighbors-Left: <page>[, ...]` (or `all`) commit trailer records a deliberate "leave it";
+  the neighbor nudge then skips those linkers for that commit.
 - Tools the owner builds and dogfoods: an initiative page with `use_for:` (the task it serves) is
   listed in a "Tools" section of the session-start board, so every session in every repository
   knows to use it and to improve it, or record the gap, instead of working around it. Status

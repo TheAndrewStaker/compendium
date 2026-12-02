@@ -1,0 +1,23 @@
+{
+  "name": "compendium-worktrack",
+  "version": "0.1.0",
+  "description": "Work tracking for a compounding knowledge wiki (add-on to the core wiki plugin).",
+  "author": {
+    "name": "Andrew Staker"
+  },
+  "license": "Apache-2.0",
+  "keywords": ["knowledge-base", "wiki", "initiatives", "work-tracking", "journal"],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "LLM Wiki: work tracking",
+    "shortDescription": "Initiatives, a generated board, a journal and a log guard for your wiki",
+    "longDescription": "Adds initiative pages with a validated schema, a generated STATE board, an owner queue, a daily journal and a log guard to a knowledge wiki. Requires the core wiki plugin; install that first.",
+    "developerName": "Andrew Staker",
+    "category": "Productivity",
+    "capabilities": ["Read", "Write"],
+    "defaultPrompt": [
+      "Set up work tracking in my wiki.",
+      "Brief me on this initiative."
+    ]
+  }
+}

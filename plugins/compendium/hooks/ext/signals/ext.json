@@ -1,0 +1,18 @@
+{
+  "api": 1,
+  "name": "signals",
+  "version": "builtin",
+  "_comment": "Built-in, opt-in: runs only when wiki.config.json configures \"signals\". One page per outside storyline, with a generated index and session-start due dates.",
+  "enabled_by": ["signals"],
+  "gate_codes": [],
+  "phases": {
+    "pre-commit-generate": [
+      {"run": "{engine}/signals-board.py {root} --write --index",
+       "outputs": ["{config:signals.dir}/index.md"]},
+      {"run": "{engine}/signals-board.py {root} --check --index", "stream": "stderr"}
+    ],
+    "session-context": [
+      {"run": "{engine}/signals-board.py {root} --due"}
+    ]
+  }
+}

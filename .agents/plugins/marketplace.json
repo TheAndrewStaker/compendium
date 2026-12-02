@@ -1,14 +1,26 @@
 {
-  "name": "llm-wiki-plugin",
+  "name": "compendium",
   "interface": {
     "displayName": "LLM Wiki"
   },
   "plugins": [
     {
-      "name": "llm-wiki-plugin",
+      "name": "compendium",
       "source": {
         "source": "local",
-        "path": "./"
+        "path": "./plugins/compendium"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    },
+    {
+      "name": "compendium-worktrack",
+      "source": {
+        "source": "local",
+        "path": "./plugins/compendium-worktrack"
       },
       "policy": {
         "installation": "AVAILABLE",
