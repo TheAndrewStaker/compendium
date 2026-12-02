@@ -118,6 +118,14 @@ msg=$(printf '%s' "$out" | python3 -c 'import json,sys; d=json.load(sys.stdin); 
 assert_contains "names the root it looked in" "no wiki at $NW yet" "$msg"
 assert_contains "and offers setup" "wiki-setup skill" "$msg"
 assert_contains "without a message to the user" "user-msg:" "$(printf '%s' "$msg" | grep -x 'user-msg:')"
+mkdir -p "$NW/.claude"; printf '{}' > "$NW/.claude/settings.json"; mkdir -p "$NW/.claude/projects"
+out=$(printf '{}' | WIKI_ROOT="$NW/.claude" bash "$H/session-status.sh" 2>/dev/null)
+msg=$(printf '%s' "$out" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("systemMessage",""))' 2>&1)
+assert_contains "a root that is an agent config folder warns the user" "is an agent's configuration folder, not a wiki" "$msg"
+assert_contains "and says nothing is saved there" "Nothing is being read or saved there" "$msg"
+mkdir -p "$NW/proj"; printf 'x\n' > "$NW/proj/README.md"
+msg=$(printf '{}' | WIKI_ROOT="$NW/proj" bash "$H/session-status.sh" 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin).get("systemMessage",""))' 2>&1)
+assert_contains "a root with unrelated files warns the user too" "has files but is not a wiki" "$msg"
 rm -rf "$(dirname "$NW")"
 
 echo "--- session-status: always reports, whatever breaks ---"

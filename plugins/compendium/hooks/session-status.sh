@@ -18,7 +18,19 @@ KB="${KB/#\~/$HOME}"
 # wiki instead of failing silently. No Python is started.
 if [ ! -f "$KB/KNOWLEDGE.md" ]; then
   k=${KB//\\/\\\\}; k=${k//\"/\\\"}
-  printf '{"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "(compendium plugin: no wiki at %s yet. If the user asks about their wiki or notes, offer the wiki-setup skill; if their wiki is elsewhere, the root is set with: /plugin, Installed, compendium, Configure.)"}}\n' "$k"
+  fix="echo '{\\\"WIKI_ROOT\\\":\\\"<path>\\\"}' | claude plugin configure compendium@compendium --values-stdin, then restart Claude Code"
+  shopt -s nullglob dotglob; entries=("$KB"/*); shopt -u nullglob dotglob
+  if [ "${#entries[@]}" -eq 0 ]; then
+    # Missing or empty: setup has not run yet. Nothing for the user; one line for the agent.
+    printf '{"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "(compendium plugin: no wiki at %s yet. If the user asks about their wiki or notes, offer the wiki-setup skill. If their wiki is elsewhere, set the root: %s.)"}}\n' "$k" "$fix"
+  else
+    # Has files but is not a wiki: the root is wrong (a mistyped install answer), so every hook is
+    # reading and saving nothing. That must reach the user, not only the agent.
+    why="has files but is not a wiki"
+    case "$(basename "$KB")" in .claude|.codex) why="is an agent's configuration folder, not a wiki" ;; esac
+    [ -f "$KB/settings.json" ] && why="is an agent's configuration folder, not a wiki"
+    printf '{"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "(compendium plugin: the configured wiki root %s %s, so nothing is read or saved there. Help the user fix it: if their wiki is elsewhere, %s; to create one, the wiki-setup skill.)"}, "systemMessage": "compendium: the wiki root is set to %s, which %s. Nothing is being read or saved there. If your wiki is somewhere else, change the root (/plugin configure compendium); to create a wiki, ask me to set up the wiki."}\n' "$k" "$why" "$fix" "$k" "$why"
+  fi
   exit 0
 fi
 

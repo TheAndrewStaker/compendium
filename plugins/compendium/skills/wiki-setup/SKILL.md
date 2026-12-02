@@ -17,20 +17,37 @@ default** — this skill must be safe to run against a directory that already ho
 - The configured root is `${user_config.WIKI_ROOT}`. If that still reads as a placeholder (no root configured,
   or a harness that does not fill it in), use `$WIKI_ROOT`, else `~/wiki`. Expand a leading `~`. The shell does
   not carry the configured value: write the path itself into every command. Run Python scripts through `hooks/wiki-python.sh` exactly as written below, never a bare `python3`: the launcher finds a real Python 3 on macOS, Linux and Windows (where `python3` may be the Microsoft Store stub).
-- If the user names a different path in conversation, use theirs and tell them to set it as the plugin's
-  `WIKI_ROOT` option (`/plugin configure compendium`) and restart: the hooks read only that option, so
-  until then session start and auto-commit look somewhere else.
+- **Check for an existing wiki in four places only, never a search:** the configured root above,
+  `$WIKI_ROOT`, `~/wiki`, and any path in the `llm-wiki:begin` block of `~/.claude/CLAUDE.md` or
+  `~/.codex/AGENTS.md`. A place counts as a wiki only if it has `KNOWLEDGE.md` and is not inside the
+  plugin's own folder (`${CLAUDE_PLUGIN_ROOT}`) or the plugin cache. Never pick one yourself; tell the user:
+  > I checked four places for an existing wiki: the plugin's configured root (`<A>`), `$WIKI_ROOT`,
+  > `~/wiki`, and the path your CLAUDE.md points to. I did not look anywhere else.
+  > Found: `<B>` (a wiki, last commit `<date>`). The plugin is set to `<A>`, which is not a wiki.
+  > I recommend `<B>`. Using it changes nothing inside it: the plugin setting points at it, and from the
+  > next session on, session start reads from it and auto-commit saves to it. Or name another path, or
+  > say "new" to create one at `~/wiki`.
+
+  With nothing found: "No existing wiki in the four places I checked. I will create one at `~/wiki`: a new
+  folder; nothing existing is touched. OK?"
+- **When the chosen root differs from the configured one**, the hooks would keep looking at the old one
+  (they read only the plugin option). With the user's OK, set it and tell them to restart Claude Code:
+  `echo '{"WIKI_ROOT":"<path>"}' | claude plugin configure compendium@compendium --values-stdin`
+  (they can also use `/plugin configure compendium`).
 - **In Codex** there is no plugin option: the root comes from `$WIKI_ROOT` in the user's shell. If it is unset
   or differs from the path the user wants, tell them to add `export WIKI_ROOT="<path>"` to the shell startup
   file their login shell reads, so later sessions find the same wiki.
 - **State the resolved path and confirm it** before writing anything.
-- If the path is `~/.claude` (the power-user layout): warn explicitly — "this shares your Claude Code config
-  dir; git-init here will track your personal config unless we use an allowlist gitignore." Only proceed if
-  the user confirms; then use the allowlist variant noted in the template `gitignore`.
+- **Refuse a tool's config folder by default:** a folder named `.claude` or `.codex`, or one holding
+  `settings.json` next to `projects/` or `plugins/`, is an agent's configuration, not a wiki home (a wrong
+  install answer can point the root there). Say so and propose `~/wiki`. Only if the user insists on
+  `~/.claude` (the power-user layout), warn: "this shares your Claude Code config dir; git-init here will
+  track your personal config unless we use an allowlist gitignore", and use the allowlist variant noted in
+  the template `gitignore`.
 
 ## Step 2 — Detect the entry situation
 - **Fresh** (dir missing or empty) → greenfield: proceed through all steps.
-- **Populated** (dir has unrelated files, e.g. an existing `~/.claude`) → ADOPT: create-only. Never
+- **Populated** (dir has unrelated files, and Step 1 did not refuse it) → ADOPT: create-only. Never
   overwrite an existing file; list what you would add and confirm before each git/CLAUDE.md action.
 - **Already a wiki** (has `KNOWLEDGE.md`) → this is a re-run: only fill gaps, idempotently.
 
