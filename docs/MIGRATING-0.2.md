@@ -63,6 +63,11 @@ items or settings such as `initiative_schema`, `log_guard` or `aims`. Until you 
     - make a commit and check the board regenerates;
     - `wiki-fm set` an initiative's `next` over its word cap, which must be refused;
     - end a session that logged nothing, and the log guard must speak.
+    - convert the frontmatter to OKF v0.3 field names (`timestamp` → `generated`, `reviewed` →
+      `verified`, `synthesized_from` → `sources`). Preview, convert, then compare:
+      `bash hooks/wiki-python.sh hooks/lint-fix.py --dry-run .` lists the pages;
+      `bash hooks/lint.sh` before and after must print the same counters, and `git diff`
+      must touch frontmatter only. The old names keep working until you do this.
 11. Check the old plugin's data directory under `~/.claude/plugins/data/` for anything worth
     keeping. Only then run `/plugin marketplace remove llm-wiki-plugin`: that deletes the
     directory, and makes rollback slower.
