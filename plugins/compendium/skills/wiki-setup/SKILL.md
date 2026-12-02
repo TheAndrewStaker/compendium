@@ -19,7 +19,9 @@ default** — this skill must be safe to run against a directory that already ho
   not carry the configured value: write the path itself into every command. Run Python scripts through `hooks/wiki-python.sh` exactly as written below, never a bare `python3`: the launcher finds a real Python 3 on macOS, Linux and Windows (where `python3` may be the Microsoft Store stub).
 - **Check for an existing wiki in four places only, never a search:** the configured root above,
   `$WIKI_ROOT`, `~/wiki`, and any path in the `llm-wiki:begin` block of `~/.claude/CLAUDE.md` or
-  `~/.codex/AGENTS.md`. A place counts as a wiki only if it has `KNOWLEDGE.md` and is not inside the
+  `~/.codex/AGENTS.md`. On a new machine most of these do not exist, which is the expected answer,
+  not an error: probe so that every command exits 0 (`[ -f "$f" ] && ... || echo "absent: $f"`,
+  ending with `true`), or the user's first sight of setup is a red "failed". A place counts as a wiki only if it has `KNOWLEDGE.md` and is not inside the
   plugin's own folder (`${CLAUDE_PLUGIN_ROOT}`) or the plugin cache. Never pick one yourself; tell the user:
   > I checked four places for an existing wiki: the plugin's configured root (`<A>`), `$WIKI_ROOT`,
   > `~/wiki`, and the path your CLAUDE.md points to. I did not look anywhere else.
@@ -60,15 +62,32 @@ default** — this skill must be safe to run against a directory that already ho
 Run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/wiki-python.sh" "${CLAUDE_PLUGIN_ROOT}/bin/wiki-scaffold" <wiki>`. It copies `templates/tree/` into the wiki
 root, **skipping any file that already exists**, renames the template `gitignore` to `.gitignore`, stamps
 `timestamp:` in the `KNOWLEDGE.md`/`STATE.md`/`ROADMAP.md` it created to today (so a fresh wiki isn't born
-stale), and performs Step 4. Show the user its `created` lines. Then fill the KNOWLEDGE.md "Local configuration" section by asking
-the user the few questions there (name/voice, **knowledge routing/topology**, source inbox, corroboration
-sources, review gates). Topology matters most: default to `hub-and-spokes` for anyone working in shared
-code repos (team-audience knowledge goes to the team's own repos as reviewed docs; this wiki keeps the
-private view + pointers), `single-wiki` for solo use. Record the answer — it is what stops future
-sessions from re-deriving where facts belong.
-Write the selected value to both the prose declaration and `wiki.config.json`'s `topology` key.
-Set `auto_commit: false` for a `shared-wiki` unless its maintainers explicitly accept direct automated
-commits. Keep `auto_push: false` unless the user explicitly opts into network writes.
+stale), and performs Step 4. Show the user its `created` lines.
+
+**Ask exactly these questions, in one form, worded as written** (the same every run; a new user
+should never meet an improvised choice):
+1. **"What should I call you in the wiki?"** (free text) → `Owner:` in KNOWLEDGE.md.
+2. **"I'll set up git with the commit check, and add one line to your Claude Code instructions
+   (`~/.claude/CLAUDE.md`) so every session knows about the wiki. OK?"** Options: "Yes
+   (Recommended)" / "Not now". These are the product, not extras: without git, auto-commit does
+   nothing and the gate never runs; without the line, sessions do not consult the wiki. On "Not
+   now", say exactly that, and that re-running setup adds them later. (Steps 5 and 6.)
+3. **"Do you also use either of these?"** (multi-select, none is fine): "Codex" (a copy of the wiki's
+   rules in `~/.codex/AGENTS.md`), "Obsidian" (link settings so links work in Obsidian too). (Steps 6, 7.)
+
+Do not ask about writing style: the contract's "reread cold" rule covers it, and `Writing
+preferences` in KNOWLEDGE.md takes any override the user volunteers. Do not ask about a source
+inbox: `source_inbox` defaults to `~/Downloads` in `wiki.config.json`.
+
+Fill the rest of "Local configuration" with defaults, and say so in the report:
+- **Topology `single-wiki`** in the prose and as `topology` in `wiki.config.json`. Mention once:
+  "If you keep team docs in team repos, say 'use hub-and-spokes': this wiki then keeps your view
+  plus a pointer, and team facts go to the team's repo." Only on request: `hub-and-spokes`, or
+  `shared-wiki` (several maintainers; set `auto_commit: false` unless they accept automated commits).
+- **Corroboration:** the cited originals in `sources/`, then primary sources on the web.
+- **Review gates:** merges/splits, superseding or archiving pages, and reflect/audit proposals need
+  sign-off; routine notes and ingests do not.
+Keep `auto_push: false` unless the user explicitly opts into network writes.
 
 ## Step 4 — Install the wiki's own lint + search scripts
 `wiki-scaffold` already ran `bash "${CLAUDE_PLUGIN_ROOT}/hooks/wiki-python.sh" "${CLAUDE_PLUGIN_ROOT}/bin/wiki-vendor" --install <wiki>`. It copies the deterministic
@@ -91,15 +110,15 @@ and what to run first, typically an add-on's setup for features the wiki's old e
 follow that message, and use `--force-core-only` only when the user decides to drop the feature.
 A `VENDOR-ORPHAN` line names an engine file that was edited locally and kept: show it to the user.
 
-## Step 5 — OFFER git + the gate (confirm)
-Offer, don't assume: `git init` (if not already a repo), `git config core.hooksPath hooks`, and make the
-initial commit yourself (`git add -A && git commit`), showing the user exactly what is in it first. If the
-user declines the gate, the wiki still works; lint is just manual.
+## Step 5 — git + the gate (question 2)
+On yes: `git init` (if not already a repo), `git config core.hooksPath hooks`, and make the initial
+commit yourself (`git add -A && git commit`). In an ADOPT directory, show the user exactly what the
+commit holds first. On "Not now", the wiki still works, but nothing is committed or checked.
 
-## Step 6 — OFFER to wire the agent contract (confirm, idempotent)
+## Step 6 — Wire the agent contract (questions 2 and 3, idempotent)
 This is what makes the wiki non-inert: without it, no session knows to consult the wiki. The contract is
 one file, `<wiki>/AGENTS.md` (scaffolded in Step 3). The user's harness instructions point at it; they do
-not hold their own copy. Offer, for each harness the user runs, a block between the lines
+not hold their own copy. Write, for each harness the user said yes to, a block between the lines
 `<!-- llm-wiki:begin -->` and `<!-- llm-wiki:end -->`:
 
 - **Claude Code** reads `CLAUDE.md`, not `AGENTS.md`, and follows `@` imports. In
@@ -112,8 +131,8 @@ not hold their own copy. Offer, for each harness the user runs, a block between 
 Write only between the markers: create the file if it is missing, replace an existing block, never touch
 anything outside it.
 
-## Step 7 — OFFER Obsidian config (confirm)
-If the user uses Obsidian: offer to set `.obsidian/app.json` so "Use [[Wikilinks]]" is OFF and new links are
+## Step 7 — Obsidian config (question 3)
+If the user uses Obsidian: set `.obsidian/app.json` so "Use [[Wikilinks]]" is OFF and new links are
 relative-path (load-bearing for cross-tool clickability). Optional; blocks nothing.
 
 ## Step 8 — Report + the auto-commit ceremony line

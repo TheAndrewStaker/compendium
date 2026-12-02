@@ -297,6 +297,13 @@ def main(argv):
                         if len(ln.split(" ", 2)) == 3)
         print(f"{R}FAIL{Z} ({why})")
         return 1
+    large, limit_mb = large_files(kb)
+    if large:
+        print("\n".join(f"  LARGE-FILE {p} {mb:.3g} MB (limit {limit_mb:g} MB; move it to "
+                        f"sources-media/, which git ignores, or raise large_file_mb)"
+                        for p, mb in large))
+        print(f"{R}FAIL{Z} (files over large_file_mb would stay in git history for good)")
+        return 1
     ignored = ignored_pages(kb, cfg)
     if ignored:
         print("\n".join(f"  IGNORED-PAGE {p}" for p in ignored))
@@ -352,6 +359,40 @@ def write_history(kb, summary):
         os.replace(tmp, path)
     except Exception:  # noqa: BLE001
         pass
+
+
+def large_files(kb):
+    """Files this change would add or modify that exceed large_file_mb. At the commit gate
+    (WIKI_CHECK_INDEX=1) that is exactly what the index stages, so one held-back file never blocks
+    the rest of a commit; a manual lint also counts untracked files git would pick up. Already
+    committed files are not re-judged, so lowering the limit never blocks unrelated commits."""
+    try:
+        limit = float(wikilib.load_config(kb).get("large_file_mb") or 0)
+    except (TypeError, ValueError):
+        limit = 0
+    if limit <= 0:
+        return [], limit
+    def git(*args):
+        r = subprocess.run(["git", *args], cwd=kb, capture_output=True, text=True)
+        return r.returncode, r.stdout
+    if git("rev-parse", "--git-dir")[0] != 0:
+        return [], limit
+    if git("rev-parse", "--verify", "-q", "HEAD")[0] == 0:
+        names = git("diff", "--cached", "--name-only", "-z", "--diff-filter=AM", "--no-renames",
+                    "HEAD")[1]
+    else:
+        names = git("ls-files", "-z")[1]
+    if os.environ.get("WIKI_CHECK_INDEX") != "1":
+        names += git("ls-files", "-z", "--others", "--exclude-standard")[1]
+    found = []
+    for rel in sorted(set(f for f in names.split("\0") if f)):
+        try:
+            mb = os.path.getsize(os.path.join(kb, rel)) / (1024 * 1024)
+        except OSError:
+            continue
+        if mb > limit:
+            found.append((rel, mb))
+    return found, limit
 
 
 def ignored_pages(kb, cfg):

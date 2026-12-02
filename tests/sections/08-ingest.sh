@@ -1,44 +1,8 @@
 #!/usr/bin/env bash
-# meeting media transcription wrapper, companion-source extraction, immutable source staging.
+# companion-source extraction, immutable source staging, the large-file rule.
 # Sourced setup (tests/lib.sh) gives ROOT, H, Q, CR, pathdir, assert helpers and the commit-1
 # fixture wiki in $W; everything else this file uses, it creates.
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib.sh"
-
-echo "--- meeting media transcription wrapper ---"
-MEDIA_TMP="$(mktemp -d)"
-mkdir -p "$MEDIA_TMP/bin" "$MEDIA_TMP/out"
-touch "$MEDIA_TMP/meeting.mp4"
-cat > "$MEDIA_TMP/bin/ffmpeg" <<'EOF'
-#!/usr/bin/env bash
-exit 0
-EOF
-cat > "$MEDIA_TMP/bin/mlx_whisper" <<'EOF'
-#!/usr/bin/env bash
-printf '%s\n' "$@" > "$TRANSCRIBE_ARGS"
-out=; name=
-while [ "$#" -gt 0 ]; do
-  case "$1" in
-    --output-dir) out=$2; shift 2 ;;
-    --output-name) name=$2; shift 2 ;;
-    *) shift ;;
-  esac
-done
-for extension in txt vtt srt tsv json; do printf 'fixture\n' > "$out/$name.$extension"; done
-EOF
-chmod +x "$MEDIA_TMP/bin/ffmpeg" "$MEDIA_TMP/bin/mlx_whisper"
-TRANSCRIBE_ARGS="$MEDIA_TMP/args" PATH="$(pathdir "$MEDIA_TMP/bin"):$PATH" \
-  WIKI_TRANSCRIPTION_MODEL=/models/test WIKI_TRANSCRIPTION_LANGUAGE=en \
-  WIKI_TRANSCRIPTION_ORIGIN=https://example.com/recordings/42 \
-  bash "$CORE/skills/meeting-notes/scripts/transcribe-media.sh" \
-  "$MEDIA_TMP/meeting.mp4" "$MEDIA_TMP/out" >/dev/null
-assert_contains "transcriber receives configured model" "/models/test" "$(cat "$MEDIA_TMP/args")"
-assert_contains "transcriber requests word timestamps" "--word-timestamps" "$(cat "$MEDIA_TMP/args")"
-assert "transcriber emits wiki-ready VTT" "yes" "$([ -s "$MEDIA_TMP/out/meeting.vtt" ] && echo yes || echo no)"
-assert "transcriber emits timestamp JSON" "yes" "$([ -s "$MEDIA_TMP/out/meeting.json" ] && echo yes || echo no)"
-assert_contains "transcriber stamps source-media provenance" "source-media: meeting.mp4" "$(cat "$MEDIA_TMP/out/meeting.vtt")"
-assert_contains "transcriber stamps source-path provenance" "source-path: $MEDIA_TMP/meeting.mp4" "$(cat "$MEDIA_TMP/out/meeting.vtt")"
-assert_contains "transcriber stamps source-origin when given" "source-origin: https://example.com/recordings/42" "$(cat "$MEDIA_TMP/out/meeting.vtt")"
-rm -rf "$MEDIA_TMP"
 
 echo "--- companion-source extraction ---"
 COMP_TMP="$(mktemp -d)"
@@ -102,6 +66,49 @@ python3 "$H/stage-source.py" --root "$STAGE_TMP/wiki" --source "$STAGE_TMP/input
   --destination sources/2026-07-13-input.txt >/dev/null 2>&1; rc=$?
 assert "immutable staged path rejects replacement" "2" "$rc"
 assert_contains "staged bytes remain unchanged" "trusted bytes" "$(cat "$STAGE_TMP/wiki/sources/2026-07-13-input.txt")"
+assert "staging copies: the original stays where it was" "yes" "$([ -f "$STAGE_TMP/input.txt" ] && echo yes || echo no)"
+
+echo "--- a file over large_file_mb never enters sources/; --media moves it to sources-media/ ---"
+printf '{"large_file_mb": 0.001}\n' > "$STAGE_TMP/wiki/wiki.config.json"
+head -c 4096 /dev/zero | tr '\0' 'x' > "$STAGE_TMP/big.mp4"
+err=$(python3 "$H/stage-source.py" --root "$STAGE_TMP/wiki" --source "$STAGE_TMP/big.mp4" \
+  --destination sources/big.mp4 2>&1 >/dev/null); rc=$?
+assert "an oversized file is refused for sources/ (exit 3)" "3" "$rc"
+assert_contains "and the refusal says to use --media" "--media" "$err"
+assert "nothing was written to sources/" "no" "$([ -e "$STAGE_TMP/wiki/sources/big.mp4" ] && echo yes || echo no)"
+python3 "$H/stage-source.py" --root "$STAGE_TMP/wiki" --source "$STAGE_TMP/big.mp4" \
+  --destination sources-media/big.mp4 --media >/dev/null; rc=$?
+assert "--media stages it" "0" "$rc"
+assert "--media moves: the original is gone" "no" "$([ -e "$STAGE_TMP/big.mp4" ] && echo yes || echo no)"
+assert "and the bytes are in sources-media/" "4096" "$(wc -c < "$STAGE_TMP/wiki/sources-media/big.mp4" | tr -d ' ')"
+assert_contains "the ledger marks it machine-local" '"local_only":true' "$(tail -1 "$STAGE_TMP/wiki/.compendium/ingest-ledger.jsonl")"
+printf 'x\n' > "$STAGE_TMP/small.txt"
+python3 "$H/stage-source.py" --root "$STAGE_TMP/wiki" --source "$STAGE_TMP/small.txt" \
+  --destination sources/big.mp4 --media >/dev/null 2>&1; rc=$?
+assert "--media refuses a destination outside sources-media/" "2" "$rc"
 rm -rf "$STAGE_TMP"
+
+echo "--- lint refuses a large file in the commit (LARGE-FILE) ---"
+LW="$(mktemp -d)/wiki"
+mkdir -p "$LW/concepts"
+printf -- '---\ntype: index\ntitle: Index\n---\n[c](concepts/a.md)\n' > "$LW/KNOWLEDGE.md"
+printf -- '---\ntype: concept\ntitle: A\n---\nback to [index](../KNOWLEDGE.md)\n' > "$LW/concepts/a.md"
+printf '{"large_file_mb": 0.001}\n' > "$LW/wiki.config.json"
+git -C "$LW" init -q
+git -C "$LW" -c user.name=t -c user.email=t@t add -A
+git -C "$LW" -c user.name=t -c user.email=t@t commit -qm base >/dev/null
+head -c 4096 /dev/zero | tr '\0' 'x' > "$LW/recording.mp4"
+git -C "$LW" add recording.mp4
+out=$(WIKI_LINT_GATE_ONLY=1 bash "$H/lint.sh" "$LW" 2>&1); rc=$?
+assert "a staged file over the limit fails the gate" "1" "$rc"
+assert_contains "and the gate names it" "LARGE-FILE recording.mp4" "$out"
+git -C "$LW" rm -q --cached recording.mp4; mkdir -p "$LW/sources-media"; mv "$LW/recording.mp4" "$LW/sources-media/"
+printf '/sources-media/\n' > "$LW/.gitignore"; git -C "$LW" add .gitignore
+out=$(WIKI_LINT_GATE_ONLY=1 bash "$H/lint.sh" "$LW" 2>&1); rc=$?
+assert "the same file in the gitignored sources-media/ passes" "0" "$rc"
+printf '{"large_file_mb": 0}\n' > "$LW/wiki.config.json"; mv "$LW/sources-media/recording.mp4" "$LW/"
+out=$(WIKI_LINT_GATE_ONLY=1 bash "$H/lint.sh" "$LW" 2>&1); rc=$?
+assert "large_file_mb 0 disables the check" "0" "$rc"
+rm -rf "$(dirname "$LW")"
 
 finish

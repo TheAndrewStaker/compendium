@@ -70,7 +70,27 @@ assert "a Codex Stop payload is a clean no-op" "0" "$rc"
 assert "a Codex Stop payload commits nothing" "$before" "$(git -C "$AUTO_TMP" rev-parse HEAD)"
 assert "a Codex Stop payload leaves no breadcrumb" "no" \
   "$([ -e "$AUTO_TMP/.auto-commit-failed" ] && echo yes || echo no)"
+
 rm -rf "$AUTO_TMP"
+
+echo "--- auto-commit holds back a file over large_file_mb and commits the rest ---"
+BIG_TMP="$(mktemp -d)"
+git -C "$BIG_TMP" init -q
+git -C "$BIG_TMP" config user.name test
+git -C "$BIG_TMP" config user.email test@example.invalid
+printf 'initial\n' > "$BIG_TMP/page.md"
+printf '{"auto_commit": true, "auto_push": false, "large_file_mb": 0.001}\n' > "$BIG_TMP/wiki.config.json"
+git -C "$BIG_TMP" add -A; git -C "$BIG_TMP" commit -qm initial
+head -c 4096 /dev/zero | tr '\0' 'x' > "$BIG_TMP/recording.mp4"
+printf 'a small edit\n' >> "$BIG_TMP/page.md"
+printf '{}\n' | WIKI_ROOT="$BIG_TMP" bash "$H/auto-commit.sh" >/dev/null 2>&1
+assert "the large file is not committed" "no" \
+  "$(git -C "$BIG_TMP" ls-tree -r --name-only HEAD | grep -qx recording.mp4 && echo yes || echo no)"
+assert "the other change is" "yes" \
+  "$(git -C "$BIG_TMP" show HEAD:page.md | grep -q 'a small edit' && echo yes || echo no)"
+assert_contains "and the breadcrumb names the large file" "LARGE-FILE recording.mp4" \
+  "$(cat "$BIG_TMP/.auto-commit-failed" 2>/dev/null)"
+rm -rf "$BIG_TMP"
 
 echo "--- a commit leaves a clean tree: the lint history is machine-local ---"
 PC_TMP="$(mktemp -d)"

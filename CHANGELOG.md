@@ -23,6 +23,22 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ### Changed
 
+- **Setup asks three fixed questions.** `wiki-setup` asks the same words every run: your name; one
+  yes for git with the commit gate plus the Claude Code `CLAUDE.md` line (these are the product,
+  not extras: without git nothing commits); and whether you also use Codex or Obsidian. Topology
+  defaults to `single-wiki` (`hub-and-spokes` on request); writing style and the source inbox are
+  no longer asked. Its first probe no longer shows a red "failed" on a new machine.
+- **One writing rule instead of a voice choice.** The template `AGENTS.md` tells agents to write
+  pages "to be reread cold": concise but self-contained, terms defined, why as well as what, no
+  reliance on the session that wrote them. The old "Owner / voice" answer was read by nothing.
+- **Sources are copied in, large files moved out.** `stage-source.py` copies into committed
+  `sources/` (citations survive a clone; the original stays put) and refuses a file over the new
+  `large_file_mb` (default 25) with exit 3; `--media` then moves it into the gitignored
+  `sources-media/` and marks its ledger row `local_only`. Lint gates any staged file over the
+  limit (`LARGE-FILE`), so auto-commit holds it back and commits the rest. meeting-notes looks for
+  transcripts in the new `source_inbox` key (default `~/Downloads`).
+- **The install prompt reads as optional:** "Wiki folder (optional, press Enter to skip)"; empty
+  means `~/wiki`. Session start warns the user when the root has files but is not a wiki.
 - Core/extension split, phase 2: the work-tracking scripts (board, initiative gate, queue expiry,
   journal, log guard, status) moved to the add-on's `ext/worktrack/` payload and reach core only
   through `wikilib.STABLE_API` (via `worktracklib`). Core's defaults no longer list `initiatives/`
@@ -76,6 +92,10 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
   comes from the worktrack extension.
 
 ### Removed
+
+- **Transcription** (`skills/meeting-notes/scripts/transcribe-media.sh`, which needed ffmpeg and
+  Apple-silicon `mlx_whisper`). meeting-notes takes a transcript you bring, such as a Teams or Zoom
+  `.vtt`.
 
 - The STATE.md Inbox soft-cap advisory (`inbox-check.py`, `inbox_soft_max_*`); the retired Inbox's
   tombstone rule stays in the worktrack gate.

@@ -126,7 +126,7 @@ LINT_H="$H"
 if [ -f "$KB/hooks/lint.sh" ] && [ -n "$("$PY" "$H/ext.py" legacy "$KB" 2>/dev/null)" ]; then
   LINT_H="$KB/hooks"
 fi
-GATE_RE="^[[:space:]]*(BROKEN LINK|UNRESOLVED|BADYAML|PORT-DUPKEY|PORT-TAB|PORT-HASH|PORT-STATUS|UNKNOWN-TYPE|UNCHECKABLE-ADDED|ORPHAN|UNINDEXED|DEADEND|MISSED-LINK-ADDED|IGNORED-TARGET${ext_codes:+|$ext_codes}) "
+GATE_RE="^[[:space:]]*(BROKEN LINK|UNRESOLVED|BADYAML|PORT-DUPKEY|PORT-TAB|PORT-HASH|PORT-STATUS|UNKNOWN-TYPE|UNCHECKABLE-ADDED|ORPHAN|UNINDEXED|DEADEND|MISSED-LINK-ADDED|IGNORED-TARGET|LARGE-FILE${ext_codes:+|$ext_codes}) "
 gate_pages() { sed -E 's/^[[:space:]]*(BROKEN LINK|[A-Z-]+) ([^ ]+).*/\2/' | sort -u; }
 log_event() { # log_event <what> <detail>: machine-local, newest 500 lines kept
   local d; d="$(git rev-parse --absolute-git-dir 2>/dev/null)/compendium"

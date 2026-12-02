@@ -14,6 +14,13 @@ never a bare `python3`: the launcher finds a real Python 3 on macOS, Linux and W
   it bumps `timestamp:` and refuses what the gate would reject.
 - **Commit with** `bash "<wiki>/hooks/wiki-python.sh" "<wiki>/bin/wiki-commit" -m "<message>" <path>...`, naming the files you
   wrote; never `git add` plus `git commit`, since other sessions share the index.
+- **Write pages to be reread cold.** Concise and plain, but self-contained: name the subject in
+  full, define a term or abbreviation on first use, say why as well as what, give dates as dates,
+  and never lean on the session that wrote it ("as discussed", "the fix above"). Length follows
+  content; do not pad. `KNOWLEDGE.md` may list the owner's writing preferences.
+- **Sources are copied in, never dropped in.** Stage a source with `hooks/stage-source.py`; nothing
+  else writes to `sources/`. A file over `large_file_mb` goes to the gitignored `sources-media/`
+  with `--media` (it moves the file; ask first), and its text is staged instead.
 - **A subagent's report becomes a page first**; link it from where the work is tracked.
 - **Follow `KNOWLEDGE.md`:** `type:` frontmatter, relative links, link instead of duplicating,
   supersede instead of deleting.

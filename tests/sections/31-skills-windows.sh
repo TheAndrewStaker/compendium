@@ -65,4 +65,21 @@ assert "a CRLF-configured clone still checks out the gate with LF" "0" "$(grep -
 assert "hooks.json registers no per-tool-call hook" "0" "$(grep -c 'PostToolUse' "$CORE/hooks/hooks.json")"
 rm -rf "$WB"
 
+echo "--- setup asks the same fixed questions every run; the template carries the rules ---"
+S="$CORE/skills/wiki-setup/SKILL.md"
+assert_contains "setup asks the name in fixed words" '"What should I call you in the wiki?"' "$(cat "$S")"
+assert_contains "git and the Claude Code line are one question" "I'll set up git with the commit check, and add one line" "$(cat "$S")"
+assert_contains "Codex and Obsidian are one optional question" '"Do you also use either of these?"' "$(cat "$S")"
+assert_contains "writing style is not asked" "Do not ask about writing style" "$(cat "$S")"
+assert_contains "the source inbox is not asked" "Do not ask about a source" "$(cat "$S")"
+assert_contains "topology defaults to single-wiki" "**Topology \`single-wiki\`**" "$(cat "$S")"
+assert_contains "the first probe never reports a red failure" "probe so that every command exits 0" "$(cat "$S")"
+assert_contains "the contract carries the reread-cold rule" "Write pages to be reread cold." "$(cat "$CORE/templates/tree/AGENTS.md")"
+assert_contains "the contract says only stage-source writes sources/" "nothing
+  else writes to \`sources/\`" "$(cat "$CORE/templates/tree/AGENTS.md")"
+assert_contains "KNOWLEDGE.md has an Owner line, not a voice choice" "- **Owner:** <your name>" "$(cat "$CORE/templates/tree/KNOWLEDGE.md")"
+assert "meeting-notes no longer transcribes" "0" "$(grep -c 'transcribe-media\|mlx_whisper' "$CORE/skills/meeting-notes/SKILL.md")"
+assert_contains "meeting-notes searches the configured inbox" "source_inbox" "$(cat "$CORE/skills/meeting-notes/SKILL.md")"
+assert_contains "the template ignores sources-media/" "/sources-media/" "$(cat "$CORE/templates/tree/gitignore")"
+
 finish

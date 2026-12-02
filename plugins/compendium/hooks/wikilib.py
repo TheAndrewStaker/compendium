@@ -123,6 +123,12 @@ DEFAULTS = {
     "auto_commit": True,
     "auto_push": False,
     "topology": "hub-and-spokes",
+    # A file bigger than this (MB) is never committed: lint refuses it (LARGE-FILE) and
+    # stage-source sends it to the gitignored sources-media/ instead of sources/. GitHub warns at
+    # 50 MiB and refuses 100 MiB, and a big file stays in history after deletion. 0 disables.
+    "large_file_mb": 25,
+    # where meeting-notes looks for a new transcript when the user gives no path
+    "source_inbox": "~/Downloads",
     "advisory_budgets": {},
     # wiki-resident extensions to run (<wiki>/.wiki/ext/<name>/), see hooks/ext.py
     "extensions": [],

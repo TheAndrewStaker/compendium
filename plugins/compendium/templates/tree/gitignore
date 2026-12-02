@@ -7,9 +7,9 @@
 # Bytecode Python may write beside the vendored hooks when run outside hooks/wiki-python.sh.
 __pycache__/
 
-# Local media archive referenced by transcript provenance NOTEs (meeting-notes skill).
-# Recordings are too large and too raw for git history — keep only their text transcripts
-# in sources/ and point source-origin: here.
+# Large originals (over large_file_mb), moved here by stage-source.py --media. Too large for git
+# history: only their text (a transcript, an extract) is staged into sources/. Machine-local:
+# back this folder up yourself if a recording matters.
 /sources-media/
 
 # Obsidian: keep the link-format config so it survives a fresh clone; ignore workspace caches.

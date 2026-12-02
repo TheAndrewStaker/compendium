@@ -84,9 +84,11 @@ tracked() { git -C "$W" ls-files --error-unmatch "$1" >/dev/null 2>&1; }
 echo "--- setup ---"
 out=$(echo "I just installed compendium. Set up my wiki." | session setup1)
 case "$out" in *"Knowledge Base"*) ok "setup names the configured root" ;; *) bad "setup names the configured root" ;; esac
-echo "Yes, that location is right. Name: Sam, plain voice. Single-wiki, it's just for me. No source inbox, \
-no particular corroboration sources, no review gates. Yes to git and the lint check and first commit, yes to \
-the CLAUDE.md section, no Obsidian." | session setup2 --resume "$(sid setup1)" >/dev/null
+echo "Yes, that location is right. Call me Sam. Yes to git, the commit check and the CLAUDE.md line. \
+I don't use Codex or Obsidian." | session setup2 --resume "$(sid setup1)" >/dev/null
+yes "setup records the owner's name" 'grep -q "Owner:.*Sam" "$W/KNOWLEDGE.md"'
+yes "setup defaults the topology to single-wiki" 'grep -q "\"topology\": *\"single-wiki\"" "$W/wiki.config.json"'
+yes "the contract carries the reread-cold writing rule" 'grep -q "reread cold" "$W/AGENTS.md"'
 yes "the wiki is scaffolded" '[ -f "$W/KNOWLEDGE.md" ]'
 yes "it is a git repo with a commit" 'git -C "$W" rev-parse HEAD >/dev/null 2>&1'
 yes "the commit gate is installed" '[ "$(git -C "$W" config core.hooksPath)" = hooks ]'

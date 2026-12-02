@@ -1,5 +1,14 @@
 #!/usr/bin/env python3
-"""Immutably stage a local source and append its provenance to the ingest ledger."""
+"""Immutably stage a local source and append its provenance to the ingest ledger.
+
+A source is COPIED into sources/ (committed): the original may live in a project folder or a
+shared drive, where moving it would break that other place. A file over the wiki's
+large_file_mb is refused there, because git keeps a big file in history for good. Stage it with
+--media instead: it is MOVED into sources-media/ (gitignored, machine-local), so a large
+recording is not kept twice; stage its text (a transcript, an extract) into sources/ as usual.
+
+Exit: 0 staged or already staged, 2 usage or I/O error, 3 too large for sources/ (use --media).
+"""
 import argparse
 import datetime
 import hashlib
@@ -8,6 +17,9 @@ import os
 from pathlib import Path
 import shutil
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import wikilib  # noqa: E402
 
 
 def digest(path):
@@ -20,23 +32,45 @@ def digest(path):
     return sha.hexdigest(), size
 
 
+def limit_mb(root):
+    try:
+        return float(wikilib.load_config(str(root)).get("large_file_mb") or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--root", default=os.environ.get("WIKI_ROOT", "~/wiki"))
-    parser.add_argument("--source", required=True, help="local file to copy or register")
-    parser.add_argument("--destination", required=True, help="path under sources/ in the wiki")
+    parser.add_argument("--source", required=True, help="local file to copy (or move, --media)")
+    parser.add_argument("--destination", required=True,
+                        help="path under sources/ (or sources-media/ with --media) in the wiki")
     parser.add_argument("--source-ref", help="non-secret URL or label; defaults to input basename")
+    parser.add_argument("--media", action="store_true",
+                        help="a large file: move it into the gitignored sources-media/")
     args = parser.parse_args()
     root = Path(args.root).expanduser().resolve()
     source = Path(args.source).expanduser().resolve()
     destination = (root / args.destination).resolve()
-    sources = (root / "sources").resolve()
+    area = "sources-media" if args.media else "sources"
+    base = (root / area).resolve()
     if not source.is_file():
         parser.error(f"source is not a file: {source}")
-    if sources != destination.parent and sources not in destination.parents:
-        parser.error("destination must be below sources/")
+    if base != destination.parent and base not in destination.parents:
+        parser.error(f"destination must be below {area}/")
 
     source_hash, source_size = digest(source)
+    limit = limit_mb(root)
+    mb = source_size / (1024 * 1024)
+    if not args.media and limit > 0 and mb > limit:
+        print(f"stage-source: refused, {source.name} is {mb:.0f} MB, over large_file_mb "
+              f"({limit:g} MB), and git would keep it in history for good. Ask the user, then "
+              f"rerun with --media and a destination under sources-media/ (it moves the file "
+              f"there; git ignores that folder), and stage its text into sources/ instead.",
+              file=sys.stderr)
+        return 3
+
     if destination.exists():
         existing_hash, existing_size = digest(destination)
         if (existing_hash, existing_size) != (source_hash, source_size):
@@ -63,6 +97,10 @@ def main():
                 temporary.unlink()
             except FileNotFoundError:
                 pass
+    # --media moves: the original goes only once the verified copy is in place.
+    if args.media and source != destination and digest(destination) == (source_hash, source_size):
+        source.unlink()
+        disposition += "+moved"
 
     ledger = root / ".compendium" / "ingest-ledger.jsonl"
     ledger.parent.mkdir(parents=True, exist_ok=True)
@@ -74,6 +112,8 @@ def main():
         "source_ref": args.source_ref or source.name,
         "staged_at": datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat(),
     }
+    if args.media:
+        record["local_only"] = True        # gitignored: this machine holds the only wiki copy
     previous = set()
     if ledger.exists():
         for line in ledger.read_text(encoding="utf-8").splitlines():

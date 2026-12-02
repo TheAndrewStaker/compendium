@@ -27,6 +27,11 @@ index, linked pages, decisions, cross-links, the git-commit = log entry) is defi
   `sources/YYYY/MM/YYYY-MM-DD-<slug>.md`, the same bucketing meeting-notes uses; images → `sources/assets/`). Fetch to a temporary local file, then use
   `hooks/stage-source.py` with the URL as `--source-ref`.
 - **PDF / local file** → stage with `hooks/stage-source.py` (keep the original name + a date prefix).
+  It **copies**: the user's original stays where it was. A file over `large_file_mb` (default 25 MB)
+  is refused (exit 3) because git would keep it forever: tell the user its size, and with their OK
+  rerun with `--media` and a destination under `sources-media/` (this **moves** it there; git ignores
+  that folder, so it is not backed up with the wiki), then stage a text extract into `sources/` and
+  cite that.
 - **Already in `sources/`** → register/verify it with the same tool. Never edit a staged source.
 - Commit `.compendium/ingest-ledger.jsonl` with the source; it records byte count and SHA-256 and makes
   repeated ingestion auditable and idempotent.
