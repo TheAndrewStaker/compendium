@@ -85,6 +85,9 @@ for f in files:
     for line in lines:
         item = re.match(r"^\s*-\s+(.*)$", line) or keyline.match(line)
         raw = (item.group(item.lastindex) if item else "").strip()
+        inner = re.match(r"^[A-Za-z_][\w-]*:\s+(.*)$", raw) if line.lstrip().startswith("-") else None
+        if inner:       # `- resource: "..."`: the value is what may be quoted, not the key
+            raw = inner.group(1).strip()
         if raw and raw[0] not in "'\"[{|>" and (raw.startswith("#") or re.search(r"\s#", raw)):
             flag("HASH", f, f"'{line.strip()[:50]}' is cut at ' #' (YAML comment); quote the value")
             hashcut += 1

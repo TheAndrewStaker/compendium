@@ -28,6 +28,7 @@ session start prints "wiki root: <path>"; pass that.
 """
 import argparse
 import datetime
+import glob
 import hashlib
 import json
 import os
@@ -106,16 +107,31 @@ def write(path, text):
 def core_defaults(kb, key):
     """The effective list for `key` (core's default when the wiki does not set it). Refuses
     rather than guess: writing a partial list would drop core's folders from lint and search."""
+    # The wiki's own engine first; a wiki on an engine too old to carry these defaults (one
+    # vendored before VENDOR.manifest) falls back to the core plugin being installed, whose
+    # defaults are the ones the wiki runs after the refresh. Without the fallback, --stage
+    # waited for the core refresh, and the refresh refused until --stage ran.
     hooks = os.path.join(kb, "hooks")
-    r = subprocess.run([sys.executable, "-c",
-                        "import json,sys; sys.path.insert(0, sys.argv[1]); import wikilib; "
-                        "v = wikilib.load_config(sys.argv[2]).get(sys.argv[3]); "
-                        "print(json.dumps(v if isinstance(v, list) else None))",
-                        hooks, kb, key], capture_output=True, text=True)
-    try:
-        v = json.loads(r.stdout)
-    except ValueError:
-        v = None
+    # WIKI_CORE_LIB (the migrate skill sets it), the repository layout (plugins/compendium),
+    # and the plugin cache layout (<marketplace>/compendium/<version>/), newest first.
+    cache = sorted(glob.glob(os.path.join(ADDON, "..", "..", "compendium", "*", "hooks")),
+                   key=os.path.getmtime, reverse=True)
+    candidates = [hooks] + [c for c in [os.environ.get("WIKI_CORE_LIB"),
+                                        os.path.join(ADDON, "..", "compendium", "hooks")] + cache
+                            if c and os.path.isfile(os.path.join(c, "wikilib.py"))]
+    v = None
+    for lib in candidates:
+        r = subprocess.run([sys.executable, "-c",
+                            "import json,sys; sys.path.insert(0, sys.argv[1]); import wikilib; "
+                            "v = wikilib.load_config(sys.argv[2]).get(sys.argv[3]); "
+                            "print(json.dumps(v if isinstance(v, list) else None))",
+                            lib, kb, key], capture_output=True, text=True)
+        try:
+            v = json.loads(r.stdout)
+        except ValueError:
+            v = None
+        if v is not None:
+            break
     if v is None:
         raise SystemExit(f"worktrack: cannot read core's default {key} from {hooks}/wikilib.py; "
                          f"set up or refresh the core engine first (the core wiki-setup skill)")

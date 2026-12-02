@@ -127,7 +127,9 @@ def gate_log(kb, attempt_id, sha):
 def sync_shared(kb, base):
     """Point the shared index at HEAD for each committed path it still holds at the old
     version, so the session's own commit does not show as staged-in-reverse."""
-    for path in git(kb, "diff", "--name-only", base, "HEAD").stdout.splitlines():
+    # --no-renames: a moved file must list its old path too, or the shared index keeps it
+    # (seen when an add-on's setup moves an old engine file into .wiki/ext/).
+    for path in git(kb, "diff", "--name-only", "--no-renames", base, "HEAD").stdout.splitlines():
         cur = shared_blob(kb, path)
         if cur is None or cur == blob(kb, f"{base}:{path}") or cur == blob(kb, f"HEAD:{path}"):
             git(kb, "reset", "-q", "HEAD", "--", path)

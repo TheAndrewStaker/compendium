@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# wiki-migrate from every engine era a real wiki may still carry, through the same steps the
+# migrate skill runs: check -> start -> worktrack setup -> apply -> verify. Each era's wiki is
+# built with that era's own engine (git archive of a historical commit), holds the pages that
+# broke earlier migrations (a Windows path, a citation with section numbers, a non-ASCII title,
+# an initiative), and must verify with every check PASS. Then a tampered migration must FAIL.
+# Sourced setup (tests/lib.sh) gives ROOT, CORE, assert helpers.
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib.sh"
+
+WTBIN="$ROOT/plugins/compendium-worktrack/bin/worktrack"
+M() { python3 "$CORE/bin/wiki-migrate" "$@"; }
+
+build() { # build <ref> <wiki>: a wiki whose engine is the one at <ref>
+  local ref=$1 w=$2 old; old="$(mktemp -d)/old"; mkdir -p "$old" "$w"
+  git -C "$ROOT" archive "$ref" hooks bin 2>/dev/null | tar -x -C "$old"
+  if [ -f "$old/bin/wiki-vendor" ]; then
+    python3 "$old/bin/wiki-vendor" --install "$w" >/dev/null 2>&1
+  else   # before wiki-vendor (era A): the setup skill copied hooks/ by hand
+    mkdir -p "$w/hooks"
+    for f in "$old"/hooks/*; do
+      case "$(basename "$f")" in hooks.json|auto-commit.sh|session-status.sh) ;; *) cp "$f" "$w/hooks/" ;; esac
+    done
+  fi
+  rm -rf "$(dirname "$old")"
+  mkdir -p "$w/concepts" "$w/initiatives" "$w/sources"
+  printf -- '---\ntype: index\ntitle: K\ntimestamp: 2026-01-01\n---\n[a](concepts/a.md) [b](concepts/b.md) [i](initiatives/index.md) [s](STATE.md)\n' > "$w/KNOWLEDGE.md"
+  printf -- '---\ntype: state\ntitle: S\ntimestamp: 2026-01-01\n---\nFocus.\n' > "$w/STATE.md"
+  printf 'raw\n' > "$w/sources/s.md"
+  cat > "$w/concepts/a.md" <<'EOF'
+---
+type: concept
+title: Café — a non-ASCII title
+timestamp: 2026-02-01
+reviewed: 2026-02-03
+synthesized_from:
+  - ../sources/s.md
+  - C:\dev\other-repo\docs\NOTES.md
+  - "Manual sections 3.2.1, 19.3, 19.8.3.3 + forum thread"
+---
+See [b](b.md).
+EOF
+  printf -- '---\ntype: concept\ntitle: B\ntimestamp: 2026-02-02\nsynthesized_from: [a.md, https://example.com/b]\n---\nSee [a](a.md).\n' > "$w/concepts/b.md"
+  printf -- '- [A](a.md)\n' > "$w/initiatives/index.md"
+  printf -- '---\ntype: initiative\ntitle: A\ntimestamp: 2026-01-01\nassignment_kind: self\nassignment_status: active\nnext: ship it\nwaiting_on: none\n---\nbody [i](index.md)\n' > "$w/initiatives/a.md"
+  printf '/.auto-commit-failed\n/.push-failed\n__pycache__/\n' > "$w/.gitignore"
+  git -C "$w" init -q; git -C "$w" config user.name t; git -C "$w" config user.email t@t
+  git -C "$w" config core.hooksPath hooks
+  git -C "$w" add -A; git -C "$w" commit -qm "wiki on the old engine" --no-verify
+}
+
+migrate() { # migrate <label> <ref>
+  local label=$1 ref=$2 w out
+  w="$(mktemp -d)/wiki"; build "$ref" "$w"
+  out=$(M check "$w" 2>&1)
+  assert_contains "[$label] check names the work-tracking step" "set up worktrack" "$out"
+  M start "$w" >/dev/null 2>&1
+  out=$(M apply "$w" 2>&1); rc=$?
+  assert "[$label] apply waits for work tracking (exit 3)" "3" "$rc"
+  WIKI_CORE_LIB="$CORE/hooks" python3 "$WTBIN" setup --stage --root "$w" >/dev/null 2>&1
+  python3 "$CORE/bin/wiki-vendor" --install "$w" >/dev/null 2>&1
+  python3 "$WTBIN" setup --finish --root "$w" >/dev/null 2>&1
+  out=$(M apply "$w" 2>&1); rc=$?
+  assert "[$label] apply succeeds through the gate" "0" "$rc"
+  [ "$rc" = 0 ] || printf '%s\n' "$out" | tail -15
+  out=$(M verify "$w" 2>&1); rc=$?
+  assert "[$label] every verify check passes" "0" "$rc"
+  [ "$rc" = 0 ] || printf '%s\n' "$out" | grep -E '^\| |^- ' | head -20
+  assert_contains "[$label] the Windows path survives as one source" 'resource: "C:\\dev\\other-repo\\docs\\NOTES.md"' \
+    "$(cat "$w/concepts/a.md")"
+  assert "[$label] no legacy key is left" "0" "$(grep -rlE '^(timestamp|reviewed|synthesized_from):' "$w/concepts" | wc -l | tr -d ' ')"
+  rm -rf "$(dirname "$w")"
+}
+
+ERA_A_EARLY=$(git -C "$ROOT" log --reverse --format=%h --diff-filter=A -- hooks/pre-commit | head -1)
+ERA_A_LATE=$(git -C "$ROOT" rev-parse --short cec28d3^)
+ERA_B=686ee02
+for spec in "A-early:$ERA_A_EARLY" "A-late:$ERA_A_LATE" "B:$ERA_B" "C:v0.1.0-pre.4" "D:pre-split"; do
+  label=${spec%%:*}; ref=${spec#*:}
+  if git -C "$ROOT" cat-file -e "$ref^{commit}" 2>/dev/null; then
+    echo "--- era $label ($ref) ---"
+    migrate "$label" "$ref"
+  else
+    echo "SKIP  era $label: $ref is not in this clone's history"
+  fi
+done
+
+echo "--- a migration that changed a page's text fails verify ---"
+w="$(mktemp -d)/wiki"; build pre-split "$w"
+M start "$w" >/dev/null 2>&1
+WIKI_CORE_LIB="$CORE/hooks" python3 "$WTBIN" setup --stage --root "$w" >/dev/null 2>&1
+python3 "$CORE/bin/wiki-vendor" --install "$w" >/dev/null 2>&1
+python3 "$WTBIN" setup --finish --root "$w" >/dev/null 2>&1
+M apply "$w" >/dev/null 2>&1
+printf 'A line nobody asked for.\n' >> "$w/concepts/b.md"
+git -C "$w" add -A; git -C "$w" commit -qm "tamper" --no-verify
+out=$(M verify "$w" 2>&1); rc=$?
+assert "verify exits 1" "1" "$rc"
+assert_contains "naming the bodies check" "| bodies | FAIL |" "$out"
+assert_contains "and the page" "- concepts/b.md" "$out"
+out=$(M apply "$w" 2>&1 </dev/null); printf 'x\n' >> "$w/concepts/b.md"
+out=$(M apply "$w" 2>&1); rc=$?
+assert "apply refuses a dirty tree" "1" "$rc"
+assert_contains "saying how to continue" "then apply again" "$out"
+rm -rf "$(dirname "$w")"
+
+finish

@@ -23,6 +23,23 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ### Changed
 
+- **`migrate` skill and `wiki-migrate`: upgrade a wiki from any earlier engine and prove it.**
+  `check` (read-only, counts only), `start` (a `migrate/<date>` branch), `apply` (engine refresh,
+  then OKF field names, each committed through the gate), `verify` (page text byte-identical;
+  every key, date and source kept; lint counters; the gate refuses a broken link and accepts a
+  clean edit; the OKF export; lint time) with a PASS/FAIL report. Section 41 migrates a wiki
+  built on each of five engine eras, back to July 2026, and checks a tampered migration fails.
+- **Fix: a wiki vendored before `VENDOR.manifest` could not set up work tracking.**
+  `worktrack setup --stage` needed the refreshed core, and the refresh refused until `--stage`
+  ran. `--stage` now reads core defaults from the installed core plugin when the wiki's engine
+  is too old to carry them.
+- **Fix: `wiki-commit` left a moved file staged.** Syncing the shared index after a commit
+  missed the old path of a rename, so `git status` showed it as added and deleted.
+- **Fix: double-quoted frontmatter values are unescaped.** A Windows path the migration writes
+  as `"C:\\dev\\..."` read back with doubled backslashes, so freshness checks looked for the
+  wrong file. Single-quoted `''` reads as one quote.
+- **Fix: `fm-hash` misread a quoted value in a list item** (`- resource: "... #6519 ..."`) as
+  cut at a comment, refusing a valid migration.
 - **`wiki-okf validate` agrees with Google's reference validator.** Only what OKF v0.3 makes an
   error fails (unparseable frontmatter, frontmatter on a reserved file, a bad `log.md`); a bad
   status, timestamp or trust entry is a named `WARN`, and `--strict` fails on warnings. The

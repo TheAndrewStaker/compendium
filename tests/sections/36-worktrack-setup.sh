@@ -45,11 +45,22 @@ assert "a file the user added to the payload dir survives setup" "yes" \
   "$([ -f "$SW/.wiki/ext/worktrack/my-helper.py" ] && echo yes || echo no)"
 assert_contains "and is reported" "EXT-ORPHAN .wiki/ext/worktrack/my-helper.py" "$out"
 
-echo "--- finish refuses before the core refresh; stage refuses without core ---"
+echo "--- finish refuses before the core refresh; stage reads core defaults from the installed core ---"
+# A wiki whose engine predates the defaults (vendored before VENDOR.manifest, or none at all):
+# stage reads them from the core plugin being installed, so the list is complete, not guessed.
 NW="$(mktemp -d)/wiki"; mkdir -p "$NW"; printf -- '---\ntype: index\ntitle: K\n---\n' > "$NW/KNOWLEDGE.md"
 out=$(WTC setup --stage --root "$NW"); rc=$?
-assert "stage refuses when core's defaults cannot be read" "1" "$rc"
-assert "and writes no content_dirs" "no" "$(grep -q content_dirs "$NW/wiki.config.json" 2>/dev/null && echo yes || echo no)"
+assert "stage succeeds from the installed core's defaults" "0" "$rc"
+assert_contains "and keeps core's folders in content_dirs" '"concepts/"' "$(cat "$NW/wiki.config.json")"
+assert_contains "plus the add-on's" '"initiatives/"' "$(cat "$NW/wiki.config.json")"
+# With no core anywhere (an add-on copy with no core beside it, nothing in WIKI_CORE_LIB) it
+# still refuses rather than write a partial list.
+LONE="$(mktemp -d)/addon"; cp -r "$WT" "$LONE"
+NW2="$(mktemp -d)/wiki"; mkdir -p "$NW2"; printf -- '---\ntype: index\ntitle: K\n---\n' > "$NW2/KNOWLEDGE.md"
+out=$(WIKI_CORE_LIB= python3 "$LONE/bin/worktrack" setup --stage --root "$NW2" 2>&1); rc=$?
+assert "with no core to read, stage refuses" "1" "$rc"
+assert "and writes no content_dirs" "no" "$(grep -q content_dirs "$NW2/wiki.config.json" 2>/dev/null && echo yes || echo no)"
+rm -rf "$(dirname "$LONE")" "$(dirname "$NW2")"
 out=$(WTC setup --finish --root "$NW"); rc=$?
 assert "finish refuses while the core engine is not refreshed" "1" "$rc"
 assert_contains "and says what to run" "wiki-vendor --install" "$out"

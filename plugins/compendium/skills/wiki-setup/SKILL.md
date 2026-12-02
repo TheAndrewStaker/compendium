@@ -57,7 +57,9 @@ default** — this skill must be safe to run against a directory that already ho
   setting step for `~/wiki` (or the path they name).
 - **Populated, and the user chose it** (dir has unrelated files, and Step 1 did not refuse it) → ADOPT: create-only. Never
   overwrite an existing file; list what you would add and confirm before each git/CLAUDE.md action.
-- **Already a wiki** (has `KNOWLEDGE.md`) → this is a re-run: only fill gaps, idempotently.
+- **Already a wiki** (has `KNOWLEDGE.md`) → this is a re-run: only fill gaps, idempotently. If its
+  `hooks/` has no `VENDOR.manifest`, or session start says work tracking is not running, the wiki
+  is on an older engine: use the `migrate` skill instead, which upgrades it on a branch and verifies.
 
 ## Step 3 — Ask, then scaffold (create-only)
 **Ask exactly these questions, in ONE form together with Step 1's location question, worded as

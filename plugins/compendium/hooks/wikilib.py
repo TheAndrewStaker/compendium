@@ -529,8 +529,17 @@ def _flow_items(body):
 
 
 def _unquote(v):
+    """A YAML scalar's value: a double-quoted one unescaped (its `\\\\` is one backslash, as in a
+    Windows path the migration writes), a single-quoted one with `''` as one quote."""
     v = strip_yaml_comment(v).strip()
-    return v[1:-1] if len(v) >= 2 and v[0] == v[-1] and v[0] in "'\"" else v
+    if len(v) >= 2 and v[0] == v[-1] == '"':
+        try:
+            return json.loads(v)
+        except ValueError:
+            return v[1:-1]
+    if len(v) >= 2 and v[0] == v[-1] == "'":
+        return v[1:-1].replace("''", "'")
+    return v
 
 
 def _flow_mapping(text):

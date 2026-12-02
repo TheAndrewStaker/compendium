@@ -25,6 +25,15 @@ items or settings such as `initiative_schema`, `log_guard` or `aims`. Until you 
 - `wiki-vendor --install` (the core refresh) refuses with exit 3 and names the fix.
   `--force-core-only` overrides it; use that only to drop work tracking on purpose.
 
+## The short way: the migrate skill
+
+After steps 1–7 below (install, configure, remove the old plugin), say "migrate my wiki". The
+`migrate` skill runs `wiki-migrate check`, `start`, the work-tracking setup if needed, `apply`
+and `verify` on a branch, then shows a PASS/FAIL report: page text byte-identical, every key,
+date and source kept, lint counters, the commit gate, the OKF export, lint time. You merge the
+branch. It works from every earlier engine, including wikis set up before `VENDOR.manifest`
+existed. Steps 8–10 below are what it automates.
+
 ## Runbook (one machine, one wiki)
 
 1. Check `claude --version`. Record your current `WIKI_ROOT` from `pluginConfigs` in
