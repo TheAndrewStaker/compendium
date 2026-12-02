@@ -35,7 +35,18 @@ and to *grow* it, so the next query is cheaper. **Wiki root.** The configured ro
 3. **Link-walk** from the top hits (relative-md links) to gather the full picture; read the pages, not just
    the catalog rows.
 4. **Answer WITH citations** — reference the wiki pages you used as relative-md links, so the answer is
-   traceable and the user can correct the source, not just the answer.
+   traceable and the user can correct the source, not just the answer. Then say how far each page
+   can be trusted, from one call over the pages you cited:
+   ```bash
+   bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/bin/wiki-query" --trust <page> <page> ...
+   ```
+   End the answer with a **Pages used** list, one line per page: its tier (`unverified`,
+   `machine-confirmed`, `human-reviewed`), its status, and `STALE` when shown. Do not judge tiers
+   yourself: a verification older than the page's last change no longer counts, and the command
+   applies that rule. If a cited page is `deprecated` or `STALE`, or `hooks/stale-source.py --due`
+   lists it as RE-CHECK, say so in the answer itself, not only in the list. For "what is stale or
+   unverified" questions use `--stale` / `--unverified` (no query terms) instead of reading
+   frontmatter by hand.
 5. **File it back.** If the answer is a genuine synthesis (not already a page), write it as an `analyses/`
    page (or fold it into the right entity/concept page), with `sources:` if there was a source,
    cross-linked. Folding into an existing page is a meaningful edit — move that page's `generated` to

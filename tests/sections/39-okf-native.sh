@@ -126,10 +126,40 @@ if python3 -c "import yaml" 2>/dev/null; then
   assert_contains "naming the skipped page" "SKIPPED concepts/q.md" "$err"
   assert "the bad page is not in the bundle" "no" "$([ -e "$O/concepts/q.md" ] && echo yes || echo no)"
   assert "the good page is" "yes" "$([ -e "$O/concepts/fine.md" ] && echo yes || echo no)"
+  out=$(python3 "$CORE/bin/wiki-query" --root "$O" fine 2>&1)
+  assert_contains "search works on a folder git does not track (the bundle)" "concepts/fine.md" "$out"
+  assert "and leaves no catalog in it" "no" "$([ -e "$O/catalog.tsv" ] && echo yes || echo no)"
   rm -rf "$(dirname "$YW")" "$(dirname "$O")"
 else
   echo "SKIP  no PyYAML: the exact YAML check is off; the stdlib heuristic still runs"
 fi
+
+echo "--- trust: OKF tiers, current-verification rule, status, stale ---"
+TW="$(mktemp -d)/wiki"; mkdir -p "$TW/concepts"
+pg() { printf -- '---\ntype: concept\ntitle: %s\n%s\n---\nBody.\n' "$1" "$2" > "$TW/concepts/$1.md"; }
+pg old   'generated: {by: "process:compendium", at: "2026-05-01"}
+verified: {by: "human:sam", at: "2026-04-01"}'
+pg human 'generated: {by: "process:compendium", at: "2026-05-01"}
+verified: [{by: "process:compendium", at: "2026-05-02"}, {by: "human:sam", at: "2026-05-03T09:00:00Z"}]'
+pg machine 'generated: {by: "process:compendium", at: "2026-05-01T10:00:00Z"}
+verified: {by: "team:docs", at: "2026-05-01T10:00:00Z"}'
+pg gone 'superseded_by: human.md
+stale_after: 2020-01-01'
+pg decided 'status: decided'
+printf -- '---\ntitle: no type\n---\nx\n' > "$TW/concepts/untyped.md"
+out=$(python3 "$CORE/bin/wiki-query" --root "$TW" --trust 2>&1)
+assert_contains "a verification older than the last change does not count" "concepts/old.md  unverified" "$out"
+assert_contains "a current human: verification is human-reviewed" "concepts/human.md  human-reviewed" "$out"
+assert_contains "team: is machine-confirmed; equal instants count" "concepts/machine.md  machine-confirmed" "$out"
+assert_contains "a superseded page is deprecated, and a passed stale_after is STALE" \
+  "concepts/gone.md  unverified · deprecated · STALE" "$out"
+assert_contains "an author status outside the enum is named, not called stable" "decided (not an OKF status)" "$out"
+assert "an untyped page is not a concept and is not listed" "0" "$(printf '%s' "$out" | grep -c untyped)"
+assert_contains "--unverified lists only those" "TRUST pages=3 unverified=3" \
+  "$(python3 "$CORE/bin/wiki-query" --root "$TW" --unverified)"
+assert_contains "--stale lists only those" "TRUST pages=1 unverified=1 stale=1" \
+  "$(python3 "$CORE/bin/wiki-query" --root "$TW" --stale)"
+rm -rf "$(dirname "$TW")"
 
 echo "--- a new wiki is on OKF fields from the start ---"
 NW="$(mktemp -d)/wiki"

@@ -144,7 +144,7 @@ STABLE_API = (
     "resolve_root", "load_config", "git_files", "corpus_files", "read", "git_text", "fm_block",
     "frontmatter_value", "frontmatter_values", "fm_list", "present", "renamed_from",
     "previous_frontmatter", "state_dir", "bash_writes", "changed_on", "verified_on",
-    "event_line", "now_instant", "okf_actor",
+    "event_line", "now_instant", "okf_actor", "trust_of",
 )
 
 
@@ -617,6 +617,48 @@ def verified_on(fm_text):
 def checked_on(fm_text):
     """The date a page was last known right: verified, else changed."""
     return verified_on(fm_text) or changed_on(fm_text)
+
+
+OKF_STATUS = ("draft", "stable", "deprecated")
+
+
+def _instant(v):
+    """An OKF timestamp as an aware datetime (a bare date is its start of day UTC, §5), or None."""
+    s = (v or "").strip().strip("'\"")
+    if not s:
+        return None
+    try:
+        d = datetime.datetime.fromisoformat(s.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return d if d.tzinfo else d.replace(tzinfo=datetime.timezone.utc)
+
+
+def trust_of(text, now=None):
+    """OKF v0.3 trust signals for one page (§7, §5): {"tier", "status", "stale", "generated",
+    "verified"}. tier: human-reviewed when a current verification is by `human:`, else
+    machine-confirmed when any is current, else unverified; a verification is current only if
+    its `at` is not before generated.at (an older one checked a version that no longer exists).
+    status: the OKF value, `deprecated` for a superseded page, an author value outside the enum
+    reported as-is (consumers treat it as not stable). stale: stale_after has passed."""
+    fm = fm_block(text) or ""
+    gen = next((e for e in okf_entries(fm, "generated") if e.get("at")), None)
+    gen_at = _instant(gen["at"]) if gen else _instant(frontmatter_value(fm, "timestamp"))
+    events = [e for e in okf_entries(fm, "verified") if _instant(e.get("at"))]
+    if not events and frontmatter_value(fm, "reviewed"):
+        events = [{"by": DEFAULT_ACTOR, "at": frontmatter_value(fm, "reviewed")}]
+    current = [e for e in events if gen_at is None or _instant(e["at"]) >= gen_at]
+    tier = ("human-reviewed" if any(str(e.get("by", "")).startswith("human:") for e in current)
+            else "machine-confirmed" if current else "unverified")
+    raw = (frontmatter_value(fm, "status") or "").strip().strip("'\"")
+    status = raw if raw in OKF_STATUS else ("deprecated" if supersede_marker(text)
+                                            else (raw + " (not an OKF status)") if raw else "stable")
+    sa = _instant(frontmatter_value(fm, "stale_after"))
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    newest = max((_instant(e["at"]) for e in current), default=None)
+    return {"tier": tier, "status": status, "stale": bool(sa and now >= sa),
+            "generated": gen_at.date().isoformat() if gen_at else "",
+            "verified": newest.date().isoformat() if newest else ""}
 
 
 # Who OKF's `generated.by` / `verified[].by` name when compendium writes them (OKF v0.3 §7):

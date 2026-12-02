@@ -23,6 +23,13 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ### Changed
 
+- **Answers say how far each page can be trusted.** `wiki-query --trust [PAGE...]` prints each
+  page's OKF tier (unverified / machine-confirmed / human-reviewed, counting only verifications
+  not older than `generated.at`), status and staleness; `--unverified` and `--stale` list those
+  pages. The `query` skill ends each answer with a "Pages used" list from it. Added after an
+  eval against Google's okf-consume (`evals/okf-consume/`), where this was the one gap.
+- **`wiki-query` searches a folder git does not track** (an exported bundle, a copy) by reading
+  the files on disk, and leaves no `catalog.tsv` there; it used to return nothing.
 - **The OKF export passes Google's reference validator** (0 errors, 5 warnings on a 265-page
   wiki, down from 274): keys OKF does not define leave as `x-compendium-<name>` (`aliases`
   excepted), dates become date-times, `superseded_by` becomes a bundle-root path, the root

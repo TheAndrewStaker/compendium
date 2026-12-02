@@ -305,10 +305,24 @@ def supersede_marker(text):
     return bool(fmblock and re.search(r"^superseded_by:\s*\S", fmblock.group(1), re.M))
 
 
+def is_git(kb):
+    r = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=kb, capture_output=True, text=True)
+    return r.returncode == 0
+
+
 def git_files(kb):
-    out = subprocess.run(["git", "ls-files", "*.md"], cwd=kb,
-                         capture_output=True, text=True).stdout
+    """The pages to search: git-tracked .md files in a wiki; in a folder git does not track
+    (an exported OKF bundle, a copy) every .md file on disk, so search never comes back empty."""
     skip = corpus_exclude(kb)
+    if not is_git(kb):
+        out = []
+        for d, dirs, files in os.walk(kb):
+            dirs[:] = sorted(x for x in dirs if not x.startswith(".") and x not in ("node_modules", "__pycache__"))
+            rel = os.path.relpath(d, kb).replace(os.sep, "/")
+            out += [f if rel == "." else f"{rel}/{f}" for f in sorted(files) if f.endswith(".md")]
+        return [f for f in out if not (skip and f.startswith(skip))]
+    out = subprocess.run(["git", "ls-files", "*.md"], cwd=kb, encoding="utf-8", errors="replace",
+                         capture_output=True, text=True).stdout
     return [f for f in out.splitlines()
             if f and not (skip and f.startswith(skip))
             and not (f.startswith("projects/") and "/memory/" in f)]
@@ -772,6 +786,44 @@ def read_line(d, line_no):
     return ""
 
 
+def trust(kb, pages, only_stale, only_unverified, as_json):
+    """One line per page: OKF tier, status, staleness, and the dates behind them. The rules
+    live in wikilib.trust_of (shared with the query skill's answers); this CLI stays
+    standalone everywhere else, so the import happens only here."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hooks"))
+    try:
+        import wikilib
+        trust_of = wikilib.trust_of
+    except (ImportError, AttributeError):
+        print("wiki-query: --trust needs hooks/wikilib.py next to bin/ (re-run wiki-vendor --install)",
+              file=sys.stderr)
+        return 2
+    rows = []
+    for rel in [p.replace("\\", "/") for p in pages] or git_files(kb):
+        try:
+            text = open(os.path.join(kb, rel), encoding="utf-8").read().replace("\r\n", "\n")
+        except OSError:
+            print(f"wiki-query: no such page: {rel}", file=sys.stderr)
+            return 1
+        if not re.search(r"(?m)^type:\s*\S", text[:2000]) or os.path.basename(rel) == "index.md":
+            continue                    # not a concept (OKF §3.2): no trust to report
+        t = trust_of(text)
+        if (only_stale and not t["stale"]) or (only_unverified and t["tier"] != "unverified"):
+            continue
+        rows.append(dict(t, page=rel))
+    if as_json:
+        print(json.dumps(rows, indent=1))
+        return 0
+    for r in rows:
+        dates = ", ".join(x for x in (f"generated {r['generated']}" if r["generated"] else "",
+                                      f"verified {r['verified']}" if r["verified"] else "") if x)
+        print(f"{r['page']}  {r['tier']} · {r['status']} · {'STALE' if r['stale'] else 'fresh'}"
+              + (f"  ({dates})" if dates else ""))
+    print(f"TRUST pages={len(rows)} unverified={sum(r['tier'] == 'unverified' for r in rows)} "
+          f"stale={sum(r['stale'] for r in rows)}")
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(add_help=True)
     ap.add_argument("query", nargs="*")
@@ -789,6 +841,11 @@ def main():
     out_mode.add_argument("--detail", action="store_true",
                           help="add each result's best line and matched fields, and the omitted count")
     out_mode.add_argument("--json", action="store_true", help="print one JSON object")
+    ap.add_argument("--trust", nargs="*", metavar="PAGE",
+                    help="OKF trust per page (tier, status, stale): the pages named, or every page")
+    ap.add_argument("--stale", action="store_true", help="list pages whose stale_after has passed")
+    ap.add_argument("--unverified", action="store_true",
+                    help="list pages with no current verification (none since generated.at)")
     ap.add_argument("--catalog", action="store_true")
     ap.add_argument("--health", action="store_true")
     a = ap.parse_args()
@@ -807,13 +864,17 @@ def main():
 
     if a.health:
         return health(kb, docs)
-    cat = write_catalog(kb, docs)
+    # A folder git does not track (an exported bundle) is searched read-only: no catalog.tsv
+    # left behind in it unless asked for.
+    cat = write_catalog(kb, docs) if (a.catalog or is_git(kb)) else None
 
     if a.catalog:
         print(f"wrote {cat} ({len(docs)} pages)")
         return 0
     if a.backlinks:
         return backlinks(docs, a.backlinks, a.json, a.detail)
+    if a.trust is not None or a.stale or a.unverified:
+        return trust(kb, a.trust or [], a.stale, a.unverified, a.json)
     if not a.query:
         print("wiki-query: no query terms (use --catalog to just rebuild the catalog)", file=sys.stderr)
         return 2
