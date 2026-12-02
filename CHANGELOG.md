@@ -23,6 +23,11 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ### Changed
 
+- **`wiki-okf validate` agrees with Google's reference validator.** Only what OKF v0.3 makes an
+  error fails (unparseable frontmatter, frontmatter on a reserved file, a bad `log.md`); a bad
+  status, timestamp or trust entry is a named `WARN`, and `--strict` fails on warnings. The
+  reference validator is pinned in `tests/vendor/okf/` (Apache-2.0) and the new test section 40
+  holds the two in agreement and checks that an export passes it with no warnings.
 - **Answers say how far each page can be trusted.** `wiki-query --trust [PAGE...]` prints each
   page's OKF tier (unverified / machine-confirmed / human-reviewed, counting only verifications
   not older than `generated.at`), status and staleness; `--unverified` and `--stale` list those

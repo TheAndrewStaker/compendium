@@ -117,6 +117,24 @@ def field_errors(rel, data):
     return errors
 
 
+# What OKF v0.3 makes a conformance ERROR (Google's reference validator, E-codes): frontmatter
+# that does not parse, frontmatter on a reserved file, a bad log.md. Everything else here is a
+# WARNING there: the bundle still conforms and consumers degrade gracefully (ignore the field,
+# treat the status as not current). A validator stricter than the reference is not more
+# correct, it is wrong; tests/sections/40-okf-conformance.sh holds the two in agreement.
+WARNING_CODES = frozenset({
+    "INVALID_STATUS", "MISSING_RUNTIME", "INVALID_TIMESTAMP", "INVALID_GENERATED",
+    "INVALID_VERIFIED", "INVALID_SOURCES", "NON_MARKDOWN", "MISSING_FRONTMATTER",
+    "INVALID_INDEX", "MISSING_ROOT_INDEX",
+})
+
+
+def split_findings(findings):
+    """(errors, warnings) from validate()'s findings."""
+    warn = [f for f in findings if f.split(" ", 1)[0] in WARNING_CODES]
+    return [f for f in findings if f not in warn], warn
+
+
 def validate(root):
     root = Path(root).resolve()
     errors = []
@@ -420,7 +438,9 @@ def export(source, destination, force=False):
         )
         copied += 1
 
-    errors = validate(destination)
+    errors, warnings = split_findings(validate(destination))
+    for w in warnings:
+        print(f"WARN {w}", file=sys.stderr)
     if errors:
         shutil.rmtree(destination)
         raise ValueError("export would be invalid:\n  " + "\n  ".join(errors))
@@ -432,6 +452,7 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     vp = sub.add_parser("validate", help="validate an OKF interchange directory")
     vp.add_argument("bundle")
+    vp.add_argument("--strict", action="store_true", help="fail on warnings too (as the reference's --strict)")
     ep = sub.add_parser("export", help="export a private working wiki as an OKF bundle")
     ep.add_argument("source")
     ep.add_argument("destination")
@@ -439,12 +460,14 @@ def main():
     args = parser.parse_args()
     try:
         if args.command == "validate":
-            errors = validate(args.bundle)
-            if errors:
-                for error in errors:
-                    print(error)
+            errors, warnings = split_findings(validate(args.bundle))
+            for error in errors:
+                print(error)
+            for warning in warnings:
+                print(f"WARN {warning}")
+            if errors or (args.strict and warnings):
                 return 1
-            print("OKF validation: OK")
+            print("OKF validation: OK" + (f" ({len(warnings)} warnings)" if warnings else ""))
         else:
             count = export(args.source, args.destination, args.force)
             print(f"Exported {count} Markdown files to {Path(args.destination).resolve()}")

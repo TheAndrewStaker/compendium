@@ -103,18 +103,20 @@ printf '{"okf": {"generated_by": "wiki-export/0.1.0", "verifier": "human:owner"}
 python3 "$CORE/bin/wiki-okf" export "$OKF_WIKI" "$OKF_OUT" --force >/dev/null
 printf '%s\n' '---' 'type: concept' 'title: Bad status' 'status: retired' '---' 'x' > "$OKF_OUT/concepts/badstatus.md"
 okf_bad=$(python3 "$CORE/bin/wiki-okf" validate "$OKF_OUT" 2>&1); rc=$?
-assert "a status outside the enum fails validation" "1" "$rc"
-assert_contains "and is named" "INVALID_STATUS concepts/badstatus.md" "$okf_bad"
+assert "a status outside the enum is a warning, as in the reference (W105): still conformant" "0" "$rc"
+assert_contains "and is named" "WARN INVALID_STATUS concepts/badstatus.md" "$okf_bad"
+python3 "$CORE/bin/wiki-okf" validate --strict "$OKF_OUT" >/dev/null 2>&1; rc=$?
+assert "--strict fails on it" "1" "$rc"
 rm "$OKF_OUT/concepts/badstatus.md"
 printf '%s\n' '---' 'type: Attested Computation' 'title: No runtime' '---' 'x' > "$OKF_OUT/concepts/attested.md"
 okf_bad=$(python3 "$CORE/bin/wiki-okf" validate "$OKF_OUT" 2>&1); rc=$?
-assert "an attested computation without runtime fails" "1" "$rc"
-assert_contains "naming the page" "MISSING_RUNTIME concepts/attested.md" "$okf_bad"
+assert "an attested computation without runtime is a warning (W111)" "0" "$rc"
+assert_contains "naming the page" "WARN MISSING_RUNTIME concepts/attested.md" "$okf_bad"
 rm "$OKF_OUT/concepts/attested.md"
 printf '%s\n' '---' 'type: concept' 'title: Naive' 'stale_after: 2026-01-01T10:00:00' '---' 'x' > "$OKF_OUT/concepts/naive.md"
 okf_bad=$(python3 "$CORE/bin/wiki-okf" validate "$OKF_OUT" 2>&1); rc=$?
-assert "a date-time without an offset fails (v0.3 §5)" "1" "$rc"
-assert_contains "as INVALID_TIMESTAMP" "INVALID_TIMESTAMP concepts/naive.md stale_after" "$okf_bad"
+assert "a date-time without an offset is a warning (W101)" "0" "$rc"
+assert_contains "as INVALID_TIMESTAMP" "WARN INVALID_TIMESTAMP concepts/naive.md stale_after" "$okf_bad"
 rm "$OKF_OUT/concepts/naive.md"
 printf '%s\n' '---' 'title: Untyped' '---' 'x' > "$OKF_OUT/concepts/untyped.md"
 python3 "$CORE/bin/wiki-okf" validate "$OKF_OUT" >/dev/null; rc=$?
