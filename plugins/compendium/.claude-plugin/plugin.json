@@ -11,7 +11,7 @@
     "WIKI_ROOT": {
       "type": "string",
       "title": "Wiki root",
-      "description": "Directory where your knowledge wiki lives. Defaults to ~/wiki. Use ~/.claude only if you deliberately want the wiki to share your Claude Code config dir (power-user layout).",
+      "description": "The folder that holds (or will hold) your wiki. Keep ~/wiki unless your wiki already lives somewhere else; the wiki-setup skill creates the folder. Not your project or Claude Code folder.",
       "default": "~/wiki",
       "required": false
     }

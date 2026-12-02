@@ -13,8 +13,14 @@ export "GIT_CONFIG_KEY_$n=core.safecrlf" "GIT_CONFIG_VALUE_$n=false" GIT_CONFIG_
 KB="${CLAUDE_PLUGIN_OPTION_WIKI_ROOT:-${WIKI_ROOT:-$HOME/wiki}}"
 KB="${KB/#\~/$HOME}"
 
-# Not initialized yet -> stay completely silent (adopters haven't run wiki-setup).
-[ -f "$KB/KNOWLEDGE.md" ] || exit 0
+# Not initialized yet: nothing for the user (no nagging before wiki-setup runs), and one line
+# for the agent, so a mistyped root or a pending setup is found when the user asks about the
+# wiki instead of failing silently. No Python is started.
+if [ ! -f "$KB/KNOWLEDGE.md" ]; then
+  k=${KB//\\/\\\\}; k=${k//\"/\\\"}
+  printf '{"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "(compendium plugin: no wiki at %s yet. If the user asks about their wiki or notes, offer the wiki-setup skill; if their wiki is elsewhere, the root is set with: /plugin, Installed, compendium, Configure.)"}}\n' "$k"
+  exit 0
+fi
 
 H="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PY="$H/wiki-python.sh"

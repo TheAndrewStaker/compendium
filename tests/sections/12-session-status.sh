@@ -111,6 +111,15 @@ assert_contains "invalid nudge value is named in a warning" \
 assert "invalid nudge value emits no stderr integer error" "0" \
   "$(printf '%s' "$out" | grep -c 'integer expression expected')"
 
+echo "--- session-status: no wiki at the root yet -> a hint for the agent, nothing for the user ---"
+NW="$(mktemp -d)/not-a-wiki"
+out=$(printf '{}' | WIKI_ROOT="$NW" bash "$H/session-status.sh" 2>/dev/null)
+msg=$(printf '%s' "$out" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["hookSpecificOutput"]["additionalContext"]); print("user-msg:" + d.get("systemMessage",""))' 2>&1)
+assert_contains "names the root it looked in" "no wiki at $NW yet" "$msg"
+assert_contains "and offers setup" "wiki-setup skill" "$msg"
+assert_contains "without a message to the user" "user-msg:" "$(printf '%s' "$msg" | grep -x 'user-msg:')"
+rm -rf "$(dirname "$NW")"
+
 echo "--- session-status: always reports, whatever breaks ---"
 cp "$RN/wiki.config.json" "$RN/cfg.bak" 2>/dev/null || echo '{}' > "$RN/cfg.bak"
 printf '{"content_dirs": 5}\n' > "$RN/wiki.config.json"

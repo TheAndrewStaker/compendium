@@ -76,9 +76,11 @@ marketplace add`.
 
 ### Quick start (Claude Code)
 
-1. **Choose where the wiki lives** before setting it up: `/plugin configure compendium` and set
-   `WIKI_ROOT` (leave it unset for `~/wiki`), then restart Claude Code. The hooks read only this option, so
-   a path you name in conversation instead leaves session start and auto-commit looking at `~/wiki`.
+1. **Choose where the wiki lives.** Installing asks for a **Wiki root**: enter `~/wiki` unless your wiki
+   already lives elsewhere (the folder need not exist yet; setup creates it). It is a folder of its own,
+   not your project or your Claude Code folder. To change it later: `/plugin`, **Installed**,
+   **compendium**, **Configure**, then restart Claude Code. The hooks read only this option, so a path
+   you name in conversation instead leaves session start and auto-commit looking at the configured one.
 2. **Set it up:** say "set up my wiki". The `wiki-setup` skill confirms the path, asks a few questions, and
    offers git, the commit gate, and a section for your `CLAUDE.md`; accept the last one, since it is what
    tells later sessions the wiki exists.

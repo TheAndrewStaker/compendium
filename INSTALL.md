@@ -25,6 +25,10 @@ claude plugin install compendium@compendium
 echo '{"WIKI_ROOT":"<absolute wiki path>"}' | claude plugin configure compendium@compendium --values-stdin
 ```
 
+Installing interactively (`/plugin install`) asks for the same **Wiki root**. Tell the user to enter
+`~/wiki` unless their wiki already lives elsewhere; the folder need not exist yet, and it must not be
+their project or Claude Code folder.
+
 Check: `claude plugin details compendium@compendium` lists 9 skills and 3 hooks (SessionStart,
 Stop, SessionEnd).
 
