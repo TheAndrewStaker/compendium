@@ -11,8 +11,8 @@ description: >-
 
 # Meeting notes: transcript → enriched source page
 
-The transcript adapter of the **Ingest** operation (shared contract, steps 0–7, in the wiki's `KNOWLEDGE.md`
-"Operations — Ingest"). Produce a human-grade, verified source-summary page filed at `notes/` (git-tracked),
+The transcript adapter of the **Ingest** operation (shared contract: the **Ingest** paragraph in the wiki's
+`KNOWLEDGE.md`). Produce a human-grade, verified source-summary page filed at `notes/` (git-tracked),
 with the raw transcript staged in the immutable raw layer `sources/`.
 
 **Wiki root.** The configured root is `${user_config.WIKI_ROOT}`. If that still reads as a placeholder (no root configured, or a harness that does not fill it in), use `$WIKI_ROOT`, else `~/wiki`. The shell does not carry the configured value, so in the commands below `$WIKI_ROOT` stands for this path: write the path itself into each command. Run Python scripts through `hooks/wiki-python.sh` exactly as written below, never a bare `python3`: the launcher finds a real Python 3 on macOS, Linux and Windows (where `python3` may be the Microsoft Store stub).
@@ -43,7 +43,8 @@ speaker attribution. For audio/video without a transcript, run the bundled deter
 bash "${CLAUDE_PLUGIN_ROOT}/skills/meeting-notes/scripts/transcribe-media.sh" \
   "/path/to/recording.mp4"
 ```
-It requires `ffmpeg` and `mlx_whisper`, generates TXT/VTT/SRT/TSV/JSON with word timestamps, stamps a
+It requires `ffmpeg` and `mlx_whisper` (Apple-silicon Macs only; on Windows, Linux or an Intel Mac,
+ask for the meeting platform's `.vtt`/`.srt` export instead, e.g. Teams or Zoom), generates TXT/VTT/SRT/TSV/JSON with word timestamps, stamps a
 provenance `NOTE` block (original filename + path) into the VTT, and prints the VTT path to ingest. Honor
 `WIKI_TRANSCRIPTION_MODEL`, `WIKI_TRANSCRIPTION_LANGUAGE`, and `WIKI_TRANSCRIPTION_PROMPT` when the user
 needs a different model, known language, or vocabulary hint. When the recording came from a platform (a PR
@@ -128,7 +129,7 @@ Check every person/org against the wiki's `entities/` pages and the corroboratio
 `KNOWLEDGE.md`'s Local-configuration section; don't conflate similar names. Corroborate process/product
 claims against those sources. When cross-referenced, say so inline.
 
-## Step 5 — Update index + touch related pages (contract steps 4–6)
+## Step 5 — Update index + touch related pages
 Add a row to `notes/index.md`; update the entity/concept pages the meeting touched; file any decisions
 (decision routing in `KNOWLEDGE.md`). Link, don't duplicate; relative-md links throughout. A meaningful
 edit to an existing page bumps its `timestamp:` to today (cosmetic edits bump nothing; `reviewed:` =
@@ -138,4 +139,6 @@ re-verification without change). For every related page touched, state one expli
 
 ## Step 6 — Report + finish
 Short summary (who/what, key new facts, anything unverified/contradictory) and the path to the new page.
-`git add -A` in the wiki, run `bash "$WIKI_ROOT/hooks/lint.sh"` (green), then commit.
+Commit with `bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/bin/wiki-commit" -m "<message>" <path>...`,
+naming every file you wrote (never `git add` + `git commit`: other sessions share the index). Its commit
+gate lints the result; on `wiki-commit: refused`, fix the printed lines and commit again.

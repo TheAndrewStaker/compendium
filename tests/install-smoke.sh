@@ -99,9 +99,15 @@ for m in "$CORE" "$WT"; do
 done
 
 echo "--- rename path: llm-wiki-plugin@llm-wiki-plugin -> compendium@compendium ---"
-# The last single-plugin commit: the tag once it exists, else the newest commit with a root hooks/.
-OLD_REF=$(git -C "$ROOT" rev-parse -q --verify pre-split 2>/dev/null \
-  || git -C "$ROOT" rev-list -1 HEAD -- hooks/hooks.json)
+# The last single-plugin commit: the tag once it exists, else the newest commit (any parent line)
+# that still has a root hooks/hooks.json. (The newest commit to *touch* that file is the one that
+# removed it, and commits that never touched it are skipped by a path-limited rev-list.)
+OLD_REF=$(git -C "$ROOT" rev-parse -q --verify pre-split 2>/dev/null)
+if [ -z "$OLD_REF" ]; then
+  for c in $(git -C "$ROOT" rev-list --date-order HEAD | head -200); do
+    if git -C "$ROOT" cat-file -e "$c:hooks/hooks.json" 2>/dev/null; then OLD_REF=$c; break; fi
+  done
+fi
 if [ -z "$OLD_REF" ] || ! git -C "$ROOT" cat-file -e "$OLD_REF:hooks/hooks.json" 2>/dev/null; then
   bad "no single-plugin commit to start the rename path from"
 else

@@ -34,8 +34,11 @@ content moves) plus a deterministic link rewrite so the graph never dangles.
 5. **Supersede the loser** (never delete): move it under `archive/` with a status token and a
    relative-md pointer to the survivor, per the KNOWLEDGE.md supersede convention. Remove its
    entry from its old dir index.
-6. **Verify:** `git add -A`, run `bash "$WIKI_ROOT/hooks/lint.sh"` (green: no broken links, the
-   COLLISION cleared), commit ("Merge <loser> into <survivor>").
+6. **Verify and commit:** commit every touched page with
+   `bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/bin/wiki-commit" -m "Merge <loser> into <survivor>" <path>...`
+   (or `--all` when the repointing touched many pages and no other session is writing). Its gate
+   refuses broken links; afterwards `bash "$WIKI_ROOT/hooks/lint.sh"` must be green with the
+   COLLISION cleared.
 
 ## Split (one page, two meanings)
 

@@ -11,7 +11,7 @@ description: >-
 # Ingest a source into the wiki
 
 This is the **`ingest-source` adapter** of the shared **Ingest** operation. The canonical contract
-(steps 0–7) lives in the wiki's `KNOWLEDGE.md` "Operations — Ingest" — read it first and follow it exactly.
+is the **Ingest** paragraph in the wiki's `KNOWLEDGE.md` — read it first and follow it exactly.
 This skill only adds the **acquisition** specifics for web/PDF/book sources; the filing (synthesis page,
 index, linked pages, decisions, cross-links, the git-commit = log entry) is defined by the contract.
 
@@ -34,7 +34,7 @@ index, linked pages, decisions, cross-links, the git-commit = log entry) is defi
   the relative path to the staged copy, or the URL. Do NOT use `resource:` (OKF reserves that for the asset a
   concept *describes*).
 
-## Step 2 — Assess extent → strategy (contract step 0)
+## Step 2 — Assess extent → strategy
 - **Single-pass** (article, short PDF) → straight through the contract.
 - **Chunked-resumable** (a book) → a **parent synthesis page** with a `sections-done:` checklist in
   frontmatter; ingest section-by-section, doing each section's reading/synthesis **in a subagent** and
@@ -83,7 +83,7 @@ wiki configures `signals` in `wiki.config.json` (its `dir`, `kinds` with per-kin
 No `signals` config: write the notes page with `as_of:` and propose configuring signals if the
 source is the first of a stream.
 
-## Step 3 — Weight-conditional involvement (contract step 2)
+## Step 3 — Weight-conditional involvement
 - **Heavy source** → interactive: surface takeaways, let the user steer emphasis before writing.
 - **Trivial source** → propose the synthesis, confirm, write. Don't over-ceremony it.
 
@@ -101,10 +101,12 @@ If the wiki's declared knowledge topology (KNOWLEDGE.md "Local configuration") r
 to a team home, file it there and keep the pointer + your view here.
 
 ## Step 5 — Backlink sweep, then verify
-- **Backlink sweep** (contract step 7): run `bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/hooks/missed-links.py"` and act on any
+- **Backlink sweep**: run `bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/hooks/missed-links.py"` and act on any
   flagged pair that involves a page you created or updated, in both directions: link the new page where
   existing prose already mentions it, and link mentioned entities/concepts from the new page. Leave
   flags on untouched pages for `reflect`.
 - The page has `type:` frontmatter (+ `title`, `timestamp`, `synthesized_from:`).
-- `git add -A` in the wiki first (lint iterates git-TRACKED files), then run `bash "$WIKI_ROOT/hooks/lint.sh"`;
-  it must stay green. The git commit is the log entry.
+- Commit with `bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/bin/wiki-commit" -m "<message>" <path>...`,
+  naming every file this ingest wrote (never `git add` + `git commit`: other sessions share the index).
+  Its commit gate lints exactly that result; on `wiki-commit: refused`, fix the lines it prints and
+  commit again. The git commit is the log entry.
