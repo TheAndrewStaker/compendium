@@ -65,6 +65,8 @@ RULES = (
      "  MISSED-LINK-ADDED ", "report", "missed links this change introduced"),
     ("no-type", "core", CORE_ + ("notype",), None, "  NO type: ", "report",
      "a page without the one required field, type:"),
+    ("no-type-changed", "core", CORE_ + ("notypechanged",), "no_type_changed", "  NO-TYPE ",
+     "report", "of those, pages this change writes (OKF skips an untyped page)"),
     ("stale", "core", CORE_ + ("stale",), None, "  STALE ", "report",
      "timestamp: older than stale_days"),
     ("collisions", "core", CORE_ + ("collision",), "collision", "  COLLISION ", "report",
@@ -113,7 +115,7 @@ RULES = (
 )
 BUDGETS = ("orphan", "islands", "missed_links", "collision", "unindexed", "deadend",
            "external_missing", "ignored_targets", "rubber_stamp", "missed_links_added",
-           "okf_status", "unknown_type", "uncheckable_sources_added", "wikilinks")
+           "okf_status", "unknown_type", "uncheckable_sources_added", "wikilinks", "no_type_changed")
 assert set(BUDGETS) == {r[3] for r in RULES if r[3]}
 
 

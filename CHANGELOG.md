@@ -32,6 +32,10 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
   the template carries every other default (topology `single-wiki`, corroboration, review gates),
   so the agent hand-edits nothing. Writing style and the source inbox are not asked. Its first
   probe no longer shows a red "failed" on a new machine.
+- **A page a commit writes must carry `type:`.** OKF's one required field was only reported. Now
+  `NO-TYPE` names an untyped page the commit adds or changes, counted by the new `no_type_changed`
+  budget (0 in a new wiki's template). Untouched legacy pages are still only reported, so they
+  never block an unrelated commit.
 - **Wikilinks to existing pages are flagged.** The contract says links to existing pages are
   relative markdown links even when another tool (Obsidian's agent skill, for one) suggests
   `[[wikilinks]]`; `[[name]]` stays the marker for a page not yet written (`WANTED`). A `[[name]]`

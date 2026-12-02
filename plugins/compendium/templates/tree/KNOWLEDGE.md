@@ -57,7 +57,8 @@ bumps `timestamp:` and refuses what the commit gate would reject.
 commits through a private index, so parallel sessions never commit each other's work.
 
 **Lint** (`hooks/lint.sh`, run at every commit). Hard failures: broken links, unresolved commit-gate
-tokens, malformed or duplicate-key frontmatter, and an enabled extension's gate. The rest
+tokens, malformed or duplicate-key frontmatter, a page this commit writes without `type:`, and an
+enabled extension's gate. The rest
 (orphans, missed links, stale dates, missing index rows, ...) is advisory, and `wiki lint --fix`
 repairs the mechanical ones. Pin a cleaned advisory with `advisory_budgets` in
 `wiki.config.json`: past its budget it fails the commit.

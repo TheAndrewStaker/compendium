@@ -250,6 +250,32 @@ def git_files(kb, pattern="*.md"):
                       make))
 
 
+def changed_paths(kb):
+    """Paths this change adds or modifies: what the index stages against HEAD (all tracked files
+    before the first commit). At the commit gate (WIKI_CHECK_INDEX=1) that is exactly the commit;
+    a manual lint also counts unstaged edits and untracked files git would pick up. Gates that
+    judge a change, not the wiki, read this, so legacy content never blocks an unrelated commit."""
+    def make():
+        def git(*args):
+            r = subprocess.run(["git", *args], cwd=kb, capture_output=True, text=True,
+                               encoding="utf-8", errors="replace")
+            return r.returncode, r.stdout
+        if git("rev-parse", "--git-dir")[0] != 0:
+            return frozenset()
+        if git("rev-parse", "--verify", "-q", "HEAD")[0] == 0:
+            names = git("diff", "--cached", "--name-only", "-z", "--diff-filter=AM",
+                        "--no-renames", "HEAD")[1]
+            if os.environ.get("WIKI_CHECK_INDEX") != "1":
+                names += git("diff", "--name-only", "-z", "--diff-filter=AM", "--no-renames")[1]
+        else:
+            names = git("ls-files", "-z")[1]
+        if os.environ.get("WIKI_CHECK_INDEX") != "1":
+            names += git("ls-files", "-z", "--others", "--exclude-standard")[1]
+        return frozenset(f for f in names.split("\0") if f)
+    return _memo(("changed", os.path.abspath(kb), os.environ.get("GIT_INDEX_FILE"),
+                  os.environ.get("WIKI_CHECK_INDEX")), make)
+
+
 def corpus_files(kb, cfg=None, pattern="*.md"):
     """Git-tracked pages that are actual wiki knowledge.
 

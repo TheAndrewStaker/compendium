@@ -61,7 +61,8 @@ mdlink = re.compile(r"\]\(([^)]+)\)")
 fence = re.compile(r"^\s*(```|~~~)")
 keyline = re.compile(r"^([A-Za-z_][\w-]*):[ \t]*(.*)$")
 issues, linked = [], set()
-broken = unresolved = notype = stale = orphan = badyaml = collision = unindexed = 0
+broken = unresolved = notype = notypechanged = stale = orphan = badyaml = collision = unindexed = 0
+changed = wikilib.changed_paths(KB)
 missingfield = deadend = staleptr = chain = external = extmissing = ignored = 0
 
 content_dirs = tuple(cfg["content_dirs"])
@@ -210,6 +211,10 @@ for f in files:
         if not (fmblock and re.search(r"^type:\s*\S", fmblock.group(1), re.M)):
             issues.append(f"  NO type: {f}")
             notype += 1
+            if f in changed:
+                issues.append(f"  NO-TYPE {f} (written in this change; add type:, e.g. concept, "
+                              "entity, notes, analysis, decision-log, reference, draft)")
+                notypechanged += 1
     m = re.search(r"^timestamp:\s*(\d{4}-\d{2}-\d{2})", text[:1000], re.M)
     if m and not f.startswith(stale_exempt_dirs):
         try:
@@ -285,6 +290,7 @@ for f in files:
 for line in issues:
     print(line)
 print(f"CORE broken={broken} unresolved={unresolved} badyaml={badyaml} notype={notype} "
+      f"notypechanged={notypechanged} "
       f"stale={stale} orphan={orphan} collision={collision} unindexed={unindexed} "
       f"missingfield={missingfield} deadend={deadend} staleptr={staleptr} chain={chain} "
       f"external={external} extmissing={extmissing} ignored={ignored}")

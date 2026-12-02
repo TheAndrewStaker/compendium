@@ -6,8 +6,8 @@
     "entity": ["description"],
     "external-pointer": ["remote_url", "remote_path", "audience"]
   },
-  "_comment_budgets": "A nonnegative limit turns an advisory into a commit gate (0 = none allowed). Keys: orphan, islands, missed_links, collision, unindexed, deadend, external_missing, ignored_targets, rubber_stamp, missed_links_added, okf_status, unknown_type, uncheckable_sources_added, wikilinks.",
-  "advisory_budgets": {"orphan": 0, "unindexed": 0, "wikilinks": 0},
+  "_comment_budgets": "A nonnegative limit turns an advisory into a commit gate (0 = none allowed). Keys: orphan, islands, missed_links, collision, unindexed, deadend, external_missing, ignored_targets, rubber_stamp, missed_links_added, okf_status, unknown_type, uncheckable_sources_added, wikilinks, no_type_changed.",
+  "advisory_budgets": {"orphan": 0, "unindexed": 0, "wikilinks": 0, "no_type_changed": 0},
   "topology": "single-wiki",
   "stale_days": 120,
   "auto_commit": true,
