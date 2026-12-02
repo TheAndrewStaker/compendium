@@ -81,6 +81,8 @@ RULES = (
      "a superseded page superseded again"),
     ("wanted", "wanted", ("f", "WANTED=", "WANTED"), None, "  WANTED", "report",
      "red links ([[name]]) ranked by mentions: pages worth writing"),
+    ("wikilinks", "wanted", ("f", "WANTED=", "WIKILINKS"), "wikilinks", "  WIKILINK ", "report",
+     "a [[name]] that names an existing page: write it as a relative link (GitHub, link checks)"),
     ("drift", "drift", ("f", "DRIFT=", "DRIFT"), None, "  DRIFT", "report",
      "a page edited long after its reviewed:/timestamp:"),
     ("rubber-stamp", "rubber", ("f", "RUBBER-STAMP=", "RUBBER-STAMP"), "rubber_stamp",
@@ -111,7 +113,7 @@ RULES = (
 )
 BUDGETS = ("orphan", "islands", "missed_links", "collision", "unindexed", "deadend",
            "external_missing", "ignored_targets", "rubber_stamp", "missed_links_added",
-           "okf_status", "unknown_type", "uncheckable_sources_added")
+           "okf_status", "unknown_type", "uncheckable_sources_added", "wikilinks")
 assert set(BUDGETS) == {r[3] for r in RULES if r[3]}
 
 
@@ -196,9 +198,9 @@ def main(argv):
     missed = run("missed-links.py", kb)[0] if needed("missed_links") else ""
     mla_out = run("missed-links.py", "--delta", kb)[0] if needed("missed_links_added") else ""
     rubber = run("rubber-stamp.py", kb)[0] if needed("rubber_stamp") else ""
-    wanted = drift = neigh = vendor = ""
+    wanted = run("wanted-pages.py", kb)[0] if needed("wikilinks") else ""
+    drift = neigh = vendor = ""
     if not gate_only:
-        wanted = run("wanted-pages.py", kb)[0]
         drift = run("timestamp-drift.py", kb)[0]
         neigh = run("neighbor-scope.py", kb)[0]
         vendor = run("vendor-check.py", kb)[0]
@@ -236,6 +238,7 @@ def main(argv):
         say([ln for ln in core.split("\n") if not ln.startswith("CORE ")],
             lines(graph, "  ISLAND"), lines(missed, "  MISSED-LINK"),
             lines(mla_out, "  MISSED-LINK-ADDED"), lines(wanted, "  WANTED"),
+            lines(wanted, "  WIKILINK "),
             lines(drift, "  DRIFT"), lines(rubber, "  RUBBER-STAMP"), lines(port, "  PORT-"),
             [ln for ln in (vocab or "").split("\n")
              if ln.startswith(("  UNKNOWN-TYPE ", "  UNCHECKABLE-ADDED "))],

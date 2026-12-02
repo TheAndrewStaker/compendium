@@ -10,7 +10,12 @@ A [[name]] is RESOLVED (not wanted) when a tracked page answers to it: its basen
 and hyphens are interchangeable). [[target|display]] reads the target part; anchors
 are ignored. Advisory report, never a gate; exits 0. Standalone:
     python3 hooks/wanted-pages.py [WIKI_ROOT]
-Ends with: WANTED=<distinct names> MENTIONS=<total>
+Ends with: WANTED=<distinct names> MENTIONS=<total> WIKILINKS=<resolved [[...]] links>
+
+A RESOLVED [[name]] is also reported, as WIKILINK: the wiki links existing pages with relative
+markdown links, which GitHub renders, the link checks and orphan accounting follow, and
+merge/split repoints. A [[name]] to an existing page gets none of that (Obsidian's own agent
+skill recommends wikilinks, and editors type them by habit). lint's `wikilinks` budget can gate it.
 """
 import collections
 import os
@@ -34,22 +39,23 @@ def norm(s):
 
 # every name an existing page answers to: basename, title, aliases (inline OR block
 # style, via the shared wikilib.fm_aliases so this never disagrees with lint-core)
-known = set()
+known = {}                     # name -> the page(s) answering to it
 for f in files:
-    known.add(norm(os.path.splitext(os.path.basename(f))[0]))
+    known.setdefault(norm(os.path.splitext(os.path.basename(f))[0]), set()).add(f)
     fmblock = re.match(r"^---\n(.*?)\n---", wikilib.read(KB, f), re.S)
     if not fmblock:
         continue
     m = re.search(r"^title:\s*(.+)$", fmblock.group(1), re.M)
     if m:
-        known.add(norm(m.group(1).strip().strip("'\"")))
+        known.setdefault(norm(m.group(1).strip().strip("'\"")), set()).add(f)
     for a in wikilib.fm_aliases(fmblock.group(1)):
-        known.add(norm(a))
+        known.setdefault(norm(a), set()).add(f)
 
 wikilink = re.compile(r"\[\[([^\]\[]+)\]\]")
 fence = re.compile(r"^\s*(```|~~~)")
 mentions = collections.Counter()
 pages = collections.defaultdict(set)
+resolved = []                  # (page, the [[...]] as written, the page(s) it names)
 for f in files:
     in_fence = False
     for line in wikilib.read(KB, f).split("\n"):
@@ -60,7 +66,10 @@ for f in files:
             continue
         for m in wikilink.finditer(re.sub(r"`[^`]*`", "", line)):
             target = m.group(1).split("|")[0].split("#")[0].strip()
-            if not target or norm(target) in known:
+            if not target:
+                continue
+            if norm(target) in known:
+                resolved.append((f, target, sorted(known[norm(target)])))
                 continue
             mentions[norm(target)] += 1
             pages[norm(target)].add(f)
@@ -71,4 +80,9 @@ for name, n in shown:
     print(f"  WANTED [[{name}]] ({n} mention{'s' if n > 1 else ''}: {where})")
 if len(mentions) > len(shown):
     print(f"  ... {len(mentions) - len(shown)} more (top 20 shown)")
-print(f"WANTED={len(mentions)} MENTIONS={sum(mentions.values())}")
+for f, target, where in resolved:
+    rel = [os.path.relpath(p, os.path.dirname(f) or ".").replace(os.sep, "/") for p in where]
+    hint = (f"write it as a relative link: ({rel[0]})" if len(rel) == 1
+            else f"ambiguous ({', '.join(where)}); link the one meant with a relative link")
+    print(f"  WIKILINK {f} [[{target}]] names an existing page; {hint}")
+print(f"WANTED={len(mentions)} MENTIONS={sum(mentions.values())} WIKILINKS={len(resolved)}")

@@ -21,8 +21,8 @@ type-named folders, versioned in git. File paths are identity; relative links ar
   `archive/` = done, append-only.
 - **Decisions:** a decided record with its rationale goes to `decisions/<name>.md`.
 - **Link, don't duplicate:** one home per fact; link to it.
-- **Links:** relative markdown links ending in `.md`, never absolute paths. An unresolved
-  `[[name]]` marks a page worth writing (`hooks/wanted-pages.py` ranks them).
+- **Links:** relative `.md` links to existing pages, even if a tool suggests `[[wikilinks]]`;
+  `[[name]]` only marks a page not yet written (`hooks/wanted-pages.py` ranks them).
 - **Casing:** landmark files UPPERCASE (`STATE.md`, `KNOWLEDGE.md`); pages lowercase.
 
 ## Alignment
@@ -86,12 +86,11 @@ repairs the mechanical ones. Pin a cleaned advisory with `advisory_budgets` in
 - **Owner:** <your name>
 - **Writing preferences:** <optional>
 - **Wiki root:** this directory (set the plugin's `WIKI_ROOT` to match).
-- **Knowledge routing (topology):** `single-wiki` (everything lands here), `hub-and-spokes` (this
-  wiki is your private hub; a fact whose audience is a team lives in that team's repo, and the hub
-  keeps your view plus a pointer page made with `wiki pointer`), or `shared-wiki`. One home per
-  fact, chosen by audience; pointers, not copies. Agents: if this is unfilled, ask once and record
-  it here and as `topology` in `wiki.config.json`.
+- **Knowledge routing (topology):** `single-wiki`: everything lands here (also `topology` in
+  `wiki.config.json`). Or `hub-and-spokes`: team-audience facts live in the team's repo and this
+  wiki keeps your view plus a `wiki pointer` page; or `shared-wiki`. One home per fact.
 - **Source inbox:** `source_inbox` in `wiki.config.json` (default `~/Downloads`).
-- **Corroboration sources:** where to cross-check claims.
-- **Review gates:** which changes need your sign-off.
+- **Corroboration sources:** the cited originals in `sources/`, then primary sources on the web.
+- **Review gates:** merges/splits, superseding or archiving pages, and reflect/audit proposals
+  need sign-off; routine notes and ingests do not.
 - **Settings** live in `wiki.config.json`; edit that, not the hook scripts.

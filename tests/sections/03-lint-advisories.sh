@@ -100,6 +100,15 @@ wanted=$(python3 "$H/wanted-pages.py" "$W")
 assert "block alias resolves a display wikilink" "0" "$(printf '%s\n' "$wanted" | grep -c 'the gizmo')"
 assert "block alias resolves a plain wikilink" "0" "$(printf '%s\n' "$wanted" | grep -c 'gizmo fw')"
 assert_contains "unknown name still wanted" "WANTED [[missing thing]]" "$wanted"
+assert_contains "a [[link]] to an existing page is reported as WIKILINK" \
+  "WIKILINK notes/gizmo-note.md [[gizmo-fw]] names an existing page; write it as a relative link: (../concepts/gizmo.md)" "$wanted"
+assert_contains "the count is on the summary line" "WIKILINKS=2" "$wanted"
+assert "a [[link]] to a missing page is never a WIKILINK" "0" "$(printf '%s\n' "$wanted" | grep -c 'WIKILINK.*Missing Thing')"
+printf '{"advisory_budgets": {"wikilinks": 0}}\n' > "$W/wiki.config.json"
+out=$(WIKI_LINT_GATE_ONLY=1 bash "$H/lint.sh" "$W" 2>&1); rc=$?
+assert "with the wikilinks budget at 0 the gate refuses" "1" "$rc"
+assert_contains "and names the page and the fix" "WIKILINK notes/gizmo-note.md [[gizmo-fw]]" "$out"
+rm -f "$W/wiki.config.json"
 cat > "$W/concepts/gizmo2.md" <<'EOF'
 ---
 type: concept

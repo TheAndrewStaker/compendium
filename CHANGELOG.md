@@ -23,11 +23,21 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ### Changed
 
-- **Setup asks three fixed questions.** `wiki-setup` asks the same words every run: your name; one
-  yes for git with the commit gate plus the Claude Code `CLAUDE.md` line (these are the product,
-  not extras: without git nothing commits); and whether you also use Codex or Obsidian. Topology
-  defaults to `single-wiki` (`hub-and-spokes` on request); writing style and the source inbox are
-  no longer asked. Its first probe no longer shows a red "failed" on a new machine.
+- **Setup asks fixed questions in one form.** `wiki-setup` asks the same words every run: the
+  location, your name, which tools should know about the wiki (Claude Code recommended, Codex,
+  Obsidian), and whether you want a backup copy elsewhere ("No, this computer only" is the
+  default, with a note that work notes belong only where your employer approves). Git and the
+  commit gate are always set up and commit locally; a remote is added only when you give an
+  address, and `auto_push` stays off unless you ask. `wiki-scaffold --owner` writes your name and
+  the template carries every other default (topology `single-wiki`, corroboration, review gates),
+  so the agent hand-edits nothing. Writing style and the source inbox are not asked. Its first
+  probe no longer shows a red "failed" on a new machine.
+- **Wikilinks to existing pages are flagged.** The contract says links to existing pages are
+  relative markdown links even when another tool (Obsidian's agent skill, for one) suggests
+  `[[wikilinks]]`; `[[name]]` stays the marker for a page not yet written (`WANTED`). A `[[name]]`
+  that resolves to an existing page is reported as `WIKILINK` with the relative link to use (or
+  the candidates, when ambiguous), counted by the new `wikilinks` budget, which a new wiki's
+  template sets to 0: GitHub does not render wikilinks and the link checks do not follow them.
 - **One writing rule instead of a voice choice.** The template `AGENTS.md` tells agents to write
   pages "to be reread cold": concise but self-contained, terms defined, why as well as what, no
   reliance on the session that wrote them. The old "Owner / voice" answer was read by nothing.

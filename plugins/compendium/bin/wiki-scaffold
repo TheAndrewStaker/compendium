@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """wiki-scaffold: the deterministic part of wiki-setup (Steps 3 and 4).
 
-    wiki-scaffold <wiki-root>
+    wiki-scaffold <wiki-root> [--owner NAME]
 
 Create-only: copies templates/tree into the wiki root, never overwriting a file that exists,
 renames the template `gitignore` to `.gitignore`, stamps `timestamp:` to today on the pages it
-created, then runs `wiki-vendor --install`. Git, wiring the AGENTS.md contract and Obsidian stay
-consent steps in the skill. Prints one line per created file and a final `SCAFFOLD created=<n>`.
+created, writes --owner into the KNOWLEDGE.md it created (the template carries every other
+setup default, so the agent hand-edits nothing), then runs `wiki-vendor --install`. Git, wiring
+the AGENTS.md contract and Obsidian stay consent steps in the skill. Prints one line per created
+file and a final `SCAFFOLD created=<n>`.
 """
 import datetime
 import os
@@ -21,10 +23,19 @@ STAMPED = {"KNOWLEDGE.md", "STATE.md", "ROADMAP.md"}
 
 
 def main(argv):
-    if len(argv) != 2 or argv[1].startswith("-"):
+    owner = None
+    args = list(argv[1:])
+    if "--owner" in args:
+        i = args.index("--owner")
+        if i + 1 >= len(args) or not args[i + 1].strip():
+            print("wiki-scaffold: --owner needs a name", file=sys.stderr)
+            return 2
+        owner = " ".join(args[i + 1].split())
+        del args[i:i + 2]
+    if len(args) != 1 or args[0].startswith("-"):
         print(__doc__.strip().splitlines()[2].strip(), file=sys.stderr)
         return 2
-    wiki = os.path.abspath(os.path.expanduser(argv[1]))
+    wiki = os.path.abspath(os.path.expanduser(args[0]))
     os.makedirs(wiki, exist_ok=True)
     today = datetime.date.today().isoformat()
     created = 0
@@ -41,6 +52,8 @@ def main(argv):
                 with open(dst, encoding="utf-8") as fh:
                     text = fh.read()
                 text = re.sub(r"^timestamp: .*$", f"timestamp: {today}", text, count=1, flags=re.M)
+                if name == "KNOWLEDGE.md" and owner:
+                    text = text.replace("- **Owner:** <your name>", f"- **Owner:** {owner}", 1)
                 with open(dst, "w", encoding="utf-8", newline="\n") as fh:
                     fh.write(text)
             print(f"created {os.path.relpath(dst, wiki)}")

@@ -22,7 +22,7 @@ never a bare `python3`: the launcher finds a real Python 3 on macOS, Linux and W
   else writes to `sources/`. A file over `large_file_mb` goes to the gitignored `sources-media/`
   with `--media` (it moves the file; ask first), and its text is staged instead.
 - **A subagent's report becomes a page first**; link it from where the work is tracked.
-- **Follow `KNOWLEDGE.md`:** `type:` frontmatter, relative links, link instead of duplicating,
+- **Follow `KNOWLEDGE.md`:** `type:` frontmatter, relative links (never `[[wikilinks]]` to existing pages), link instead of duplicating,
   supersede instead of deleting.
 
 Extensions add their own rules below, between their marker lines; their setup maintains them.

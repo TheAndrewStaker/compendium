@@ -2,8 +2,9 @@
 name: wiki-setup
 description: >-
   One-time scaffolding of a knowledge wiki after installing the plugin: create the wiki
-  directory from templates, install the deterministic lint gate, and (with confirmation)
-  git-init, wire the agent contract (AGENTS.md) into Claude Code and Codex, and configure Obsidian. Consent-first and
+  directory from templates, install the deterministic lint gate, git-init with local commits
+  (a remote only if the user gives one), and (with confirmation) wire the agent contract
+  (AGENTS.md) into Claude Code and Codex, and configure Obsidian. Consent-first and
   entry-path aware — never annexes an existing config directory. Use right after installing
   the plugin, or when the user says "set up the wiki", "initialize my wiki", "scaffold a wiki".
 ---
@@ -58,36 +59,34 @@ default** — this skill must be safe to run against a directory that already ho
   overwrite an existing file; list what you would add and confirm before each git/CLAUDE.md action.
 - **Already a wiki** (has `KNOWLEDGE.md`) → this is a re-run: only fill gaps, idempotently.
 
-## Step 3 — Scaffold the tree (create-only)
-Run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/wiki-python.sh" "${CLAUDE_PLUGIN_ROOT}/bin/wiki-scaffold" <wiki>`. It copies `templates/tree/` into the wiki
-root, **skipping any file that already exists**, renames the template `gitignore` to `.gitignore`, stamps
-`timestamp:` in the `KNOWLEDGE.md`/`STATE.md`/`ROADMAP.md` it created to today (so a fresh wiki isn't born
-stale), and performs Step 4. Show the user its `created` lines.
+## Step 3 — Ask, then scaffold (create-only)
+**Ask exactly these questions, in ONE form together with Step 1's location question, worded as
+written** (the same every run; a new user should never meet an improvised choice):
+1. **"What should I call you in the wiki?"** (free text) → passed to `wiki-scaffold --owner`.
+2. **"Which of your tools should know about the wiki?"** (multi-select): "Claude Code
+   (Recommended)" (one line in `~/.claude/CLAUDE.md` so every session consults the wiki), "Codex"
+   (a copy of the wiki's rules in `~/.codex/AGENTS.md`), "Obsidian" (link settings so links work
+   in Obsidian too). Unticking Claude Code means sessions will not consult the wiki: say so.
+   (Steps 6, 7.)
+3. **"Your wiki is saved on this computer only. Do you want a backup copy somewhere else?"**
+   Options: "No, this computer only (Default)" / "Yes, I have a private git address for it" /
+   "Not sure yet". Description under the Yes option: "Only a place you're allowed to keep these
+   notes. Work notes belong somewhere your employer approves, and whoever runs that place can read
+   them." (Step 5.)
 
-**Ask exactly these questions, in one form, worded as written** (the same every run; a new user
-should never meet an improvised choice):
-1. **"What should I call you in the wiki?"** (free text) → `Owner:` in KNOWLEDGE.md.
-2. **"I'll set up git with the commit check, and add one line to your Claude Code instructions
-   (`~/.claude/CLAUDE.md`) so every session knows about the wiki. OK?"** Options: "Yes
-   (Recommended)" / "Not now". These are the product, not extras: without git, auto-commit does
-   nothing and the gate never runs; without the line, sessions do not consult the wiki. On "Not
-   now", say exactly that, and that re-running setup adds them later. (Steps 5 and 6.)
-3. **"Do you also use either of these?"** (multi-select, none is fine): "Codex" (a copy of the wiki's
-   rules in `~/.codex/AGENTS.md`), "Obsidian" (link settings so links work in Obsidian too). (Steps 6, 7.)
+Then run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/wiki-python.sh" "${CLAUDE_PLUGIN_ROOT}/bin/wiki-scaffold" <wiki> --owner "<name>"`.
+It copies `templates/tree/` into the wiki root, **skipping any file that already exists**, renames
+the template `gitignore` to `.gitignore`, stamps `timestamp:` to today, writes the owner's name,
+and performs Step 4. Show the user its `created` lines.
 
-Do not ask about writing style: the contract's "reread cold" rule covers it, and `Writing
-preferences` in KNOWLEDGE.md takes any override the user volunteers. Do not ask about a source
-inbox: `source_inbox` defaults to `~/Downloads` in `wiki.config.json`.
-
-Fill the rest of "Local configuration" with defaults, and say so in the report:
-- **Topology `single-wiki`** in the prose and as `topology` in `wiki.config.json`. Mention once:
-  "If you keep team docs in team repos, say 'use hub-and-spokes': this wiki then keeps your view
-  plus a pointer, and team facts go to the team's repo." Only on request: `hub-and-spokes`, or
-  `shared-wiki` (several maintainers; set `auto_commit: false` unless they accept automated commits).
-- **Corroboration:** the cited originals in `sources/`, then primary sources on the web.
-- **Review gates:** merges/splits, superseding or archiving pages, and reflect/audit proposals need
-  sign-off; routine notes and ingests do not.
-Keep `auto_push: false` unless the user explicitly opts into network writes.
+**Edit nothing else by hand.** The template already holds every other default: topology
+`single-wiki`, corroboration (cited originals in `sources/`, then primary sources on the web),
+review gates, `source_inbox`, `auto_push: false`. Do not ask about writing style (the contract's
+"reread cold" rule covers it; `Writing preferences` in KNOWLEDGE.md takes an override the user
+volunteers) or a source inbox. Say in the report: "If you keep team docs in team repos, say 'use
+hub-and-spokes': this wiki then keeps your view plus a pointer, and team facts go to the team's
+repo." Only on request: `hub-and-spokes`, or `shared-wiki` (several maintainers; set `auto_commit:
+false` unless they accept automated commits), in both the prose and `wiki.config.json`.
 
 ## Step 4 — Install the wiki's own lint + search scripts
 `wiki-scaffold` already ran `bash "${CLAUDE_PLUGIN_ROOT}/hooks/wiki-python.sh" "${CLAUDE_PLUGIN_ROOT}/bin/wiki-vendor" --install <wiki>`. It copies the deterministic
@@ -110,12 +109,22 @@ and what to run first, typically an add-on's setup for features the wiki's old e
 follow that message, and use `--force-core-only` only when the user decides to drop the feature.
 A `VENDOR-ORPHAN` line names an engine file that was edited locally and kept: show it to the user.
 
-## Step 5 — git + the gate (question 2)
-On yes: `git init` (if not already a repo), `git config core.hooksPath hooks`, and make the initial
-commit yourself (`git add -A && git commit`). In an ADOPT directory, show the user exactly what the
-commit holds first. On "Not now", the wiki still works, but nothing is committed or checked.
+## Step 5 — git, the gate, and the backup (question 3)
+Git is not optional: history and the commit gate are the product, and the commits stay on this
+computer. `git init` (if not already a repo), `git config core.hooksPath hooks`, and make the
+initial commit yourself (`git add -A && git commit`). In an ADOPT directory only, show the user
+exactly what the commit holds and confirm first.
 
-## Step 6 — Wire the agent contract (questions 2 and 3, idempotent)
+Backup (question 3):
+- **No / Not sure yet:** add no remote. Say once in the report: "No backup: if this computer is
+  lost, so is the wiki. Re-run setup to add one."
+- **Yes:** ask for the address and show it back, then `git remote add origin <url>` and
+  `git push -u origin HEAD` (the upstream is what auto-push needs). Then ask: "Back up
+  automatically after each change?" → "Yes" sets `auto_push: true` in `wiki.config.json`;
+  "No, I'll push myself (Default)" leaves it `false`. Never create a repository or choose a host
+  for the user.
+
+## Step 6 — Wire the agent contract (question 2, idempotent)
 This is what makes the wiki non-inert: without it, no session knows to consult the wiki. The contract is
 one file, `<wiki>/AGENTS.md` (scaffolded in Step 3). The user's harness instructions point at it; they do
 not hold their own copy. Write, for each harness the user said yes to, a block between the lines
@@ -131,7 +140,7 @@ not hold their own copy. Write, for each harness the user said yes to, a block b
 Write only between the markers: create the file if it is missing, replace an existing block, never touch
 anything outside it.
 
-## Step 7 — Obsidian config (question 3)
+## Step 7 — Obsidian config (question 2)
 If the user uses Obsidian: set `.obsidian/app.json` so "Use [[Wikilinks]]" is OFF and new links are
 relative-path (load-bearing for cross-tool clickability). Optional; blocks nothing.
 

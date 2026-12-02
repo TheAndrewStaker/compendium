@@ -68,11 +68,24 @@ rm -rf "$WB"
 echo "--- setup asks the same fixed questions every run; the template carries the rules ---"
 S="$CORE/skills/wiki-setup/SKILL.md"
 assert_contains "setup asks the name in fixed words" '"What should I call you in the wiki?"' "$(cat "$S")"
-assert_contains "git and the Claude Code line are one question" "I'll set up git with the commit check, and add one line" "$(cat "$S")"
-assert_contains "Codex and Obsidian are one optional question" '"Do you also use either of these?"' "$(cat "$S")"
+assert_contains "the tools question is one multi-select" '"Which of your tools should know about the wiki?"' "$(cat "$S")"
+assert_contains "the backup question is fixed, local-only by default" '"No, this computer only (Default)"' "$(cat "$S")"
+assert_contains "the backup question warns about where work notes may go" "Work notes belong somewhere your employer approves" "$(cat "$S")"
+assert_contains "git is not a question" "Git is not optional" "$(cat "$S")"
+assert_contains "setup never creates a repo or picks a host" "Never create a repository or choose a host" "$(cat "$S")"
 assert_contains "writing style is not asked" "Do not ask about writing style" "$(cat "$S")"
-assert_contains "the source inbox is not asked" "Do not ask about a source" "$(cat "$S")"
-assert_contains "topology defaults to single-wiki" "**Topology \`single-wiki\`**" "$(cat "$S")"
+assert_contains "the source inbox is not asked" "or a source inbox" "$(cat "$S")"
+assert_contains "the agent hand-edits nothing after scaffolding" "Edit nothing else by hand." "$(cat "$S")"
+assert_contains "topology defaults to single-wiki in the template config" '"topology": "single-wiki"' "$(cat "$CORE/templates/tree/wiki.config.json")"
+assert_contains "the template config keeps auto_push off" '"auto_push": false' "$(cat "$CORE/templates/tree/wiki.config.json")"
+SW=$(mktemp -d)
+bash "$CORE/hooks/wiki-python.sh" "$CORE/bin/wiki-scaffold" "$SW/w" --owner "  Sam   Q " >/dev/null 2>&1
+assert_contains "wiki-scaffold --owner writes the name" "- **Owner:** Sam Q" "$(cat "$SW/w/KNOWLEDGE.md")"
+assert "the scaffolded KNOWLEDGE.md has no placeholders left but writing preferences" "1" \
+  "$(sed -n '/^## Local configuration/,$p' "$SW/w/KNOWLEDGE.md" | grep -c '<[a-z ]*>')"
+bash "$CORE/hooks/wiki-python.sh" "$CORE/bin/wiki-scaffold" "$SW/w2" --owner >/dev/null 2>&1; rc=$?
+assert "--owner with no name is refused" "2" "$rc"
+rm -rf "$SW"
 assert_contains "the first probe never reports a red failure" "probe so that every command exits 0" "$(cat "$S")"
 assert_contains "the contract carries the reread-cold rule" "Write pages to be reread cold." "$(cat "$CORE/templates/tree/AGENTS.md")"
 assert_contains "the contract says only stage-source writes sources/" "nothing
