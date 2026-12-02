@@ -10,8 +10,8 @@
   "userConfig": {
     "WIKI_ROOT": {
       "type": "string",
-      "title": "Wiki root",
-      "description": "Leave empty to use ~/wiki (recommended; setup creates it). Only enter a path if your wiki already lives somewhere else. Not your project or Claude Code folder.",
+      "title": "Wiki folder (optional, press Enter to skip)",
+      "description": "Most people leave this empty. Your wiki will be created at ~/wiki when you tell Claude \"set up my wiki\". Only type a path here if you already have a wiki somewhere else.",
       "default": "~/wiki",
       "required": false
     }
