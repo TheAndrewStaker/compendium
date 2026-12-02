@@ -15,7 +15,7 @@ is the **Ingest** paragraph in the wiki's `KNOWLEDGE.md` — read it first and f
 This skill only adds the **acquisition** specifics for web/PDF/book sources; the filing (synthesis page,
 index, linked pages, decisions, cross-links, the git-commit = log entry) is defined by the contract.
 
-**Wiki root.** The configured root is `${user_config.WIKI_ROOT}`. If that still reads as a placeholder (no root configured, or a harness that does not fill it in), use `$WIKI_ROOT`, else `~/wiki`. The shell does not carry the configured value, so in the commands below `$WIKI_ROOT` stands for this path: write the path itself into each command. Run Python scripts through `hooks/wiki-python.sh` exactly as written below, never a bare `python3`: the launcher finds a real Python 3 on macOS, Linux and Windows (where `python3` may be the Microsoft Store stub).
+**Wiki root.** The configured root is `${user_config.WIKI_ROOT}`. If that is empty or still reads as a placeholder (no root configured, or a harness that does not fill it in), use `$WIKI_ROOT`, else `~/wiki`. The shell does not carry the configured value, so in the commands below `$WIKI_ROOT` stands for this path: write the path itself into each command. Run Python scripts through `hooks/wiki-python.sh` exactly as written below, never a bare `python3`: the launcher finds a real Python 3 on macOS, Linux and Windows (where `python3` may be the Microsoft Store stub).
 
 > Accuracy over speed — synthesis pages are treated as reference; a wrong fact is worse than a missing one.
 

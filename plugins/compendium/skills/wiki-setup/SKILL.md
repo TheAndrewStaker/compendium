@@ -14,7 +14,7 @@ Turn a fresh install into a working wiki. **Every mutation of pre-existing state
 default** — this skill must be safe to run against a directory that already holds the user's files.
 
 ## Step 1 — Resolve and confirm the wiki root
-- The configured root is `${user_config.WIKI_ROOT}`. If that still reads as a placeholder (no root configured,
+- The configured root is `${user_config.WIKI_ROOT}`. If that is empty or still reads as a placeholder (no root configured,
   or a harness that does not fill it in), use `$WIKI_ROOT`, else `~/wiki`. Expand a leading `~`. The shell does
   not carry the configured value: write the path itself into every command. Run Python scripts through `hooks/wiki-python.sh` exactly as written below, never a bare `python3`: the launcher finds a real Python 3 on macOS, Linux and Windows (where `python3` may be the Microsoft Store stub).
 - **Check for an existing wiki in four places only, never a search:** the configured root above,

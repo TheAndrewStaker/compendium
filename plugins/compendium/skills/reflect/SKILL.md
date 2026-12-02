@@ -15,7 +15,7 @@ deterministic `lint.sh` cannot do. It is **scoped** (never the whole wiki) and *
 edits to a dated reflection-log note and changes **nothing** until the user confirms. No model writes to the
 wiki on a hook; git is the audit trail. See the Staleness policy in the wiki's `KNOWLEDGE.md`.
 
-**Wiki root.** The configured root is `${user_config.WIKI_ROOT}`. If that still reads as a placeholder (no root configured, or a harness that does not fill it in), use `$WIKI_ROOT`, else `~/wiki`. The shell does not carry the configured value, so in the commands below `$WIKI_ROOT` stands for this path: write the path itself into each command. Run Python scripts through `hooks/wiki-python.sh` exactly as written below, never a bare `python3`: the launcher finds a real Python 3 on macOS, Linux and Windows (where `python3` may be the Microsoft Store stub). Run the scripts from `$WIKI_ROOT/hooks/`.
+**Wiki root.** The configured root is `${user_config.WIKI_ROOT}`. If that is empty or still reads as a placeholder (no root configured, or a harness that does not fill it in), use `$WIKI_ROOT`, else `~/wiki`. The shell does not carry the configured value, so in the commands below `$WIKI_ROOT` stands for this path: write the path itself into each command. Run Python scripts through `hooks/wiki-python.sh` exactly as written below, never a bare `python3`: the launcher finds a real Python 3 on macOS, Linux and Windows (where `python3` may be the Microsoft Store stub). Run the scripts from `$WIKI_ROOT/hooks/`.
 
 ## Phase A — PROPOSE (no page edits)
 

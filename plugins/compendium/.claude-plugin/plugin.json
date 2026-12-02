@@ -11,7 +11,7 @@
     "WIKI_ROOT": {
       "type": "string",
       "title": "Wiki root",
-      "description": "The folder that holds (or will hold) your wiki. Keep ~/wiki unless your wiki already lives somewhere else; the wiki-setup skill creates the folder. Not your project or Claude Code folder.",
+      "description": "Leave empty to use ~/wiki (recommended; setup creates it). Only enter a path if your wiki already lives somewhere else. Not your project or Claude Code folder.",
       "default": "~/wiki",
       "required": false
     }
