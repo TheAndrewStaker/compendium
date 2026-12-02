@@ -131,7 +131,8 @@ if staged:
     changed, target_hash, old_ref, new_ref = staged, None, "HEAD", ""
 else:
     r = sh("git", "diff", "--name-only", "--no-renames", "HEAD~1..HEAD")
-    changed = [f for f in r.stdout.splitlines() if f] if r.returncode == 0 else []
+    changed = [f for f in r.stdout.splitlines() if f] \
+        if r.returncode == 0 and not wikilib.head_is_migration(KB) else []   # no date bumped
     target_hash = sh("git", "rev-parse", "HEAD").stdout.strip() or None
     old_ref, new_ref = "HEAD~1", "HEAD"
 

@@ -43,14 +43,21 @@ EOF
   printf -- '- [A](a.md)\n' > "$w/initiatives/index.md"
   printf -- '---\ntype: initiative\ntitle: A\ntimestamp: 2026-01-01\nassignment_kind: self\nassignment_status: active\nnext: ship it\nwaiting_on: none\n---\nbody [i](index.md)\n' > "$w/initiatives/a.md"
   printf '/.auto-commit-failed\n/.push-failed\n__pycache__/\n' > "$w/.gitignore"
+  # Drift on, and the wiki last edited days after its pages' dates: a migration commit that
+  # counted as an edit would make every page drift (it once did, on 235 real pages).
+  python3 -c "import json,os,sys; p=sys.argv[1]; c=json.load(open(p)) if os.path.isfile(p) else {}; c['timestamp_drift_days']=30; json.dump(c,open(p,'w'),indent=2)" "$w/wiki.config.json"
   git -C "$w" init -q; git -C "$w" config user.name t; git -C "$w" config user.email t@t
   git -C "$w" config core.hooksPath hooks
-  git -C "$w" add -A; git -C "$w" commit -qm "wiki on the old engine" --no-verify
+  git -C "$w" add -A
+  GIT_AUTHOR_DATE=2026-02-05T12:00:00 GIT_COMMITTER_DATE=2026-02-05T12:00:00 \
+    git -C "$w" commit -qm "wiki on the old engine" --no-verify
 }
+drift() { python3 "$CORE/hooks/timestamp-drift.py" "$1" | sed -n 's/^DRIFT=//p'; }
 
 migrate() { # migrate <label> <ref>
   local label=$1 ref=$2 w out
   w="$(mktemp -d)/wiki"; build "$ref" "$w"
+  local drift0; drift0=$(drift "$w")
   out=$(M check "$w" 2>&1)
   assert_contains "[$label] check names the work-tracking step" "set up worktrack" "$out"
   M start "$w" >/dev/null 2>&1
@@ -67,6 +74,9 @@ migrate() { # migrate <label> <ref>
   [ "$rc" = 0 ] || printf '%s\n' "$out" | grep -E '^\| |^- ' | head -20
   assert_contains "[$label] the Windows path survives as one source" 'resource: "C:\\dev\\other-repo\\docs\\NOTES.md"' \
     "$(cat "$w/concepts/a.md")"
+  assert "[$label] the migration commits are not edits: drift unchanged" "$drift0" "$(drift "$w")"
+  assert "[$label] the last-commit checks skip a migration commit" "NEIGHBORS=0 RUBBER-STAMP=0" \
+    "$(python3 "$CORE/hooks/neighbor-scope.py" "$w" | tail -1) $(python3 "$CORE/hooks/rubber-stamp.py" "$w" | tail -1)"
   assert "[$label] no legacy key is left" "0" "$(grep -rlE '^(timestamp|reviewed|synthesized_from):' "$w/concepts" | wc -l | tr -d ' ')"
   rm -rf "$(dirname "$w")"
 }

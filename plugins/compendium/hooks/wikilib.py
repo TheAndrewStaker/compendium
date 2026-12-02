@@ -148,6 +148,18 @@ STABLE_API = (
 )
 
 
+# wiki-migrate's own commits: they rename frontmatter keys on every page and change no claim, so
+# checks that judge "the last commit" or "the last real edit" must not count them.
+MIGRATE_COMMIT_RE = re.compile(r"^Migrate: (refresh the vendored engine|frontmatter to OKF)")
+
+
+def head_is_migration(kb):
+    """True when HEAD is one of wiki-migrate's commits (see MIGRATE_COMMIT_RE)."""
+    r = subprocess.run(["git", "log", "-1", "--format=%s"], cwd=kb, capture_output=True,
+                       text=True, encoding="utf-8", errors="replace")
+    return bool(MIGRATE_COMMIT_RE.search(r.stdout.strip()))
+
+
 def own_wiki():
     """The wiki this copy is vendored into, if any: <wiki>/{bin,hooks}/<this file>."""
     own = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

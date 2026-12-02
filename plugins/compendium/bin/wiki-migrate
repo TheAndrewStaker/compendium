@@ -48,7 +48,8 @@ import wikilib  # noqa: E402
 FM = re.compile(r"\A---\n(.*?)\n---\n?", re.S)
 ENGINE_DIRS = ("hooks/", "bin/", ".wiki/")
 LANDMARKS = {"AGENTS.md", "STATE.md"}          # setup inserts marked sections into these
-HARD = ("broken", "unresolved", "badyaml")       # lint counters that fail a commit
+HARD = ("broken-links", "unresolved", "bad-yaml")  # lint summary counters that fail a commit
+NOT_COMPARED = ("vendor", "external")             # the engine itself changed; network-dependent
 RECORD = "compendium-migrate"                    # in the git dir: base sha, then the report
 
 
@@ -252,9 +253,11 @@ def snapshot(kb, ref, dest):
 
 
 def counters(root):
-    out = py(os.path.join(HOOKS, "lint-core.py"), root, cwd=root).stdout
-    line = next((l for l in out.splitlines() if l.startswith("CORE ")), "")
-    return {k: int(v) for k, v in re.findall(r"(\w+)=(\d+)", line)}
+    """Every counter on the full lint's summary line (core and advisory checks alike), so a
+    migration that moves any of them, drift included, shows in the report."""
+    out = py(os.path.join(HOOKS, "lint.py"), root, cwd=root).stdout
+    line = re.sub(r"\x1b\[[0-9;]*m", "", next((l for l in out.splitlines() if "== summary ==" in l), ""))
+    return {k: int(v) for k, v in re.findall(r"([\w-]+):(\d+)(?![\d/])", line) if k not in NOT_COMPARED}
 
 
 def check_bodies(kb, base, files):
@@ -350,10 +353,14 @@ def cmd_verify(kb, base, max_lint):
         t0 = time.time()
         cb, ch = counters(bdir), counters(hdir)
         lint_s = (time.time() - t0) / 2
-        rose = [f"{k}: {cb.get(k, 0)} -> {ch[k]}" for k in HARD if ch.get(k, 0) > cb.get(k, 0)]
+        # A migration changes no claim, so no counter may rise: advisory ones included (a rise
+        # in drift is how the migration commit once made 235 pages look edited). A counter the
+        # old engine did not report has no baseline and is only listed.
+        rising = [k for k in sorted(set(ch)) if (k in cb or k in HARD) and ch[k] > cb.get(k, 0)]
+        rose = [f"{k}: {cb.get(k, 0)} -> {ch[k]}" for k in rising]
         moved = [f"{k}: {cb.get(k, '-')} -> {ch.get(k, '-')}" for k in sorted(set(cb) | set(ch))
-                 if cb.get(k) != ch.get(k) and k not in HARD]
-        row("lint", not rose, "no hard-failure counter rose" + (f"; changed: {', '.join(moved)}" if moved
+                 if cb.get(k) != ch.get(k) and k not in rising]
+        row("lint", not rose, "no lint counter rose" + (f"; changed: {', '.join(moved)}" if moved
                                                                  else "; every counter equal"), rose)
         refused, accepted, log = check_gate(hdir)
         row("gate", refused and accepted, f"broken link refused: {'yes' if refused else 'NO'}; "
@@ -364,7 +371,7 @@ def cmd_verify(kb, base, max_lint):
         skipped = [l for l in r.stderr.splitlines() if l.startswith("SKIPPED ")]
         row("export", r.returncode == 0, (r.stdout.strip() or r.stderr.strip()[-300:])
             + f"; {warns} OKF warnings; {len(skipped)} page(s) skipped", skipped)
-        row("timing", not max_lint or lint_s <= max_lint, f"core lint {lint_s:.1f}s on {len(head_files)} pages"
+        row("timing", not max_lint or lint_s <= max_lint, f"full lint {lint_s:.1f}s on {len(head_files)} pages"
             + (f" (limit {max_lint}s)" if max_lint else ""))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

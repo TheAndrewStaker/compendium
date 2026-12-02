@@ -72,7 +72,7 @@ if rng:
 else:
     changed = git_names("diff", "--cached", "--name-only")
     diff_args = ["diff", "-w", "--cached"]
-    if not changed:
+    if not changed and not wikilib.head_is_migration(KB):   # a key rename changes no claim
         changed = git_names("diff", "--name-only", "HEAD~1..HEAD")
         diff_args = ["diff", "-w", "HEAD~1..HEAD"]
 changed = set(changed)

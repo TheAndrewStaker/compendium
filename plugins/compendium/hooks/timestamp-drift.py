@@ -32,6 +32,7 @@ KB = wikilib.resolve_root(sys.argv[1] if len(sys.argv) > 1 else None)
 cfg = wikilib.load_config(KB)
 DRIFT_DAYS = int(cfg.get("timestamp_drift_days", 0) or 0)
 EXEMPT_RE = re.compile(cfg.get("drift_exempt_commit_pattern", "session auto-save"), re.I)
+MIGRATE_RE = wikilib.MIGRATE_COMMIT_RE   # a key rename on every page is not a content edit
 
 drift = 0
 issues = []
@@ -51,7 +52,7 @@ if DRIFT_DAYS > 0:
     for line in out.split("\n"):
         if line.startswith("@@"):
             date, _, subject = line[2:].partition("\x1f")
-            exempt = bool(EXEMPT_RE.search(subject))
+            exempt = bool(EXEMPT_RE.search(subject) or MIGRATE_RE.search(subject))
             continue
         path = line.strip()
         if not path or exempt or date is None:

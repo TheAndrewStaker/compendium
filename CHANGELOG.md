@@ -29,6 +29,12 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
   every key, date and source kept; lint counters; the gate refuses a broken link and accepts a
   clean edit; the OKF export; lint time) with a PASS/FAIL report. Section 41 migrates a wiki
   built on each of five engine eras, back to July 2026, and checks a tampered migration fails.
+  `verify` compares every counter on the full lint summary and fails if any rises.
+- **Fix: the migration's own commits counted as edits.** On the first real migration (269
+  pages), drift rose from 11 to 246 and the first lint took 38 s, because drift, neighbor-scope
+  and rubber-stamp read "last commit" as the 257-page key rename. wiki-migrate's commits are
+  now recognised (`wikilib.MIGRATE_COMMIT_RE`): drift skips them, and the two last-commit
+  checks treat them as no change, as they already did for frontmatter-only edits. Lint: 4.9 s.
 - **Fix: a wiki vendored before `VENDOR.manifest` could not set up work tracking.**
   `worktrack setup --stage` needed the refreshed core, and the refresh refused until `--stage`
   ran. `--stage` now reads core defaults from the installed core plugin when the wiki's engine
