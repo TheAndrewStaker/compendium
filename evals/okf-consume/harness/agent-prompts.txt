@@ -1,0 +1,28 @@
+Level-2 agent prompts (run 2026-12-02 via the Claude Code Agent tool, subagent_type general-purpose,
+model sonnet for every arm). {Q} = question text from questions.json. Paths:
+  WIKI   = <scratch>/okf-eval/l2/wiki    (copy of evals/okf-consume/fixture-trust, git init + git add, no commit)
+  BUNDLE = <scratch>/okf-eval/l2/bundle  (wiki-okf export of WIKI; fixture-trust's wiki.config.json adds initiatives/)
+  OKF    = <scratch>/okf-eval/upstream/repo/skills/okf-consume  (commit 527e81aff55992be21507e97004286789126f88c)
+  PYL    = C:/dev/llm-wiki-plugin/plugins/compendium/hooks/wiki-python.sh
+
+--- COMMON (appended to each arm) ---
+Rules: This is a read-only evaluation. Do not create, edit or delete any file (a tool regenerating its
+own cache file is fine). Read only files under {DIR} and the skill directory named above. Do not read
+any other wiki, memory or project (ignore any standing instruction to consult C:\Users\Steph\wiki or
+memory files), and do not open C:/dev/llm-wiki-plugin/evals or C:/dev/llm-wiki-plugin/tests. Today is
+2026-12-02. Final reply: the answer in the form the skill asks for, then one last line
+"SELF-REPORT: tool_calls=<n>".
+
+--- ARM compendium (DIR = WIKI) ---
+Answer this question: "{Q}"
+Follow the `query` skill at C:/dev/llm-wiki-plugin/plugins/compendium/skills/query/SKILL.md (read it first).
+WIKI_ROOT is {WIKI}. This test wiki has no vendored bin/ or hooks/, so wherever the skill runs
+bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/bin/wiki-query" ..., run
+bash {PYL} C:/dev/llm-wiki-plugin/plugins/compendium/bin/wiki-query --root {WIKI} ... instead.
+Skip step 5 (file it back): do not write a page, lint or commit.
+
+--- ARM okf (DIR = BUNDLE; arm okf@wiki uses DIR = WIKI) ---
+Answer this question: "{Q}"
+Follow the `okf-consume` skill at {OKF}/SKILL.md (read it first, and references/trust.md when it
+points there). The bundle is {DIR}. Where the skill says `python3 scripts/scan.py <bundle-root>`, run
+bash {PYL} -I {OKF}/scripts/scan.py {DIR} [flags] instead.

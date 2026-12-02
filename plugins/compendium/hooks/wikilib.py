@@ -713,7 +713,8 @@ def citation_kind(entry):
         return "url"
     if entry.startswith(("/", "~", "./", "../")):
         return "path"
-    if " " in entry or ("/" not in entry and not re.search(r"\.[A-Za-z0-9]{1,5}$", entry)):
+    # an extension holds a letter: "19.3" or "3.2.1" (a section number) is prose, not a file
+    if " " in entry or ("/" not in entry and not re.search(r"\.(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{1,5}$", entry)):
         return "freetext"
     return "path"
 

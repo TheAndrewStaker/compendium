@@ -1,0 +1,1 @@
+okf-consume upstream: https://github.com/open-knowledge-format/open-knowledge-format @ 527e81aff55992be21507e97004286789126f88c (shallow clone 2026-12-02); compendium repo HEAD 011e6107148e67c21949d233cb6f0e3a2301c507 (working tree had unrelated edits to README.md and templates/tree/KNOWLEDGE.md)

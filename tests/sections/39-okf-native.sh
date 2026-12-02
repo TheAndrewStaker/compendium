@@ -14,6 +14,8 @@ print(w.changed_on(fm), w.verified_on(fm), w.checked_on(fm))
 legacy = 'synthesized_from: [../a.md, https://b]\ntimestamp: 2025-01-01\nreviewed: 2025-02-02'
 print(w.fm_sources(legacy), w.changed_on(legacy), w.verified_on(legacy))
 print(w.changed_on('generated:\n  by: x\n  at: 2026-03-04\ntitle: t'))
+print(w.fm_sources('synthesized_from: "Manual sections 3.2.1, 19.3, 19.8.3.3 + forum thread"'))
+print(w.fm_sources('synthesized_from: ../a.md, notes.txt, https://b.c'))
 PY
 )
 assert_contains "sources: every entry's resource, free text kept" \
@@ -21,6 +23,9 @@ assert_contains "sources: every entry's resource, free text kept" \
 assert_contains "generated.at and the newest verified[].at" "2026-12-01 2026-12-02 2026-12-02" "$r"
 assert_contains "legacy keys still read" "['../a.md', 'https://b'] 2025-01-01 2025-02-02" "$r"
 assert_contains "a block-mapping generated reads" "2026-03-04" "$r"
+assert_contains "section numbers in a citation are not split off as files" \
+  "['Manual sections 3.2.1, 19.3, 19.8.3.3 + forum thread']" "$r"
+assert_contains "comma-separated locators still split" "['../a.md', 'notes.txt', 'https://b.c']" "$r"
 
 OW="$(mktemp -d)/wiki"
 mkdir -p "$OW/concepts"

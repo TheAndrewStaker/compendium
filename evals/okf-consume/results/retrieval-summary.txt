@@ -1,0 +1,28 @@
+k=5; MRR is MRR@5 (0 when the expected page is not in the top 5)
+
+system                                       base24            base+para32       paraphrase-all12
+compendium@W                      R=0.958 MRR=0.910      R=0.812 MRR=0.760      R=0.538 MRR=0.449
+okf-phrase@W                      R=0.167 MRR=0.104      R=0.125 MRR=0.078      R=0.000 MRR=0.000
+okf-terms@W                       R=0.958 MRR=0.885      R=0.844 MRR=0.753      R=0.615 MRR=0.468
+okf-index@W                       R=0.958 MRR=0.885      R=0.844 MRR=0.768      R=0.615 MRR=0.506
+compendium@Bdef                   R=0.833 MRR=0.792      R=0.688 MRR=0.641      R=0.462 MRR=0.385
+okf-phrase@Bdef                   R=0.167 MRR=0.104      R=0.125 MRR=0.078      R=0.000 MRR=0.000
+okf-terms@Bdef                    R=0.833 MRR=0.760      R=0.719 MRR=0.648      R=0.538 MRR=0.442
+okf-index@Bdef                    R=0.833 MRR=0.760      R=0.719 MRR=0.648      R=0.538 MRR=0.442
+compendium@Bfull                  R=0.958 MRR=0.917      R=0.812 MRR=0.766      R=0.538 MRR=0.462
+okf-phrase@Bfull                  R=0.167 MRR=0.104      R=0.125 MRR=0.078      R=0.000 MRR=0.000
+okf-terms@Bfull                   R=0.958 MRR=0.885      R=0.844 MRR=0.768      R=0.615 MRR=0.506
+okf-index@Bfull                   R=0.958 MRR=0.885      R=0.844 MRR=0.768      R=0.615 MRR=0.506
+
+compendium@W misses (6): para-overdue-invoices, para2-gradual-exposure, para2-duty-ignores-alert, para2-db-died, para2-patch-turnaround, para2-june-downtime
+okf-phrase@W misses (28): stem-how-releases-deployed, acronym-end-of-quarter, hyphen-cooldown-assigned, hyphen-postmortem, body-who-on-call, body-escalation, para-feature-toggles, para-laptop, body-failover-steps, para-latency-august, title-postgres-decision, acronym-ci-runners, stem-billing, para-overdue-invoices, title-code-review, body-error-budget-burn, stem-legacy-sync-removal, title-search-revamp, body-rate-limits, para-schema-migration-lock, para2-gradual-exposure, para2-duty-ignores-alert, para2-db-died, para2-relational-store, para2-patch-turnaround, para2-holiday-accessibility, para2-monthly-downtime, para2-june-downtime
+okf-terms@W misses (5): para-laptop, para2-gradual-exposure, para2-duty-ignores-alert, para2-db-died, para2-patch-turnaround
+okf-index@W misses (5): para-laptop, para2-gradual-exposure, para2-duty-ignores-alert, para2-db-died, para2-patch-turnaround
+compendium@Bdef misses (10): acronym-end-of-quarter, hyphen-cooldown-assigned, para-overdue-invoices, title-search-revamp, para2-gradual-exposure, para2-duty-ignores-alert, para2-db-died, para2-patch-turnaround, para2-holiday-accessibility, para2-june-downtime
+okf-phrase@Bdef misses (28): stem-how-releases-deployed, acronym-end-of-quarter, hyphen-cooldown-assigned, hyphen-postmortem, body-who-on-call, body-escalation, para-feature-toggles, para-laptop, body-failover-steps, para-latency-august, title-postgres-decision, acronym-ci-runners, stem-billing, para-overdue-invoices, title-code-review, body-error-budget-burn, stem-legacy-sync-removal, title-search-revamp, body-rate-limits, para-schema-migration-lock, para2-gradual-exposure, para2-duty-ignores-alert, para2-db-died, para2-relational-store, para2-patch-turnaround, para2-holiday-accessibility, para2-monthly-downtime, para2-june-downtime
+okf-terms@Bdef misses (9): acronym-end-of-quarter, hyphen-cooldown-assigned, para-laptop, title-search-revamp, para2-gradual-exposure, para2-duty-ignores-alert, para2-db-died, para2-patch-turnaround, para2-holiday-accessibility
+okf-index@Bdef misses (9): acronym-end-of-quarter, hyphen-cooldown-assigned, para-laptop, title-search-revamp, para2-gradual-exposure, para2-duty-ignores-alert, para2-db-died, para2-patch-turnaround, para2-holiday-accessibility
+compendium@Bfull misses (6): para-overdue-invoices, para2-gradual-exposure, para2-duty-ignores-alert, para2-db-died, para2-patch-turnaround, para2-june-downtime
+okf-phrase@Bfull misses (28): stem-how-releases-deployed, acronym-end-of-quarter, hyphen-cooldown-assigned, hyphen-postmortem, body-who-on-call, body-escalation, para-feature-toggles, para-laptop, body-failover-steps, para-latency-august, title-postgres-decision, acronym-ci-runners, stem-billing, para-overdue-invoices, title-code-review, body-error-budget-burn, stem-legacy-sync-removal, title-search-revamp, body-rate-limits, para-schema-migration-lock, para2-gradual-exposure, para2-duty-ignores-alert, para2-db-died, para2-relational-store, para2-patch-turnaround, para2-holiday-accessibility, para2-monthly-downtime, para2-june-downtime
+okf-terms@Bfull misses (5): para-laptop, para2-gradual-exposure, para2-duty-ignores-alert, para2-db-died, para2-patch-turnaround
+okf-index@Bfull misses (5): para-laptop, para2-gradual-exposure, para2-duty-ignores-alert, para2-db-died, para2-patch-turnaround

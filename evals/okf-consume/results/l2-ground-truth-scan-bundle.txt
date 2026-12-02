@@ -1,0 +1,52 @@
+Bundle bundle: 23 concepts, okf_version 0.3, now 2026-12-02T00:00:00+00:00
+Types: concept 7, entity 4, initiative 3, notes 3, reference 3, decision 2, analysis 1
+Trust: human-reviewed 5, machine-confirmed 4, unverified 14. Stale 5, deprecated 1, draft 0, not current 1.
+
+analyses/2026-08-latency-investigation  [analysis]  machine-confirmed, stable, no stale_after
+    Why p99 latency rose in August
+archive/old-release-process  [concept]  unverified, deprecated, no stale_after, superseded by concepts/release-train.md
+    Release process (old)
+concepts/code-review  [concept]  unverified, stable, no stale_after
+    Code Review Norms
+    note: verified only before the last change
+concepts/error-budget  [concept]  machine-confirmed, stable, no stale_after
+    Error Budget
+concepts/feature-flags  [concept]  unverified, stable, no stale_after
+    Feature Flags
+concepts/on-call-rotation  [concept]  human-reviewed, stable, fresh until 2027-01-01
+    On-call Rotation
+concepts/release-train  [concept]  human-reviewed, stable, fresh until 2027-03-01
+    Release Train
+concepts/service-level-objectives  [concept]  human-reviewed, stable, stale since 2026-10-01
+    Service Level Objectives
+decisions/2026-03-adopt-postgres  [decision]  human-reviewed, stable, no stale_after
+    Adopt Postgres for the scheduler store
+decisions/2026-05-drop-legacy-sync  [decision]  unverified, stable, no stale_after
+    Drop the legacy calendar sync
+entities/billing-service  [entity]  machine-confirmed, stable, stale since 2026-11-01
+    Billing Service
+entities/build-farm  [entity]  machine-confirmed, stable, no stale_after
+    Build Farm
+entities/orrery-api  [entity]  unverified, stable, stale since 2026-09-30
+    Orrery API
+    note: verified only before the last change
+entities/orrery-web  [entity]  unverified, stable, no stale_after
+    Orrery Web Client
+initiatives/cooldown-2026-winter  [initiative]  unverified, stable, fresh until 2026-12-31
+    Winter cool-down projects
+initiatives/eoq-review-2026-q3  [initiative]  unverified, stable, no stale_after
+    EOQ review, third quarter
+initiatives/search-revamp  [initiative]  unverified, stable, no stale_after
+    Search revamp
+notes/2026-04-02-planning-meeting  [notes]  unverified, stable, no stale_after
+    Quarterly planning meeting
+notes/2026-06-10-incident-retro-calendar-outage  [notes]  unverified, stable, no stale_after
+    Incident retro: calendar outage
+notes/2026-07-15-hiring-sync  [notes]  unverified, stable, no stale_after
+    Hiring sync
+reference/glossary  [reference]  unverified, stable, no stale_after
+    Glossary
+reference/local-dev-setup  [reference]  unverified, stable, stale since 2026-07-20
+    Local development setup
+reference/runbook-database-failover  [reference]  human-reviewed, stable, stale since 2026-11-05
+    Runbook: database failover

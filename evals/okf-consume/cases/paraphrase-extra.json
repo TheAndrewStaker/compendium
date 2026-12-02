@@ -1,0 +1,10 @@
+[
+  {"id": "para2-gradual-exposure", "category": "paraphrase", "query": "gradually expose an unfinished capability to some users", "expected": ["concepts/feature-flags.md"]},
+  {"id": "para2-duty-ignores-alert", "category": "paraphrase", "query": "who do I ping when the person on duty ignores an alert", "expected": ["concepts/on-call-rotation.md"]},
+  {"id": "para2-db-died", "category": "paraphrase", "query": "the main db server died what do I do", "expected": ["reference/runbook-database-failover.md"]},
+  {"id": "para2-relational-store", "category": "paraphrase", "query": "why did we pick a relational store for scheduling data", "expected": ["decisions/2026-03-adopt-postgres.md"]},
+  {"id": "para2-patch-turnaround", "category": "paraphrase", "query": "how quickly will teammates look at my patch", "expected": ["concepts/code-review.md"]},
+  {"id": "para2-holiday-accessibility", "category": "paraphrase", "query": "who is auditing accessibility over the holidays", "expected": ["initiatives/cooldown-2026-winter.md"]},
+  {"id": "para2-monthly-downtime", "category": "paraphrase", "query": "how much downtime are we allowed each month", "expected": ["concepts/error-budget.md"]},
+  {"id": "para2-june-downtime", "category": "paraphrase", "query": "what went wrong during the june downtime", "expected": ["notes/2026-06-10-incident-retro-calendar-outage.md"]}
+]

@@ -13,7 +13,7 @@ type-named folders, versioned in git. File paths are identity; relative links ar
 - **Frontmatter** is OKF v0.3; only `type:` is required. The agent writes `title`,
   `description`, `tags`; `sources:` (`- resource:` entries the freshness check watches);
   `generated` (last *meaningful* change); `verified` (a re-check that changed nothing). Our
-  additions: `aliases` (search) and `superseded_by`. `wiki lint --fix` converts the old
+  addition: `aliases` (search); `superseded_by` is OKF's own. `wiki lint --fix` converts the old
   `timestamp`, `reviewed`, `synthesized_from`.
 - **Types:** `entity`, `concept`, `notes` (source summaries), `analysis`, `decision-log`,
   `reference`, `index`, `state`, `roadmap`, `archive`, `draft`. Lint requires only that `type:` is

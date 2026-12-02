@@ -1,0 +1,11 @@
+{
+  "content_dirs": [
+    "entities/",
+    "concepts/",
+    "notes/",
+    "analyses/",
+    "decisions/",
+    "reference/",
+    "initiatives/"
+  ]
+}

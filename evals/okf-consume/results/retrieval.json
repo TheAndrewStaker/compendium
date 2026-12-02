@@ -1,0 +1,2433 @@
+{
+ "k": 5,
+ "summary": {
+  "compendium@W": {
+   "base24": {
+    "recall_at_5": 0.958,
+    "mrr_at_5": 0.91
+   },
+   "base+para32": {
+    "recall_at_5": 0.812,
+    "mrr_at_5": 0.76
+   },
+   "paraphrase-all12": {
+    "recall_at_5": 0.538,
+    "mrr_at_5": 0.449
+   }
+  },
+  "okf-phrase@W": {
+   "base24": {
+    "recall_at_5": 0.167,
+    "mrr_at_5": 0.104
+   },
+   "base+para32": {
+    "recall_at_5": 0.125,
+    "mrr_at_5": 0.078
+   },
+   "paraphrase-all12": {
+    "recall_at_5": 0.0,
+    "mrr_at_5": 0.0
+   }
+  },
+  "okf-terms@W": {
+   "base24": {
+    "recall_at_5": 0.958,
+    "mrr_at_5": 0.885
+   },
+   "base+para32": {
+    "recall_at_5": 0.844,
+    "mrr_at_5": 0.753
+   },
+   "paraphrase-all12": {
+    "recall_at_5": 0.615,
+    "mrr_at_5": 0.468
+   }
+  },
+  "okf-index@W": {
+   "base24": {
+    "recall_at_5": 0.958,
+    "mrr_at_5": 0.885
+   },
+   "base+para32": {
+    "recall_at_5": 0.844,
+    "mrr_at_5": 0.768
+   },
+   "paraphrase-all12": {
+    "recall_at_5": 0.615,
+    "mrr_at_5": 0.506
+   }
+  },
+  "compendium@Bdef": {
+   "base24": {
+    "recall_at_5": 0.833,
+    "mrr_at_5": 0.792
+   },
+   "base+para32": {
+    "recall_at_5": 0.688,
+    "mrr_at_5": 0.641
+   },
+   "paraphrase-all12": {
+    "recall_at_5": 0.462,
+    "mrr_at_5": 0.385
+   }
+  },
+  "okf-phrase@Bdef": {
+   "base24": {
+    "recall_at_5": 0.167,
+    "mrr_at_5": 0.104
+   },
+   "base+para32": {
+    "recall_at_5": 0.125,
+    "mrr_at_5": 0.078
+   },
+   "paraphrase-all12": {
+    "recall_at_5": 0.0,
+    "mrr_at_5": 0.0
+   }
+  },
+  "okf-terms@Bdef": {
+   "base24": {
+    "recall_at_5": 0.833,
+    "mrr_at_5": 0.76
+   },
+   "base+para32": {
+    "recall_at_5": 0.719,
+    "mrr_at_5": 0.648
+   },
+   "paraphrase-all12": {
+    "recall_at_5": 0.538,
+    "mrr_at_5": 0.442
+   }
+  },
+  "okf-index@Bdef": {
+   "base24": {
+    "recall_at_5": 0.833,
+    "mrr_at_5": 0.76
+   },
+   "base+para32": {
+    "recall_at_5": 0.719,
+    "mrr_at_5": 0.648
+   },
+   "paraphrase-all12": {
+    "recall_at_5": 0.538,
+    "mrr_at_5": 0.442
+   }
+  },
+  "compendium@Bfull": {
+   "base24": {
+    "recall_at_5": 0.958,
+    "mrr_at_5": 0.917
+   },
+   "base+para32": {
+    "recall_at_5": 0.812,
+    "mrr_at_5": 0.766
+   },
+   "paraphrase-all12": {
+    "recall_at_5": 0.538,
+    "mrr_at_5": 0.462
+   }
+  },
+  "okf-phrase@Bfull": {
+   "base24": {
+    "recall_at_5": 0.167,
+    "mrr_at_5": 0.104
+   },
+   "base+para32": {
+    "recall_at_5": 0.125,
+    "mrr_at_5": 0.078
+   },
+   "paraphrase-all12": {
+    "recall_at_5": 0.0,
+    "mrr_at_5": 0.0
+   }
+  },
+  "okf-terms@Bfull": {
+   "base24": {
+    "recall_at_5": 0.958,
+    "mrr_at_5": 0.885
+   },
+   "base+para32": {
+    "recall_at_5": 0.844,
+    "mrr_at_5": 0.768
+   },
+   "paraphrase-all12": {
+    "recall_at_5": 0.615,
+    "mrr_at_5": 0.506
+   }
+  },
+  "okf-index@Bfull": {
+   "base24": {
+    "recall_at_5": 0.958,
+    "mrr_at_5": 0.885
+   },
+   "base+para32": {
+    "recall_at_5": 0.844,
+    "mrr_at_5": 0.768
+   },
+   "paraphrase-all12": {
+    "recall_at_5": 0.615,
+    "mrr_at_5": 0.506
+   }
+  }
+ },
+ "cases": [
+  {
+   "id": "title-release-train",
+   "query": "release train",
+   "category": "title",
+   "expected": [
+    "concepts/release-train.md"
+   ],
+   "terms": [
+    "release",
+    "train"
+   ],
+   "top5": {
+    "compendium@W": [
+     "concepts/release-train.md",
+     "entities/orrery-web.md",
+     "concepts/index.md",
+     "journal/2026-11-21.md",
+     "archive/old-release-process.md"
+    ],
+    "okf-phrase@W": [
+     "archive/old-release-process.md",
+     "concepts/release-train.md",
+     "entities/orrery-web.md",
+     "journal/2026-09-01.md",
+     "journal/2026-09-03.md"
+    ],
+    "okf-terms@W": [
+     "concepts/release-train.md",
+     "archive/old-release-process.md",
+     "entities/orrery-web.md",
+     "journal/2026-09-01.md",
+     "journal/2026-09-03.md"
+    ],
+    "okf-index@W": [
+     "concepts/release-train.md",
+     "archive/old-release-process.md",
+     "entities/orrery-web.md",
+     "journal/2026-09-01.md",
+     "journal/2026-09-03.md"
+    ],
+    "compendium@Bdef": [
+     "concepts/release-train.md",
+     "entities/orrery-web.md",
+     "concepts/index.md",
+     "archive/old-release-process.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "okf-phrase@Bdef": [
+     "archive/old-release-process.md",
+     "concepts/release-train.md",
+     "entities/orrery-web.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "okf-terms@Bdef": [
+     "concepts/release-train.md",
+     "archive/old-release-process.md",
+     "entities/orrery-web.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "concepts/on-call-rotation.md"
+    ],
+    "okf-index@Bdef": [
+     "concepts/release-train.md",
+     "archive/old-release-process.md",
+     "entities/orrery-web.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "concepts/on-call-rotation.md"
+    ],
+    "compendium@Bfull": [
+     "concepts/release-train.md",
+     "entities/orrery-web.md",
+     "concepts/index.md",
+     "archive/old-release-process.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "okf-phrase@Bfull": [
+     "archive/old-release-process.md",
+     "concepts/release-train.md",
+     "entities/orrery-web.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "okf-terms@Bfull": [
+     "concepts/release-train.md",
+     "archive/old-release-process.md",
+     "entities/orrery-web.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "concepts/on-call-rotation.md"
+    ],
+    "okf-index@Bfull": [
+     "concepts/release-train.md",
+     "archive/old-release-process.md",
+     "entities/orrery-web.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "concepts/on-call-rotation.md"
+    ]
+   }
+  },
+  {
+   "id": "stem-how-releases-deployed",
+   "query": "how are releases deployed",
+   "category": "stemming",
+   "expected": [
+    "concepts/release-train.md"
+   ],
+   "terms": [
+    "releas",
+    "deploy"
+   ],
+   "top5": {
+    "compendium@W": [
+     "concepts/release-train.md",
+     "entities/orrery-web.md",
+     "archive/old-release-process.md",
+     "journal/2026-09-01.md",
+     "journal/2026-09-03.md"
+    ],
+    "okf-phrase@W": [],
+    "okf-terms@W": [
+     "archive/old-release-process.md",
+     "concepts/release-train.md",
+     "entities/orrery-web.md",
+     "journal/2026-09-01.md",
+     "journal/2026-09-02.md"
+    ],
+    "okf-index@W": [
+     "archive/old-release-process.md",
+     "concepts/release-train.md",
+     "entities/orrery-web.md",
+     "journal/2026-09-01.md",
+     "journal/2026-09-02.md"
+    ],
+    "compendium@Bdef": [
+     "concepts/release-train.md",
+     "entities/orrery-web.md",
+     "archive/old-release-process.md",
+     "entities/build-farm.md",
+     "analyses/2026-08-latency-investigation.md"
+    ],
+    "okf-phrase@Bdef": [],
+    "okf-terms@Bdef": [
+     "archive/old-release-process.md",
+     "concepts/release-train.md",
+     "entities/orrery-web.md",
+     "analyses/2026-08-latency-investigation.md",
+     "concepts/feature-flags.md"
+    ],
+    "okf-index@Bdef": [
+     "archive/old-release-process.md",
+     "concepts/release-train.md",
+     "entities/orrery-web.md",
+     "analyses/2026-08-latency-investigation.md",
+     "concepts/feature-flags.md"
+    ],
+    "compendium@Bfull": [
+     "concepts/release-train.md",
+     "entities/orrery-web.md",
+     "archive/old-release-process.md",
+     "entities/build-farm.md",
+     "analyses/2026-08-latency-investigation.md"
+    ],
+    "okf-phrase@Bfull": [],
+    "okf-terms@Bfull": [
+     "archive/old-release-process.md",
+     "concepts/release-train.md",
+     "entities/orrery-web.md",
+     "analyses/2026-08-latency-investigation.md",
+     "concepts/feature-flags.md"
+    ],
+    "okf-index@Bfull": [
+     "archive/old-release-process.md",
+     "concepts/release-train.md",
+     "entities/orrery-web.md",
+     "analyses/2026-08-latency-investigation.md",
+     "concepts/feature-flags.md"
+    ]
+   }
+  },
+  {
+   "id": "stem-slo-singular",
+   "query": "service level objective",
+   "category": "stemming",
+   "expected": [
+    "concepts/service-level-objectives.md"
+   ],
+   "terms": [
+    "service",
+    "level",
+    "objective"
+   ],
+   "top5": {
+    "compendium@W": [
+     "concepts/service-level-objectives.md",
+     "concepts/index.md",
+     "concepts/error-budget.md",
+     "reference/glossary.md",
+     "entities/orrery-api.md"
+    ],
+    "okf-phrase@W": [
+     "concepts/error-budget.md",
+     "concepts/service-level-objectives.md",
+     "reference/glossary.md"
+    ],
+    "okf-terms@W": [
+     "concepts/service-level-objectives.md",
+     "concepts/error-budget.md",
+     "entities/orrery-api.md",
+     "reference/glossary.md",
+     "entities/billing-service.md"
+    ],
+    "okf-index@W": [
+     "concepts/service-level-objectives.md",
+     "entities/billing-service.md",
+     "concepts/error-budget.md",
+     "entities/orrery-api.md",
+     "reference/glossary.md"
+    ],
+    "compendium@Bdef": [
+     "concepts/service-level-objectives.md",
+     "concepts/index.md",
+     "concepts/error-budget.md",
+     "reference/glossary.md",
+     "entities/orrery-api.md"
+    ],
+    "okf-phrase@Bdef": [
+     "concepts/error-budget.md",
+     "concepts/service-level-objectives.md",
+     "reference/glossary.md"
+    ],
+    "okf-terms@Bdef": [
+     "concepts/service-level-objectives.md",
+     "concepts/error-budget.md",
+     "entities/orrery-api.md",
+     "reference/glossary.md",
+     "entities/billing-service.md"
+    ],
+    "okf-index@Bdef": [
+     "concepts/service-level-objectives.md",
+     "entities/billing-service.md",
+     "concepts/error-budget.md",
+     "entities/orrery-api.md",
+     "reference/glossary.md"
+    ],
+    "compendium@Bfull": [
+     "concepts/service-level-objectives.md",
+     "concepts/index.md",
+     "concepts/error-budget.md",
+     "reference/glossary.md",
+     "entities/orrery-api.md"
+    ],
+    "okf-phrase@Bfull": [
+     "concepts/error-budget.md",
+     "concepts/service-level-objectives.md",
+     "reference/glossary.md"
+    ],
+    "okf-terms@Bfull": [
+     "concepts/service-level-objectives.md",
+     "concepts/error-budget.md",
+     "entities/orrery-api.md",
+     "reference/glossary.md",
+     "entities/billing-service.md"
+    ],
+    "okf-index@Bfull": [
+     "concepts/service-level-objectives.md",
+     "entities/billing-service.md",
+     "concepts/error-budget.md",
+     "entities/orrery-api.md",
+     "reference/glossary.md"
+    ]
+   }
+  },
+  {
+   "id": "acronym-slo",
+   "query": "SLO targets",
+   "category": "acronym",
+   "expected": [
+    "concepts/service-level-objectives.md"
+   ],
+   "terms": [
+    "slo",
+    "target"
+   ],
+   "top5": {
+    "compendium@W": [
+     "concepts/service-level-objectives.md",
+     "journal/2026-09-02.md",
+     "entities/orrery-api.md",
+     "reference/glossary.md",
+     "concepts/error-budget.md"
+    ],
+    "okf-phrase@W": [
+     "concepts/service-level-objectives.md"
+    ],
+    "okf-terms@W": [
+     "concepts/service-level-objectives.md",
+     "entities/orrery-api.md",
+     "journal/2026-09-02.md",
+     "analyses/2026-08-latency-investigation.md",
+     "concepts/error-budget.md"
+    ],
+    "okf-index@W": [
+     "concepts/service-level-objectives.md",
+     "entities/orrery-api.md",
+     "journal/2026-09-02.md",
+     "analyses/2026-08-latency-investigation.md",
+     "concepts/error-budget.md"
+    ],
+    "compendium@Bdef": [
+     "concepts/service-level-objectives.md",
+     "entities/orrery-api.md",
+     "reference/glossary.md",
+     "concepts/error-budget.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "okf-phrase@Bdef": [
+     "concepts/service-level-objectives.md"
+    ],
+    "okf-terms@Bdef": [
+     "concepts/service-level-objectives.md",
+     "entities/orrery-api.md",
+     "analyses/2026-08-latency-investigation.md",
+     "concepts/error-budget.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "okf-index@Bdef": [
+     "concepts/service-level-objectives.md",
+     "entities/orrery-api.md",
+     "analyses/2026-08-latency-investigation.md",
+     "concepts/error-budget.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "compendium@Bfull": [
+     "concepts/service-level-objectives.md",
+     "entities/orrery-api.md",
+     "reference/glossary.md",
+     "concepts/error-budget.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "okf-phrase@Bfull": [
+     "concepts/service-level-objectives.md"
+    ],
+    "okf-terms@Bfull": [
+     "concepts/service-level-objectives.md",
+     "entities/orrery-api.md",
+     "analyses/2026-08-latency-investigation.md",
+     "concepts/error-budget.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "okf-index@Bfull": [
+     "concepts/service-level-objectives.md",
+     "entities/orrery-api.md",
+     "analyses/2026-08-latency-investigation.md",
+     "concepts/error-budget.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ]
+   }
+  },
+  {
+   "id": "acronym-end-of-quarter",
+   "query": "end of quarter review",
+   "category": "acronym",
+   "expected": [
+    "initiatives/eoq-review-2026-q3.md"
+   ],
+   "terms": [
+    "end",
+    "quarter",
+    "review"
+   ],
+   "top5": {
+    "compendium@W": [
+     "initiatives/eoq-review-2026-q3.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "journal/2026-09-02.md",
+     "reference/glossary.md",
+     "initiatives/index.md"
+    ],
+    "okf-phrase@W": [],
+    "okf-terms@W": [
+     "initiatives/eoq-review-2026-q3.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "concepts/service-level-objectives.md",
+     "journal/2026-09-02.md",
+     "journal/2026-09-01.md"
+    ],
+    "okf-index@W": [
+     "initiatives/eoq-review-2026-q3.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "concepts/code-review.md",
+     "decisions/2026-05-drop-legacy-sync.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md"
+    ],
+    "compendium@Bdef": [
+     "notes/2026-04-02-planning-meeting.md",
+     "reference/glossary.md",
+     "concepts/code-review.md",
+     "concepts/service-level-objectives.md",
+     "concepts/index.md"
+    ],
+    "okf-phrase@Bdef": [],
+    "okf-terms@Bdef": [
+     "notes/2026-04-02-planning-meeting.md",
+     "concepts/service-level-objectives.md",
+     "concepts/code-review.md",
+     "reference/glossary.md",
+     "decisions/2026-05-drop-legacy-sync.md"
+    ],
+    "okf-index@Bdef": [
+     "notes/2026-04-02-planning-meeting.md",
+     "concepts/code-review.md",
+     "decisions/2026-05-drop-legacy-sync.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "concepts/service-level-objectives.md"
+    ],
+    "compendium@Bfull": [
+     "initiatives/eoq-review-2026-q3.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "reference/glossary.md",
+     "concepts/code-review.md",
+     "initiatives/index.md"
+    ],
+    "okf-phrase@Bfull": [],
+    "okf-terms@Bfull": [
+     "initiatives/eoq-review-2026-q3.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "concepts/service-level-objectives.md",
+     "concepts/code-review.md",
+     "reference/glossary.md"
+    ],
+    "okf-index@Bfull": [
+     "initiatives/eoq-review-2026-q3.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "concepts/code-review.md",
+     "decisions/2026-05-drop-legacy-sync.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md"
+    ]
+   }
+  },
+  {
+   "id": "hyphen-cooldown-assigned",
+   "query": "cooldown projects assigned",
+   "category": "stemming",
+   "expected": [
+    "initiatives/cooldown-2026-winter.md"
+   ],
+   "terms": [
+    "cooldown",
+    "project",
+    "assign"
+   ],
+   "top5": {
+    "compendium@W": [
+     "initiatives/cooldown-2026-winter.md",
+     "journal/2026-11-21.md",
+     "initiatives/index.md",
+     "journal/2026-09-03.md"
+    ],
+    "okf-phrase@W": [],
+    "okf-terms@W": [
+     "initiatives/cooldown-2026-winter.md",
+     "journal/2026-09-03.md",
+     "journal/2026-11-21.md"
+    ],
+    "okf-index@W": [
+     "initiatives/cooldown-2026-winter.md",
+     "journal/2026-09-03.md",
+     "journal/2026-11-21.md"
+    ],
+    "compendium@Bdef": [],
+    "okf-phrase@Bdef": [],
+    "okf-terms@Bdef": [],
+    "okf-index@Bdef": [],
+    "compendium@Bfull": [
+     "initiatives/cooldown-2026-winter.md",
+     "initiatives/index.md"
+    ],
+    "okf-phrase@Bfull": [],
+    "okf-terms@Bfull": [
+     "initiatives/cooldown-2026-winter.md"
+    ],
+    "okf-index@Bfull": [
+     "initiatives/cooldown-2026-winter.md"
+    ]
+   }
+  },
+  {
+   "id": "hyphen-postmortem",
+   "query": "postmortem calendar outage",
+   "category": "stemming",
+   "expected": [
+    "notes/2026-06-10-incident-retro-calendar-outage.md"
+   ],
+   "terms": [
+    "postmortem",
+    "calendar",
+    "outage"
+   ],
+   "top5": {
+    "compendium@W": [
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "decisions/2026-05-drop-legacy-sync.md",
+     "concepts/error-budget.md",
+     "reference/local-dev-setup.md",
+     "initiatives/eoq-review-2026-q3.md"
+    ],
+    "okf-phrase@W": [],
+    "okf-terms@W": [
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "decisions/2026-05-drop-legacy-sync.md",
+     "concepts/error-budget.md",
+     "entities/orrery-api.md",
+     "initiatives/cooldown-2026-winter.md"
+    ],
+    "okf-index@W": [
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "decisions/2026-05-drop-legacy-sync.md",
+     "concepts/error-budget.md",
+     "entities/orrery-api.md",
+     "initiatives/cooldown-2026-winter.md"
+    ],
+    "compendium@Bdef": [
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "notes/index.md",
+     "decisions/2026-05-drop-legacy-sync.md",
+     "concepts/error-budget.md",
+     "decisions/index.md"
+    ],
+    "okf-phrase@Bdef": [],
+    "okf-terms@Bdef": [
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "decisions/2026-05-drop-legacy-sync.md",
+     "concepts/error-budget.md",
+     "entities/orrery-api.md",
+     "reference/local-dev-setup.md"
+    ],
+    "okf-index@Bdef": [
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "decisions/2026-05-drop-legacy-sync.md",
+     "concepts/error-budget.md",
+     "entities/orrery-api.md",
+     "reference/local-dev-setup.md"
+    ],
+    "compendium@Bfull": [
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "notes/index.md",
+     "decisions/2026-05-drop-legacy-sync.md",
+     "concepts/error-budget.md",
+     "decisions/index.md"
+    ],
+    "okf-phrase@Bfull": [],
+    "okf-terms@Bfull": [
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "decisions/2026-05-drop-legacy-sync.md",
+     "concepts/error-budget.md",
+     "entities/orrery-api.md",
+     "initiatives/cooldown-2026-winter.md"
+    ],
+    "okf-index@Bfull": [
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "decisions/2026-05-drop-legacy-sync.md",
+     "concepts/error-budget.md",
+     "entities/orrery-api.md",
+     "initiatives/cooldown-2026-winter.md"
+    ]
+   }
+  },
+  {
+   "id": "body-who-on-call",
+   "query": "who carries the pager this week",
+   "category": "title-vs-body",
+   "expected": [
+    "concepts/on-call-rotation.md"
+   ],
+   "terms": [
+    "carri",
+    "pager",
+    "week"
+   ],
+   "top5": {
+    "compendium@W": [
+     "concepts/on-call-rotation.md",
+     "journal/2026-11-21.md",
+     "journal/2026-09-02.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "reference/glossary.md"
+    ],
+    "okf-phrase@W": [],
+    "okf-terms@W": [
+     "concepts/on-call-rotation.md",
+     "journal/2026-11-21.md",
+     "concepts/error-budget.md",
+     "concepts/feature-flags.md",
+     "concepts/release-train.md"
+    ],
+    "okf-index@W": [
+     "concepts/on-call-rotation.md",
+     "journal/2026-11-21.md",
+     "concepts/error-budget.md",
+     "concepts/feature-flags.md",
+     "concepts/release-train.md"
+    ],
+    "compendium@Bdef": [
+     "concepts/on-call-rotation.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "reference/glossary.md",
+     "concepts/release-train.md",
+     "entities/billing-service.md"
+    ],
+    "okf-phrase@Bdef": [],
+    "okf-terms@Bdef": [
+     "concepts/on-call-rotation.md",
+     "concepts/error-budget.md",
+     "concepts/feature-flags.md",
+     "concepts/release-train.md",
+     "entities/billing-service.md"
+    ],
+    "okf-index@Bdef": [
+     "concepts/on-call-rotation.md",
+     "concepts/error-budget.md",
+     "concepts/feature-flags.md",
+     "concepts/release-train.md",
+     "entities/billing-service.md"
+    ],
+    "compendium@Bfull": [
+     "concepts/on-call-rotation.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "reference/glossary.md",
+     "concepts/release-train.md",
+     "entities/billing-service.md"
+    ],
+    "okf-phrase@Bfull": [],
+    "okf-terms@Bfull": [
+     "concepts/on-call-rotation.md",
+     "concepts/error-budget.md",
+     "concepts/feature-flags.md",
+     "concepts/release-train.md",
+     "entities/billing-service.md"
+    ],
+    "okf-index@Bfull": [
+     "concepts/on-call-rotation.md",
+     "concepts/error-budget.md",
+     "concepts/feature-flags.md",
+     "concepts/release-train.md",
+     "entities/billing-service.md"
+    ]
+   }
+  },
+  {
+   "id": "body-escalation",
+   "query": "pager escalation",
+   "category": "title-vs-body",
+   "expected": [
+    "concepts/on-call-rotation.md"
+   ],
+   "terms": [
+    "pager",
+    "escalation"
+   ],
+   "top5": {
+    "compendium@W": [
+     "concepts/on-call-rotation.md",
+     "journal/2026-11-21.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "journal/2026-09-01.md"
+    ],
+    "okf-phrase@W": [],
+    "okf-terms@W": [
+     "concepts/on-call-rotation.md",
+     "journal/2026-09-01.md",
+     "journal/2026-11-21.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "okf-index@W": [
+     "concepts/on-call-rotation.md",
+     "journal/2026-09-01.md",
+     "journal/2026-11-21.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "compendium@Bdef": [
+     "concepts/on-call-rotation.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "okf-phrase@Bdef": [],
+    "okf-terms@Bdef": [
+     "concepts/on-call-rotation.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "okf-index@Bdef": [
+     "concepts/on-call-rotation.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "compendium@Bfull": [
+     "concepts/on-call-rotation.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "okf-phrase@Bfull": [],
+    "okf-terms@Bfull": [
+     "concepts/on-call-rotation.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "okf-index@Bfull": [
+     "concepts/on-call-rotation.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ]
+   }
+  },
+  {
+   "id": "para-feature-toggles",
+   "query": "feature toggle rollout percentage",
+   "category": "paraphrase",
+   "expected": [
+    "concepts/feature-flags.md"
+   ],
+   "terms": [
+    "feature",
+    "toggle",
+    "rollout",
+    "percentage"
+   ],
+   "top5": {
+    "compendium@W": [
+     "concepts/feature-flags.md",
+     "reference/glossary.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "journal/2026-09-01.md",
+     "journal/2026-09-03.md"
+    ],
+    "okf-phrase@W": [],
+    "okf-terms@W": [
+     "concepts/feature-flags.md",
+     "journal/2026-09-01.md",
+     "journal/2026-09-03.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "reference/glossary.md"
+    ],
+    "okf-index@W": [
+     "concepts/feature-flags.md",
+     "journal/2026-09-01.md",
+     "journal/2026-09-03.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "reference/glossary.md"
+    ],
+    "compendium@Bdef": [
+     "concepts/feature-flags.md",
+     "reference/glossary.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "concepts/index.md",
+     "concepts/release-train.md"
+    ],
+    "okf-phrase@Bdef": [],
+    "okf-terms@Bdef": [
+     "concepts/feature-flags.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "reference/glossary.md",
+     "concepts/release-train.md",
+     "concepts/service-level-objectives.md"
+    ],
+    "okf-index@Bdef": [
+     "concepts/feature-flags.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "reference/glossary.md",
+     "concepts/release-train.md",
+     "concepts/service-level-objectives.md"
+    ],
+    "compendium@Bfull": [
+     "concepts/feature-flags.md",
+     "reference/glossary.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "initiatives/search-revamp.md",
+     "concepts/index.md"
+    ],
+    "okf-phrase@Bfull": [],
+    "okf-terms@Bfull": [
+     "concepts/feature-flags.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "reference/glossary.md",
+     "concepts/release-train.md",
+     "concepts/service-level-objectives.md"
+    ],
+    "okf-index@Bfull": [
+     "concepts/feature-flags.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "reference/glossary.md",
+     "concepts/release-train.md",
+     "concepts/service-level-objectives.md"
+    ]
+   }
+  },
+  {
+   "id": "para-laptop",
+   "query": "run the app on my laptop",
+   "category": "paraphrase",
+   "expected": [
+    "reference/local-dev-setup.md"
+   ],
+   "terms": [
+    "run",
+    "app",
+    "laptop"
+   ],
+   "top5": {
+    "compendium@W": [
+     "KNOWLEDGE.md",
+     "entities/orrery-web.md",
+     "reference/local-dev-setup.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "archive/old-release-process.md"
+    ],
+    "okf-phrase@W": [],
+    "okf-terms@W": [
+     "KNOWLEDGE.md",
+     "concepts/on-call-rotation.md",
+     "concepts/release-train.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "reference/runbook-database-failover.md"
+    ],
+    "okf-index@W": [
+     "reference/runbook-database-failover.md",
+     "KNOWLEDGE.md",
+     "concepts/on-call-rotation.md",
+     "concepts/release-train.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md"
+    ],
+    "compendium@Bdef": [
+     "entities/orrery-web.md",
+     "reference/local-dev-setup.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "concepts/release-train.md",
+     "archive/old-release-process.md"
+    ],
+    "okf-phrase@Bdef": [],
+    "okf-terms@Bdef": [
+     "concepts/on-call-rotation.md",
+     "concepts/release-train.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "reference/runbook-database-failover.md",
+     "archive/old-release-process.md"
+    ],
+    "okf-index@Bdef": [
+     "reference/runbook-database-failover.md",
+     "concepts/on-call-rotation.md",
+     "concepts/release-train.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "archive/old-release-process.md"
+    ],
+    "compendium@Bfull": [
+     "entities/orrery-web.md",
+     "reference/local-dev-setup.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "concepts/release-train.md",
+     "archive/old-release-process.md"
+    ],
+    "okf-phrase@Bfull": [],
+    "okf-terms@Bfull": [
+     "concepts/on-call-rotation.md",
+     "concepts/release-train.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "reference/runbook-database-failover.md",
+     "archive/old-release-process.md"
+    ],
+    "okf-index@Bfull": [
+     "reference/runbook-database-failover.md",
+     "concepts/on-call-rotation.md",
+     "concepts/release-train.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "archive/old-release-process.md"
+    ]
+   }
+  },
+  {
+   "id": "body-failover-steps",
+   "query": "database failover steps",
+   "category": "title-vs-body",
+   "expected": [
+    "reference/runbook-database-failover.md"
+   ],
+   "terms": [
+    "database",
+    "failover",
+    "step"
+   ],
+   "top5": {
+    "compendium@W": [
+     "reference/runbook-database-failover.md",
+     "journal/2026-09-03.md",
+     "concepts/on-call-rotation.md",
+     "decisions/2026-05-drop-legacy-sync.md",
+     "reference/local-dev-setup.md"
+    ],
+    "okf-phrase@W": [],
+    "okf-terms@W": [
+     "reference/runbook-database-failover.md",
+     "journal/2026-09-03.md",
+     "concepts/on-call-rotation.md",
+     "decisions/2026-05-drop-legacy-sync.md",
+     "initiatives/search-revamp.md"
+    ],
+    "okf-index@W": [
+     "reference/runbook-database-failover.md",
+     "journal/2026-09-03.md",
+     "concepts/on-call-rotation.md",
+     "decisions/2026-05-drop-legacy-sync.md",
+     "initiatives/search-revamp.md"
+    ],
+    "compendium@Bdef": [
+     "reference/runbook-database-failover.md",
+     "reference/index.md",
+     "concepts/on-call-rotation.md",
+     "decisions/2026-05-drop-legacy-sync.md",
+     "reference/local-dev-setup.md"
+    ],
+    "okf-phrase@Bdef": [],
+    "okf-terms@Bdef": [
+     "reference/runbook-database-failover.md",
+     "concepts/on-call-rotation.md",
+     "decisions/2026-05-drop-legacy-sync.md",
+     "reference/local-dev-setup.md"
+    ],
+    "okf-index@Bdef": [
+     "reference/runbook-database-failover.md",
+     "concepts/on-call-rotation.md",
+     "decisions/2026-05-drop-legacy-sync.md",
+     "reference/local-dev-setup.md"
+    ],
+    "compendium@Bfull": [
+     "reference/runbook-database-failover.md",
+     "reference/index.md",
+     "concepts/on-call-rotation.md",
+     "decisions/2026-05-drop-legacy-sync.md",
+     "reference/local-dev-setup.md"
+    ],
+    "okf-phrase@Bfull": [],
+    "okf-terms@Bfull": [
+     "reference/runbook-database-failover.md",
+     "concepts/on-call-rotation.md",
+     "decisions/2026-05-drop-legacy-sync.md",
+     "initiatives/search-revamp.md",
+     "reference/local-dev-setup.md"
+    ],
+    "okf-index@Bfull": [
+     "reference/runbook-database-failover.md",
+     "concepts/on-call-rotation.md",
+     "decisions/2026-05-drop-legacy-sync.md",
+     "initiatives/search-revamp.md",
+     "reference/local-dev-setup.md"
+    ]
+   }
+  },
+  {
+   "id": "para-latency-august",
+   "query": "why did response times get slower in august",
+   "category": "paraphrase",
+   "expected": [
+    "analyses/2026-08-latency-investigation.md"
+   ],
+   "terms": [
+    "response",
+    "time",
+    "slower",
+    "august"
+   ],
+   "top5": {
+    "compendium@W": [
+     "analyses/2026-08-latency-investigation.md",
+     "entities/orrery-api.md",
+     "decisions/2026-05-drop-legacy-sync.md",
+     "journal/2026-09-02.md",
+     "entities/billing-service.md"
+    ],
+    "okf-phrase@W": [],
+    "okf-terms@W": [
+     "analyses/2026-08-latency-investigation.md",
+     "archive/old-release-process.md",
+     "concepts/code-review.md",
+     "concepts/error-budget.md",
+     "concepts/feature-flags.md"
+    ],
+    "okf-index@W": [
+     "analyses/2026-08-latency-investigation.md",
+     "archive/old-release-process.md",
+     "concepts/code-review.md",
+     "concepts/error-budget.md",
+     "concepts/feature-flags.md"
+    ],
+    "compendium@Bdef": [
+     "analyses/2026-08-latency-investigation.md",
+     "analyses/index.md",
+     "entities/orrery-api.md",
+     "decisions/2026-05-drop-legacy-sync.md",
+     "entities/billing-service.md"
+    ],
+    "okf-phrase@Bdef": [],
+    "okf-terms@Bdef": [
+     "analyses/2026-08-latency-investigation.md",
+     "archive/old-release-process.md",
+     "concepts/code-review.md",
+     "concepts/error-budget.md",
+     "concepts/feature-flags.md"
+    ],
+    "okf-index@Bdef": [
+     "analyses/2026-08-latency-investigation.md",
+     "archive/old-release-process.md",
+     "concepts/code-review.md",
+     "concepts/error-budget.md",
+     "concepts/feature-flags.md"
+    ],
+    "compendium@Bfull": [
+     "analyses/2026-08-latency-investigation.md",
+     "analyses/index.md",
+     "entities/orrery-api.md",
+     "decisions/2026-05-drop-legacy-sync.md",
+     "entities/billing-service.md"
+    ],
+    "okf-phrase@Bfull": [],
+    "okf-terms@Bfull": [
+     "analyses/2026-08-latency-investigation.md",
+     "archive/old-release-process.md",
+     "concepts/code-review.md",
+     "concepts/error-budget.md",
+     "concepts/feature-flags.md"
+    ],
+    "okf-index@Bfull": [
+     "analyses/2026-08-latency-investigation.md",
+     "archive/old-release-process.md",
+     "concepts/code-review.md",
+     "concepts/error-budget.md",
+     "concepts/feature-flags.md"
+    ]
+   }
+  },
+  {
+   "id": "title-postgres-decision",
+   "query": "why postgres",
+   "category": "title",
+   "expected": [
+    "decisions/2026-03-adopt-postgres.md"
+   ],
+   "terms": [
+    "postgr"
+   ],
+   "top5": {
+    "compendium@W": [
+     "decisions/2026-03-adopt-postgres.md",
+     "journal/2026-09-02.md"
+    ],
+    "okf-phrase@W": [],
+    "okf-terms@W": [
+     "decisions/2026-03-adopt-postgres.md",
+     "journal/2026-09-02.md"
+    ],
+    "okf-index@W": [
+     "decisions/2026-03-adopt-postgres.md",
+     "journal/2026-09-02.md"
+    ],
+    "compendium@Bdef": [
+     "decisions/2026-03-adopt-postgres.md",
+     "decisions/index.md"
+    ],
+    "okf-phrase@Bdef": [],
+    "okf-terms@Bdef": [
+     "decisions/2026-03-adopt-postgres.md"
+    ],
+    "okf-index@Bdef": [
+     "decisions/2026-03-adopt-postgres.md"
+    ],
+    "compendium@Bfull": [
+     "decisions/2026-03-adopt-postgres.md",
+     "decisions/index.md"
+    ],
+    "okf-phrase@Bfull": [],
+    "okf-terms@Bfull": [
+     "decisions/2026-03-adopt-postgres.md"
+    ],
+    "okf-index@Bfull": [
+     "decisions/2026-03-adopt-postgres.md"
+    ]
+   }
+  },
+  {
+   "id": "title-build-farm",
+   "query": "build farm",
+   "category": "title",
+   "expected": [
+    "entities/build-farm.md"
+   ],
+   "terms": [
+    "build",
+    "farm"
+   ],
+   "top5": {
+    "compendium@W": [
+     "entities/build-farm.md",
+     "entities/index.md",
+     "reference/glossary.md",
+     "concepts/release-train.md",
+     "journal/2026-09-03.md"
+    ],
+    "okf-phrase@W": [
+     "concepts/release-train.md",
+     "entities/build-farm.md",
+     "journal/2026-09-01.md",
+     "journal/2026-09-03.md",
+     "reference/glossary.md"
+    ],
+    "okf-terms@W": [
+     "entities/build-farm.md",
+     "concepts/release-train.md",
+     "journal/2026-09-01.md",
+     "journal/2026-09-03.md",
+     "reference/glossary.md"
+    ],
+    "okf-index@W": [
+     "entities/build-farm.md",
+     "concepts/release-train.md",
+     "journal/2026-09-01.md",
+     "journal/2026-09-03.md",
+     "reference/glossary.md"
+    ],
+    "compendium@Bdef": [
+     "entities/build-farm.md",
+     "entities/index.md",
+     "reference/glossary.md",
+     "concepts/release-train.md"
+    ],
+    "okf-phrase@Bdef": [
+     "concepts/release-train.md",
+     "entities/build-farm.md",
+     "reference/glossary.md"
+    ],
+    "okf-terms@Bdef": [
+     "entities/build-farm.md",
+     "concepts/release-train.md",
+     "reference/glossary.md"
+    ],
+    "okf-index@Bdef": [
+     "entities/build-farm.md",
+     "concepts/release-train.md",
+     "reference/glossary.md"
+    ],
+    "compendium@Bfull": [
+     "entities/build-farm.md",
+     "entities/index.md",
+     "reference/glossary.md",
+     "concepts/release-train.md"
+    ],
+    "okf-phrase@Bfull": [
+     "concepts/release-train.md",
+     "entities/build-farm.md",
+     "reference/glossary.md"
+    ],
+    "okf-terms@Bfull": [
+     "entities/build-farm.md",
+     "concepts/release-train.md",
+     "reference/glossary.md"
+    ],
+    "okf-index@Bfull": [
+     "entities/build-farm.md",
+     "concepts/release-train.md",
+     "reference/glossary.md"
+    ]
+   }
+  },
+  {
+   "id": "acronym-ci-runners",
+   "query": "continuous integration runners",
+   "category": "acronym",
+   "expected": [
+    "entities/build-farm.md"
+   ],
+   "terms": [
+    "continuou",
+    "integration",
+    "runner"
+   ],
+   "top5": {
+    "compendium@W": [
+     "reference/glossary.md",
+     "entities/build-farm.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "journal/2026-09-01.md"
+    ],
+    "okf-phrase@W": [],
+    "okf-terms@W": [
+     "reference/glossary.md",
+     "entities/build-farm.md",
+     "journal/2026-09-01.md"
+    ],
+    "okf-index@W": [
+     "reference/glossary.md",
+     "entities/build-farm.md",
+     "journal/2026-09-01.md"
+    ],
+    "compendium@Bdef": [
+     "reference/glossary.md",
+     "entities/build-farm.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "okf-phrase@Bdef": [],
+    "okf-terms@Bdef": [
+     "reference/glossary.md",
+     "entities/build-farm.md"
+    ],
+    "okf-index@Bdef": [
+     "reference/glossary.md",
+     "entities/build-farm.md"
+    ],
+    "compendium@Bfull": [
+     "reference/glossary.md",
+     "entities/build-farm.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "okf-phrase@Bfull": [],
+    "okf-terms@Bfull": [
+     "reference/glossary.md",
+     "entities/build-farm.md"
+    ],
+    "okf-index@Bfull": [
+     "reference/glossary.md",
+     "entities/build-farm.md"
+    ]
+   }
+  },
+  {
+   "id": "stem-billing",
+   "query": "unpaid bills",
+   "category": "stemming",
+   "expected": [
+    "entities/billing-service.md"
+   ],
+   "terms": [
+    "unpaid",
+    "bill"
+   ],
+   "top5": {
+    "compendium@W": [
+     "entities/billing-service.md",
+     "entities/index.md",
+     "decisions/2026-03-adopt-postgres.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "journal/2026-09-01.md"
+    ],
+    "okf-phrase@W": [],
+    "okf-terms@W": [
+     "entities/billing-service.md",
+     "decisions/2026-03-adopt-postgres.md",
+     "journal/2026-09-01.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "okf-index@W": [
+     "entities/billing-service.md",
+     "decisions/2026-03-adopt-postgres.md",
+     "journal/2026-09-01.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "compendium@Bdef": [
+     "entities/billing-service.md",
+     "entities/index.md",
+     "decisions/2026-03-adopt-postgres.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "okf-phrase@Bdef": [],
+    "okf-terms@Bdef": [
+     "entities/billing-service.md",
+     "decisions/2026-03-adopt-postgres.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "okf-index@Bdef": [
+     "entities/billing-service.md",
+     "decisions/2026-03-adopt-postgres.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "compendium@Bfull": [
+     "entities/billing-service.md",
+     "entities/index.md",
+     "decisions/2026-03-adopt-postgres.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "okf-phrase@Bfull": [],
+    "okf-terms@Bfull": [
+     "entities/billing-service.md",
+     "decisions/2026-03-adopt-postgres.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "okf-index@Bfull": [
+     "entities/billing-service.md",
+     "decisions/2026-03-adopt-postgres.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ]
+   }
+  },
+  {
+   "id": "para-overdue-invoices",
+   "query": "what happens when a customer does not pay",
+   "category": "paraphrase",
+   "expected": [
+    "entities/billing-service.md"
+   ],
+   "terms": [
+    "happen",
+    "customer",
+    "pay"
+   ],
+   "top5": {
+    "compendium@W": [
+     "decisions/2026-05-drop-legacy-sync.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "concepts/on-call-rotation.md",
+     "concepts/release-train.md"
+    ],
+    "okf-phrase@W": [],
+    "okf-terms@W": [
+     "decisions/2026-05-drop-legacy-sync.md",
+     "concepts/on-call-rotation.md",
+     "concepts/release-train.md",
+     "entities/billing-service.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md"
+    ],
+    "okf-index@W": [
+     "decisions/2026-05-drop-legacy-sync.md",
+     "concepts/on-call-rotation.md",
+     "concepts/release-train.md",
+     "entities/billing-service.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md"
+    ],
+    "compendium@Bdef": [
+     "decisions/2026-05-drop-legacy-sync.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "concepts/on-call-rotation.md",
+     "concepts/release-train.md"
+    ],
+    "okf-phrase@Bdef": [],
+    "okf-terms@Bdef": [
+     "decisions/2026-05-drop-legacy-sync.md",
+     "concepts/on-call-rotation.md",
+     "concepts/release-train.md",
+     "entities/billing-service.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md"
+    ],
+    "okf-index@Bdef": [
+     "decisions/2026-05-drop-legacy-sync.md",
+     "concepts/on-call-rotation.md",
+     "concepts/release-train.md",
+     "entities/billing-service.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md"
+    ],
+    "compendium@Bfull": [
+     "decisions/2026-05-drop-legacy-sync.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "concepts/on-call-rotation.md",
+     "concepts/release-train.md"
+    ],
+    "okf-phrase@Bfull": [],
+    "okf-terms@Bfull": [
+     "decisions/2026-05-drop-legacy-sync.md",
+     "concepts/on-call-rotation.md",
+     "concepts/release-train.md",
+     "entities/billing-service.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md"
+    ],
+    "okf-index@Bfull": [
+     "decisions/2026-05-drop-legacy-sync.md",
+     "concepts/on-call-rotation.md",
+     "concepts/release-train.md",
+     "entities/billing-service.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md"
+    ]
+   }
+  },
+  {
+   "id": "title-code-review",
+   "query": "code review rules",
+   "category": "title",
+   "expected": [
+    "concepts/code-review.md"
+   ],
+   "terms": [
+    "code",
+    "review",
+    "rule"
+   ],
+   "top5": {
+    "compendium@W": [
+     "concepts/code-review.md",
+     "concepts/index.md",
+     "initiatives/eoq-review-2026-q3.md",
+     "journal/2026-09-01.md",
+     "initiatives/cooldown-2026-winter.md"
+    ],
+    "okf-phrase@W": [],
+    "okf-terms@W": [
+     "concepts/code-review.md",
+     "journal/2026-09-01.md",
+     "initiatives/eoq-review-2026-q3.md",
+     "concepts/service-level-objectives.md",
+     "initiatives/cooldown-2026-winter.md"
+    ],
+    "okf-index@W": [
+     "concepts/code-review.md",
+     "initiatives/eoq-review-2026-q3.md",
+     "journal/2026-09-01.md",
+     "concepts/service-level-objectives.md",
+     "initiatives/cooldown-2026-winter.md"
+    ],
+    "compendium@Bdef": [
+     "concepts/code-review.md",
+     "concepts/index.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "concepts/service-level-objectives.md"
+    ],
+    "okf-phrase@Bdef": [],
+    "okf-terms@Bdef": [
+     "concepts/code-review.md",
+     "concepts/service-level-objectives.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "okf-index@Bdef": [
+     "concepts/code-review.md",
+     "concepts/service-level-objectives.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "compendium@Bfull": [
+     "concepts/code-review.md",
+     "concepts/index.md",
+     "initiatives/eoq-review-2026-q3.md",
+     "initiatives/cooldown-2026-winter.md",
+     "initiatives/index.md"
+    ],
+    "okf-phrase@Bfull": [],
+    "okf-terms@Bfull": [
+     "concepts/code-review.md",
+     "initiatives/eoq-review-2026-q3.md",
+     "concepts/service-level-objectives.md",
+     "initiatives/cooldown-2026-winter.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "okf-index@Bfull": [
+     "concepts/code-review.md",
+     "initiatives/eoq-review-2026-q3.md",
+     "concepts/service-level-objectives.md",
+     "initiatives/cooldown-2026-winter.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ]
+   }
+  },
+  {
+   "id": "body-error-budget-burn",
+   "query": "error budget burn policy",
+   "category": "title-vs-body",
+   "expected": [
+    "concepts/error-budget.md"
+   ],
+   "terms": [
+    "error",
+    "budget",
+    "burn",
+    "policy"
+   ],
+   "top5": {
+    "compendium@W": [
+     "concepts/error-budget.md",
+     "concepts/service-level-objectives.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "concepts/index.md",
+     "journal/2026-09-02.md"
+    ],
+    "okf-phrase@W": [],
+    "okf-terms@W": [
+     "concepts/error-budget.md",
+     "concepts/service-level-objectives.md",
+     "journal/2026-09-02.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "journal/2026-09-01.md"
+    ],
+    "okf-index@W": [
+     "concepts/error-budget.md",
+     "concepts/service-level-objectives.md",
+     "journal/2026-09-02.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "journal/2026-09-01.md"
+    ],
+    "compendium@Bdef": [
+     "concepts/error-budget.md",
+     "concepts/service-level-objectives.md",
+     "concepts/index.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "concepts/feature-flags.md"
+    ],
+    "okf-phrase@Bdef": [],
+    "okf-terms@Bdef": [
+     "concepts/error-budget.md",
+     "concepts/service-level-objectives.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "concepts/feature-flags.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md"
+    ],
+    "okf-index@Bdef": [
+     "concepts/error-budget.md",
+     "concepts/service-level-objectives.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "concepts/feature-flags.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md"
+    ],
+    "compendium@Bfull": [
+     "concepts/error-budget.md",
+     "concepts/service-level-objectives.md",
+     "concepts/index.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "concepts/feature-flags.md"
+    ],
+    "okf-phrase@Bfull": [],
+    "okf-terms@Bfull": [
+     "concepts/error-budget.md",
+     "concepts/service-level-objectives.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "concepts/feature-flags.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md"
+    ],
+    "okf-index@Bfull": [
+     "concepts/error-budget.md",
+     "concepts/service-level-objectives.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "concepts/feature-flags.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md"
+    ]
+   }
+  },
+  {
+   "id": "stem-legacy-sync-removal",
+   "query": "removing the legacy sync",
+   "category": "stemming",
+   "expected": [
+    "decisions/2026-05-drop-legacy-sync.md"
+   ],
+   "terms": [
+    "remov",
+    "legacy",
+    "sync"
+   ],
+   "top5": {
+    "compendium@W": [
+     "decisions/2026-05-drop-legacy-sync.md",
+     "notes/2026-07-15-hiring-sync.md",
+     "concepts/feature-flags.md",
+     "initiatives/cooldown-2026-winter.md",
+     "journal/2026-09-03.md"
+    ],
+    "okf-phrase@W": [],
+    "okf-terms@W": [
+     "decisions/2026-05-drop-legacy-sync.md",
+     "notes/2026-07-15-hiring-sync.md",
+     "concepts/feature-flags.md",
+     "initiatives/cooldown-2026-winter.md",
+     "journal/2026-09-03.md"
+    ],
+    "okf-index@W": [
+     "decisions/2026-05-drop-legacy-sync.md",
+     "notes/2026-07-15-hiring-sync.md",
+     "concepts/feature-flags.md",
+     "initiatives/cooldown-2026-winter.md",
+     "journal/2026-09-03.md"
+    ],
+    "compendium@Bdef": [
+     "decisions/2026-05-drop-legacy-sync.md",
+     "decisions/index.md",
+     "notes/2026-07-15-hiring-sync.md",
+     "notes/index.md",
+     "concepts/feature-flags.md"
+    ],
+    "okf-phrase@Bdef": [],
+    "okf-terms@Bdef": [
+     "decisions/2026-05-drop-legacy-sync.md",
+     "notes/2026-07-15-hiring-sync.md",
+     "concepts/feature-flags.md"
+    ],
+    "okf-index@Bdef": [
+     "decisions/2026-05-drop-legacy-sync.md",
+     "notes/2026-07-15-hiring-sync.md",
+     "concepts/feature-flags.md"
+    ],
+    "compendium@Bfull": [
+     "decisions/2026-05-drop-legacy-sync.md",
+     "decisions/index.md",
+     "notes/2026-07-15-hiring-sync.md",
+     "notes/index.md",
+     "concepts/feature-flags.md"
+    ],
+    "okf-phrase@Bfull": [],
+    "okf-terms@Bfull": [
+     "decisions/2026-05-drop-legacy-sync.md",
+     "notes/2026-07-15-hiring-sync.md",
+     "concepts/feature-flags.md",
+     "initiatives/cooldown-2026-winter.md"
+    ],
+    "okf-index@Bfull": [
+     "decisions/2026-05-drop-legacy-sync.md",
+     "notes/2026-07-15-hiring-sync.md",
+     "concepts/feature-flags.md",
+     "initiatives/cooldown-2026-winter.md"
+    ]
+   }
+  },
+  {
+   "id": "title-search-revamp",
+   "query": "search revamp plan",
+   "category": "title",
+   "expected": [
+    "initiatives/search-revamp.md"
+   ],
+   "terms": [
+    "search",
+    "revamp",
+    "plan"
+   ],
+   "top5": {
+    "compendium@W": [
+     "initiatives/search-revamp.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "initiatives/index.md",
+     "journal/2026-09-01.md",
+     "initiatives/eoq-review-2026-q3.md"
+    ],
+    "okf-phrase@W": [
+     "journal/2026-09-01.md"
+    ],
+    "okf-terms@W": [
+     "initiatives/search-revamp.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "journal/2026-09-01.md",
+     "entities/orrery-api.md",
+     "initiatives/cooldown-2026-winter.md"
+    ],
+    "okf-index@W": [
+     "initiatives/search-revamp.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "journal/2026-09-01.md",
+     "entities/orrery-api.md",
+     "initiatives/cooldown-2026-winter.md"
+    ],
+    "compendium@Bdef": [
+     "notes/2026-04-02-planning-meeting.md",
+     "notes/index.md",
+     "entities/orrery-api.md"
+    ],
+    "okf-phrase@Bdef": [],
+    "okf-terms@Bdef": [
+     "notes/2026-04-02-planning-meeting.md",
+     "entities/orrery-api.md"
+    ],
+    "okf-index@Bdef": [
+     "notes/2026-04-02-planning-meeting.md",
+     "entities/orrery-api.md"
+    ],
+    "compendium@Bfull": [
+     "initiatives/search-revamp.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "initiatives/index.md",
+     "notes/index.md",
+     "initiatives/eoq-review-2026-q3.md"
+    ],
+    "okf-phrase@Bfull": [],
+    "okf-terms@Bfull": [
+     "initiatives/search-revamp.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "entities/orrery-api.md",
+     "initiatives/cooldown-2026-winter.md",
+     "initiatives/eoq-review-2026-q3.md"
+    ],
+    "okf-index@Bfull": [
+     "initiatives/search-revamp.md",
+     "notes/2026-04-02-planning-meeting.md",
+     "entities/orrery-api.md",
+     "initiatives/cooldown-2026-winter.md",
+     "initiatives/eoq-review-2026-q3.md"
+    ]
+   }
+  },
+  {
+   "id": "body-rate-limits",
+   "query": "api rate limit per minute",
+   "category": "title-vs-body",
+   "expected": [
+    "entities/orrery-api.md"
+   ],
+   "terms": [
+    "api",
+    "rate",
+    "limit",
+    "minute"
+   ],
+   "top5": {
+    "compendium@W": [
+     "entities/orrery-api.md",
+     "journal/2026-09-03.md",
+     "concepts/error-budget.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "concepts/service-level-objectives.md"
+    ],
+    "okf-phrase@W": [],
+    "okf-terms@W": [
+     "entities/orrery-api.md",
+     "journal/2026-09-03.md",
+     "concepts/error-budget.md",
+     "concepts/service-level-objectives.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md"
+    ],
+    "okf-index@W": [
+     "entities/orrery-api.md",
+     "journal/2026-09-03.md",
+     "concepts/error-budget.md",
+     "concepts/service-level-objectives.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md"
+    ],
+    "compendium@Bdef": [
+     "entities/orrery-api.md",
+     "concepts/error-budget.md",
+     "concepts/service-level-objectives.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "entities/index.md"
+    ],
+    "okf-phrase@Bdef": [],
+    "okf-terms@Bdef": [
+     "entities/orrery-api.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "analyses/2026-08-latency-investigation.md",
+     "concepts/error-budget.md",
+     "concepts/on-call-rotation.md"
+    ],
+    "okf-index@Bdef": [
+     "entities/orrery-api.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "analyses/2026-08-latency-investigation.md",
+     "concepts/error-budget.md",
+     "concepts/on-call-rotation.md"
+    ],
+    "compendium@Bfull": [
+     "entities/orrery-api.md",
+     "concepts/error-budget.md",
+     "concepts/service-level-objectives.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "entities/index.md"
+    ],
+    "okf-phrase@Bfull": [],
+    "okf-terms@Bfull": [
+     "entities/orrery-api.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "analyses/2026-08-latency-investigation.md",
+     "concepts/error-budget.md",
+     "concepts/on-call-rotation.md"
+    ],
+    "okf-index@Bfull": [
+     "entities/orrery-api.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "analyses/2026-08-latency-investigation.md",
+     "concepts/error-budget.md",
+     "concepts/on-call-rotation.md"
+    ]
+   }
+  },
+  {
+   "id": "para-schema-migration-lock",
+   "query": "migration locked the table",
+   "category": "paraphrase",
+   "expected": [
+    "notes/2026-06-10-incident-retro-calendar-outage.md"
+   ],
+   "terms": [
+    "migration",
+    "lock",
+    "table"
+   ],
+   "top5": {
+    "compendium@W": [
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "analyses/2026-08-latency-investigation.md"
+    ],
+    "okf-phrase@W": [],
+    "okf-terms@W": [
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "analyses/2026-08-latency-investigation.md",
+     "concepts/code-review.md"
+    ],
+    "okf-index@W": [
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "analyses/2026-08-latency-investigation.md",
+     "concepts/code-review.md"
+    ],
+    "compendium@Bdef": [
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "analyses/2026-08-latency-investigation.md"
+    ],
+    "okf-phrase@Bdef": [],
+    "okf-terms@Bdef": [
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "analyses/2026-08-latency-investigation.md",
+     "concepts/code-review.md"
+    ],
+    "okf-index@Bdef": [
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "analyses/2026-08-latency-investigation.md",
+     "concepts/code-review.md"
+    ],
+    "compendium@Bfull": [
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "analyses/2026-08-latency-investigation.md"
+    ],
+    "okf-phrase@Bfull": [],
+    "okf-terms@Bfull": [
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "analyses/2026-08-latency-investigation.md",
+     "concepts/code-review.md"
+    ],
+    "okf-index@Bfull": [
+     "notes/2026-06-10-incident-retro-calendar-outage.md",
+     "analyses/2026-08-latency-investigation.md",
+     "concepts/code-review.md"
+    ]
+   }
+  },
+  {
+   "id": "para2-gradual-exposure",
+   "query": "gradually expose an unfinished capability to some users",
+   "category": "paraphrase",
+   "expected": [
+    "concepts/feature-flags.md"
+   ],
+   "terms": [
+    "gradually",
+    "expose",
+    "unfinish",
+    "capability",
+    "user"
+   ],
+   "top5": {
+    "compendium@W": [
+     "concepts/service-level-objectives.md"
+    ],
+    "okf-phrase@W": [],
+    "okf-terms@W": [
+     "concepts/service-level-objectives.md"
+    ],
+    "okf-index@W": [
+     "concepts/service-level-objectives.md"
+    ],
+    "compendium@Bdef": [
+     "concepts/service-level-objectives.md"
+    ],
+    "okf-phrase@Bdef": [],
+    "okf-terms@Bdef": [
+     "concepts/service-level-objectives.md"
+    ],
+    "okf-index@Bdef": [
+     "concepts/service-level-objectives.md"
+    ],
+    "compendium@Bfull": [
+     "concepts/service-level-objectives.md"
+    ],
+    "okf-phrase@Bfull": [],
+    "okf-terms@Bfull": [
+     "concepts/service-level-objectives.md"
+    ],
+    "okf-index@Bfull": [
+     "concepts/service-level-objectives.md"
+    ]
+   }
+  },
+  {
+   "id": "para2-duty-ignores-alert",
+   "query": "who do I ping when the person on duty ignores an alert",
+   "category": "paraphrase",
+   "expected": [
+    "concepts/on-call-rotation.md"
+   ],
+   "terms": [
+    "ping",
+    "person",
+    "duty",
+    "ignor",
+    "alert"
+   ],
+   "top5": {
+    "compendium@W": [
+     "reference/glossary.md",
+     "journal/2026-09-02.md",
+     "concepts/service-level-objectives.md"
+    ],
+    "okf-phrase@W": [],
+    "okf-terms@W": [
+     "concepts/release-train.md",
+     "concepts/service-level-objectives.md",
+     "journal/2026-09-02.md",
+     "reference/glossary.md"
+    ],
+    "okf-index@W": [
+     "concepts/release-train.md",
+     "concepts/service-level-objectives.md",
+     "journal/2026-09-02.md",
+     "reference/glossary.md"
+    ],
+    "compendium@Bdef": [
+     "reference/glossary.md",
+     "concepts/service-level-objectives.md"
+    ],
+    "okf-phrase@Bdef": [],
+    "okf-terms@Bdef": [
+     "concepts/release-train.md",
+     "concepts/service-level-objectives.md",
+     "reference/glossary.md"
+    ],
+    "okf-index@Bdef": [
+     "concepts/release-train.md",
+     "concepts/service-level-objectives.md",
+     "reference/glossary.md"
+    ],
+    "compendium@Bfull": [
+     "reference/glossary.md",
+     "concepts/service-level-objectives.md"
+    ],
+    "okf-phrase@Bfull": [],
+    "okf-terms@Bfull": [
+     "concepts/release-train.md",
+     "concepts/service-level-objectives.md",
+     "reference/glossary.md"
+    ],
+    "okf-index@Bfull": [
+     "concepts/release-train.md",
+     "concepts/service-level-objectives.md",
+     "reference/glossary.md"
+    ]
+   }
+  },
+  {
+   "id": "para2-db-died",
+   "query": "the main db server died what do I do",
+   "category": "paraphrase",
+   "expected": [
+    "reference/runbook-database-failover.md"
+   ],
+   "terms": [
+    "main",
+    "server",
+    "died"
+   ],
+   "top5": {
+    "compendium@W": [
+     "concepts/release-train.md"
+    ],
+    "okf-phrase@W": [],
+    "okf-terms@W": [
+     "concepts/release-train.md"
+    ],
+    "okf-index@W": [
+     "concepts/release-train.md"
+    ],
+    "compendium@Bdef": [
+     "concepts/release-train.md"
+    ],
+    "okf-phrase@Bdef": [],
+    "okf-terms@Bdef": [
+     "concepts/release-train.md"
+    ],
+    "okf-index@Bdef": [
+     "concepts/release-train.md"
+    ],
+    "compendium@Bfull": [
+     "concepts/release-train.md"
+    ],
+    "okf-phrase@Bfull": [],
+    "okf-terms@Bfull": [
+     "concepts/release-train.md"
+    ],
+    "okf-index@Bfull": [
+     "concepts/release-train.md"
+    ]
+   }
+  },
+  {
+   "id": "para2-relational-store",
+   "query": "why did we pick a relational store for scheduling data",
+   "category": "paraphrase",
+   "expected": [
+    "decisions/2026-03-adopt-postgres.md"
+   ],
+   "terms": [
+    "pick",
+    "relational",
+    "store",
+    "schedul",
+    "data"
+   ],
+   "top5": {
+    "compendium@W": [
+     "decisions/2026-03-adopt-postgres.md",
+     "journal/2026-09-02.md",
+     "concepts/on-call-rotation.md",
+     "initiatives/cooldown-2026-winter.md",
+     "entities/billing-service.md"
+    ],
+    "okf-phrase@W": [],
+    "okf-terms@W": [
+     "journal/2026-09-02.md",
+     "decisions/2026-03-adopt-postgres.md",
+     "concepts/on-call-rotation.md",
+     "reference/runbook-database-failover.md",
+     "KNOWLEDGE.md"
+    ],
+    "okf-index@W": [
+     "decisions/2026-03-adopt-postgres.md",
+     "reference/runbook-database-failover.md",
+     "journal/2026-09-02.md",
+     "concepts/on-call-rotation.md",
+     "KNOWLEDGE.md"
+    ],
+    "compendium@Bdef": [
+     "decisions/2026-03-adopt-postgres.md",
+     "decisions/index.md",
+     "concepts/on-call-rotation.md",
+     "entities/billing-service.md"
+    ],
+    "okf-phrase@Bdef": [],
+    "okf-terms@Bdef": [
+     "decisions/2026-03-adopt-postgres.md",
+     "concepts/on-call-rotation.md",
+     "reference/runbook-database-failover.md",
+     "entities/billing-service.md",
+     "reference/local-dev-setup.md"
+    ],
+    "okf-index@Bdef": [
+     "decisions/2026-03-adopt-postgres.md",
+     "reference/runbook-database-failover.md",
+     "concepts/on-call-rotation.md",
+     "entities/billing-service.md",
+     "reference/local-dev-setup.md"
+    ],
+    "compendium@Bfull": [
+     "decisions/2026-03-adopt-postgres.md",
+     "decisions/index.md",
+     "concepts/on-call-rotation.md",
+     "initiatives/cooldown-2026-winter.md",
+     "entities/billing-service.md"
+    ],
+    "okf-phrase@Bfull": [],
+    "okf-terms@Bfull": [
+     "decisions/2026-03-adopt-postgres.md",
+     "concepts/on-call-rotation.md",
+     "reference/runbook-database-failover.md",
+     "entities/billing-service.md",
+     "initiatives/cooldown-2026-winter.md"
+    ],
+    "okf-index@Bfull": [
+     "decisions/2026-03-adopt-postgres.md",
+     "reference/runbook-database-failover.md",
+     "concepts/on-call-rotation.md",
+     "entities/billing-service.md",
+     "initiatives/cooldown-2026-winter.md"
+    ]
+   }
+  },
+  {
+   "id": "para2-patch-turnaround",
+   "query": "how quickly will teammates look at my patch",
+   "category": "paraphrase",
+   "expected": [
+    "concepts/code-review.md"
+   ],
+   "terms": [
+    "quickly",
+    "teammat",
+    "look",
+    "patch"
+   ],
+   "top5": {
+    "compendium@W": [
+     "initiatives/eoq-review-2026-q3.md"
+    ],
+    "okf-phrase@W": [],
+    "okf-terms@W": [
+     "initiatives/eoq-review-2026-q3.md"
+    ],
+    "okf-index@W": [
+     "initiatives/eoq-review-2026-q3.md"
+    ],
+    "compendium@Bdef": [],
+    "okf-phrase@Bdef": [],
+    "okf-terms@Bdef": [],
+    "okf-index@Bdef": [],
+    "compendium@Bfull": [
+     "initiatives/eoq-review-2026-q3.md"
+    ],
+    "okf-phrase@Bfull": [],
+    "okf-terms@Bfull": [
+     "initiatives/eoq-review-2026-q3.md"
+    ],
+    "okf-index@Bfull": [
+     "initiatives/eoq-review-2026-q3.md"
+    ]
+   }
+  },
+  {
+   "id": "para2-holiday-accessibility",
+   "query": "who is auditing accessibility over the holidays",
+   "category": "paraphrase",
+   "expected": [
+    "initiatives/cooldown-2026-winter.md"
+   ],
+   "terms": [
+    "audit",
+    "accessibility",
+    "holiday"
+   ],
+   "top5": {
+    "compendium@W": [
+     "initiatives/cooldown-2026-winter.md",
+     "journal/2026-11-21.md",
+     "journal/2026-09-03.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "okf-phrase@W": [],
+    "okf-terms@W": [
+     "initiatives/cooldown-2026-winter.md",
+     "journal/2026-09-03.md",
+     "journal/2026-11-21.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "okf-index@W": [
+     "initiatives/cooldown-2026-winter.md",
+     "journal/2026-09-03.md",
+     "journal/2026-11-21.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "compendium@Bdef": [
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "okf-phrase@Bdef": [],
+    "okf-terms@Bdef": [
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "okf-index@Bdef": [
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "compendium@Bfull": [
+     "initiatives/cooldown-2026-winter.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "okf-phrase@Bfull": [],
+    "okf-terms@Bfull": [
+     "initiatives/cooldown-2026-winter.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ],
+    "okf-index@Bfull": [
+     "initiatives/cooldown-2026-winter.md",
+     "notes/2026-04-02-planning-meeting.md"
+    ]
+   }
+  },
+  {
+   "id": "para2-monthly-downtime",
+   "query": "how much downtime are we allowed each month",
+   "category": "paraphrase",
+   "expected": [
+    "concepts/error-budget.md"
+   ],
+   "terms": [
+    "much",
+    "downtime",
+    "allow",
+    "month"
+   ],
+   "top5": {
+    "compendium@W": [
+     "entities/billing-service.md",
+     "concepts/error-budget.md"
+    ],
+    "okf-phrase@W": [],
+    "okf-terms@W": [
+     "concepts/error-budget.md",
+     "entities/billing-service.md"
+    ],
+    "okf-index@W": [
+     "concepts/error-budget.md",
+     "entities/billing-service.md"
+    ],
+    "compendium@Bdef": [
+     "entities/billing-service.md",
+     "concepts/error-budget.md"
+    ],
+    "okf-phrase@Bdef": [],
+    "okf-terms@Bdef": [
+     "concepts/error-budget.md",
+     "entities/billing-service.md"
+    ],
+    "okf-index@Bdef": [
+     "concepts/error-budget.md",
+     "entities/billing-service.md"
+    ],
+    "compendium@Bfull": [
+     "entities/billing-service.md",
+     "concepts/error-budget.md"
+    ],
+    "okf-phrase@Bfull": [],
+    "okf-terms@Bfull": [
+     "concepts/error-budget.md",
+     "entities/billing-service.md"
+    ],
+    "okf-index@Bfull": [
+     "concepts/error-budget.md",
+     "entities/billing-service.md"
+    ]
+   }
+  },
+  {
+   "id": "para2-june-downtime",
+   "query": "what went wrong during the june downtime",
+   "category": "paraphrase",
+   "expected": [
+    "notes/2026-06-10-incident-retro-calendar-outage.md"
+   ],
+   "terms": [
+    "went",
+    "wrong",
+    "during",
+    "june",
+    "downtime"
+   ],
+   "top5": {
+    "compendium@W": [],
+    "okf-phrase@W": [],
+    "okf-terms@W": [
+     "entities/build-farm.md",
+     "initiatives/cooldown-2026-winter.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md"
+    ],
+    "okf-index@W": [
+     "entities/build-farm.md",
+     "initiatives/cooldown-2026-winter.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md"
+    ],
+    "compendium@Bdef": [],
+    "okf-phrase@Bdef": [],
+    "okf-terms@Bdef": [
+     "entities/build-farm.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md"
+    ],
+    "okf-index@Bdef": [
+     "entities/build-farm.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md"
+    ],
+    "compendium@Bfull": [],
+    "okf-phrase@Bfull": [],
+    "okf-terms@Bfull": [
+     "entities/build-farm.md",
+     "initiatives/cooldown-2026-winter.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md"
+    ],
+    "okf-index@Bfull": [
+     "entities/build-farm.md",
+     "initiatives/cooldown-2026-winter.md",
+     "notes/2026-06-10-incident-retro-calendar-outage.md"
+    ]
+   }
+  }
+ ]
+}
