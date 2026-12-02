@@ -110,6 +110,25 @@ assert_contains "invalid nudge value is named in a warning" \
   "reflect_nudge_days is not a whole number" "$out"
 assert "invalid nudge value emits no stderr integer error" "0" \
   "$(printf '%s' "$out" | grep -c 'integer expression expected')"
+
+echo "--- session-status: always reports, whatever breaks ---"
+cp "$RN/wiki.config.json" "$RN/cfg.bak" 2>/dev/null || echo '{}' > "$RN/cfg.bak"
+printf '{"content_dirs": 5}\n' > "$RN/wiki.config.json"
+out=$(printf '{}' | WIKI_ROOT="$RN" bash "$H/session-status.sh" 2>/dev/null)
+msg=$(printf '%s' "$out" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["hookSpecificOutput"]["additionalContext"].split(")")[0]); print(d.get("systemMessage",""))' 2>&1)
+assert_contains "a bad config still yields valid JSON naming the root" "(wiki root: $RN" "$msg"
+assert_contains "and says what failed" "session-status failed part-way (TypeError" "$msg"
+mv "$RN/cfg.bak" "$RN/wiki.config.json"
+out=$(printf '{}' | WIKI_ROOT="$RN" WIKI_PYTHON=/nonexistent-python bash "$H/session-status.sh" 2>/dev/null)
+msg=$(printf '%s' "$out" | python3 -c 'import json,sys; print(json.load(sys.stdin)["systemMessage"])' 2>&1)
+assert_contains "no Python still yields valid JSON saying so" "Python 3 not found or failed" "$msg"
+out=$(printf '{"source":"compact","transcript_path":"\xff\xfe"}' | WIKI_ROOT="$RN" bash "$H/session-status.sh" 2>/dev/null)
+assert "a payload with invalid UTF-8 still yields valid JSON" "ok" \
+  "$(printf '%s' "$out" | python3 -c 'import json,sys; json.load(sys.stdin); print("ok")' 2>&1)"
+mkdir -p "$RN/status.d"; printf 'echo "dropin-ran"\n' > "$RN/status.d/a.sh"
+out=$(printf '{}' | WIKI_ROOT="$RN" bash "$H/session-status.sh" 2>/dev/null)
+assert_contains "a status.d drop-in runs and its output reaches the context" "dropin-ran" "$out"
+rm -rf "$RN/status.d"
 rm -rf "$(dirname "$RN")"
 
 finish

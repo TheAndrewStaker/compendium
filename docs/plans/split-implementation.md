@@ -48,6 +48,14 @@ Progress (2026-12-01, uncommitted on `split/p1-extension-points`):
   - Not done as listed: item 5 (fold `gate-codes` into `check`) is moot inside `lint.py` (in
     process). `auto-commit.sh` and `pre-commit` still make one cheap extra call. Report-tier
     top-N ranking was not added; the output is unchanged.
+- Merged to local `main` as `fccfcf5` on 2026-12-02 (full suite 949/0, install-smoke 38/0).
+- Session start, measured on Windows against the "Done means" target: 2.3 s for a core-only wiki,
+  4.1 s for the home wiki. The cause was seven interpreter starts, so session start was ported
+  the way lint was. `session-status.py` runs every helper in-process; the shared runner is
+  `wikilib.run_inprocess`. After the port: 0.7 s core-only (target met) and 1.3 s for the home
+  wiki. The stalled-pull test now stalls a real ssh transport (the old PATH shim could not run
+  under a Python caller on Windows). The timeout kills the process tree, which a mutation check
+  showed is needed: a plain kill leaves the helper alive.
 
 Ground rules:
 - Each step ends green on Windows (selective sections while working, the full parallel suite at

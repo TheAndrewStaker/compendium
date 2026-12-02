@@ -171,6 +171,40 @@ def enable_cache():
     _CACHE = {}
 
 
+def run_inprocess(script, *args, stdin=""):
+    """Run a standalone script in this interpreter: (stdout, stderr, exit code). On Windows an
+    interpreter start costs ~150 ms, so an engine that runs a dozen scripts (lint.py,
+    session-status.py) runs them here. A crash is exit 1 with its traceback on stderr, as a
+    separate process would report it; argv, stdin, cwd and sys.path are restored after."""
+    import contextlib
+    import io
+    import runpy
+    import traceback
+    out, err = io.StringIO(), io.StringIO()
+    argv, cwd, path, sin = sys.argv, os.getcwd(), list(sys.path), sys.stdin
+    rc = 0
+    try:
+        sys.argv = [script, *args]
+        sys.stdin = io.StringIO(stdin)
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                runpy.run_path(script, run_name="__main__")
+            except SystemExit as e:
+                if isinstance(e.code, int):
+                    rc = e.code
+                elif e.code is not None:
+                    print(e.code, file=sys.stderr)
+                    rc = 1
+            except Exception:  # noqa: BLE001
+                traceback.print_exc()
+                rc = 1
+    finally:
+        sys.argv, sys.stdin = argv, sin
+        os.chdir(cwd)       # several scripts chdir into the wiki
+        sys.path[:] = path
+    return out.getvalue().rstrip("\n"), err.getvalue(), rc
+
+
 def _memo(key, make):
     if _CACHE is None:
         return make()

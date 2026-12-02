@@ -47,6 +47,12 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
   gate (gate-only) runs in 0.9 s. A budgeted counter whose checker fails now fails the commit
   closed (it used to pass blind), and the gitignored-page gate uses the default content folders
   when the config sets none.
+- **Session start runs in one interpreter.** `hooks/session-status.sh` is a thin wrapper around
+  `hooks/session-status.py`, which runs the vendor check, the source re-check and the extension
+  runner in-process. On Windows a core-only wiki starts in 0.7 s (was 2.3 s) and a 368-page
+  wiki with an extension in 1.3 s (was 4.1 s). A session in a project with no wiki still starts
+  no Python. The hook's output is always JSON (it no longer needs `jq`). A pull that times out
+  now stops git's transport helper too (the whole process tree), not only git.
 - Extension counters can be budgeted in `advisory_budgets` as `<extension>.<counter>`.
 - `wiki.config.json` template slimmed to the keys a new wiki most often changes (every other key
   keeps its default, listed in `hooks/wikilib.py`).

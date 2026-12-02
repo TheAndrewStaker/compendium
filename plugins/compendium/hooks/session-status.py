@@ -1,0 +1,337 @@
+#!/usr/bin/env python3
+"""SessionStart hook body: inject the wiki's current focus + health into the session context.
+
+session-status.sh checks that a wiki exists (staying silent and Python-free otherwise), reads
+the hook payload, and runs this once. Every helper script (vendor-check, stale-source, the
+extension runner) runs in this interpreter, so session start costs one interpreter start, not
+seven (~150 ms each on Windows).
+
+  - pulls (rebase, autostash) if an upstream is configured, bounded so a stalled remote can't
+    hang session start, so a second machine starts current
+  - surfaces wiki-health problems (failed auto-commit/push, missing lint gate, engine drift)
+  - maintenance nudges, source re-checks, the lint-history delta
+  - enabled extensions' session-context phase (hooks/ext.py), e.g. a work board
+  - young-wiki hint (capture, don't query); the post-compaction capture pointer
+  - sources org/personal drop-ins from $KB/status.d/*.sh
+
+Usage: session-status.py WIKI_ROOT HOOKS_DIR < hook-payload      Always exits 0.
+Prints the hook's JSON: additionalContext and, when something needs the user, systemMessage.
+"""
+import datetime
+import glob
+import json
+import os
+import re
+import subprocess
+import sys
+
+KB, H = sys.argv[1], sys.argv[2]          # H as the shell spelled it (quoted back to the agent)
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import wikilib  # noqa: E402  (also pins UTF-8 on the real standard streams)
+
+PY = H + "/wiki-python.sh"
+BASH = os.environ.get("WIKI_BASH") or "bash"
+
+
+def git(*args, cwd=None):
+    """(exit code, stdout without trailing newlines) of a git call against the wiki."""
+    r = subprocess.run(["git", "-C", KB, *args] if cwd is None else ["git", *args],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       cwd=cwd)
+    return r.returncode, r.stdout.rstrip("\n")
+
+
+def run(script, *args, stdin=""):
+    return wikilib.run_inprocess(os.path.join(HERE, script), *args, stdin=stdin)[0]
+
+
+def kill_tree(p):
+    """Stop a process and its children (git's transport helper outlives git). POSIX: SIGTERM
+    to the group first, so git can remove its lock files, then SIGKILL. Never blocks for long."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
+    else:
+        import signal
+        try:
+            os.killpg(p.pid, signal.SIGTERM)
+            try:
+                p.wait(timeout=1)
+                return
+            except subprocess.TimeoutExpired:
+                os.killpg(p.pid, signal.SIGKILL)
+        except OSError:
+            pass
+    try:
+        p.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        try:
+            p.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            pass
+
+
+def other_spelling(path):
+    """The same Windows path in the other form Git Bash users write: C:/x <-> /c/x."""
+    m = re.match(r"^([A-Za-z]):[/\\]", path)
+    if m:
+        return "/" + m.group(1).lower() + "/" + path[3:].replace(chr(92), "/")
+    m = re.match(r"^/([a-z])/", path)
+    return m.group(1).upper() + ":/" + path[3:] if m else path
+
+
+ctx = f"(wiki root: {KB})\n\n"
+warns = []
+
+
+def main():
+    global ctx
+    hook_input = sys.stdin.buffer.read().decode("utf-8", "replace")
+    gitdir = git("rev-parse", "--absolute-git-dir")[1]
+
+    # 0. Sync down first, BOUNDED: never let a stalled remote block session start. Only attempted
+    #    when origin + an upstream are configured. Past PULL_TIMEOUT seconds the attempt is killed,
+    #    so it cannot mutate the checkout after session context was captured. Override the wait via
+    #    $WIKI_PULL_TIMEOUT (tests only).
+    if git("remote", "get-url", "origin")[0] == 0 \
+            and git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")[0] == 0:
+        try:
+            timeout = int(os.environ.get("WIKI_PULL_TIMEOUT") or 5)
+        except ValueError:
+            timeout = 5
+        p = subprocess.Popen(["git", "-C", KB, "pull", "--rebase", "--autostash", "-q"],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=(os.name != "nt"))
+        try:
+            if p.wait(timeout=timeout) != 0:
+                warns.append(f"wiki pull --rebase failed (diverged?) -- resolve in {KB} before it drifts")
+        except subprocess.TimeoutExpired:
+            # The whole tree: git's transport helper (ssh, a credential prompt) outlives git itself.
+            kill_tree(p)
+            warns.append(f"wiki pull --rebase exceeded {timeout}s (slow/stalled remote) -- "
+                         f"terminated; retry manually")
+
+
+    def read_text(path):
+        try:
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                return fh.read()
+        except OSError:
+            return None
+
+
+    # 1. Health: a failed auto-commit/push or a missing lint gate must not stay silent.
+    failed = read_text(os.path.join(KB, ".auto-commit-failed"))
+    if failed is not None:
+        warns.append(f"wiki auto-commit is FAILING (see {KB}/.auto-commit-failed); the agent has the "
+                     f"details and should fix it")
+        body = "\n".join("  " + ln for ln in failed.rstrip("\n").split("\n")) if failed.strip("\n") \
+            else ""
+        ctx += ("Wiki changes are NOT being committed: they fail the wiki's commit gate. Fix these "
+                "first (or tell the user what is needed), then the next turn commits them:\n"
+                f"{body}\n\n")
+    # An extension step that commits on its own (stop-pre-commit) and failed leaves its stderr here.
+    for xerr in sorted(glob.glob(os.path.join(gitdir, "compendium", "ext-*.err"))) if gitdir else []:
+        if os.path.getsize(xerr) > 0:
+            xname = os.path.basename(xerr)[len("ext-"):-len(".err")]
+            warns.append(f"extension {xname}: a step at Stop is FAILING (see {xerr.replace(os.sep, '/')}) "
+                         f"-- its commit was refused and rolled back")
+    if os.path.isfile(os.path.join(KB, ".push-failed")):
+        warns.append(f"wiki push is FAILING (see {KB}/.push-failed) -- commits are local-only")
+    # Vendored engine against the plugin: a plugin change this wiki lacks, or a local edit not yet upstream.
+    if os.path.isfile(os.path.join(KB, "hooks", "VENDOR.manifest")):
+        os.environ.setdefault("CLAUDE_PLUGIN_ROOT", H.rsplit("/", 1)[0])
+        vsum = run("vendor-check.py", KB).split("\n")
+        behind = [ln for ln in vsum if ln.startswith("  VENDOR-BEHIND")]
+        ahead = [ln for ln in vsum if ln.startswith("  VENDOR-AHEAD")]
+        if behind:
+            refresh = "\n".join(ln[len("  refresh: "):] for ln in vsum if ln.startswith("  refresh: "))
+            warns.append(f"wiki engine is {len(behind)} file(s) behind the plugin -- refresh: {refresh}")
+        if ahead:
+            names = "".join(re.match(r"  VENDOR-AHEAD ([^ ]*)", ln).group(1) + " " for ln in ahead)
+            warns.append(f"wiki engine has {len(ahead)} local edit(s) not in the plugin -- upstream "
+                         f"them: {names}")
+    if git("config", "core.hooksPath")[1] != "hooks":
+        warns.append(f"wiki lint gate not installed -- run: git -C {KB} config core.hooksPath hooks")
+    # Contract check: a wiki no user instruction file points at is inert (no session knows to consult
+    # it). Warn if the always-loaded user CLAUDE.md doesn't reference the wiki (its root path,
+    # KNOWLEDGE.md, AGENTS.md import, or wiki-query). The guard behind wiki-setup's contract wiring.
+    claude_md = (os.environ.get("CLAUDE_CONFIG_DIR")
+                 or os.path.join(os.environ.get("HOME") or os.path.expanduser("~"), ".claude")) \
+        + "/CLAUDE.md"
+    text = read_text(claude_md)
+    if text is not None and not any(n.lower() in text.lower()
+                                    for n in ("KNOWLEDGE.md", "wiki-query", KB,
+                                              other_spelling(KB))):
+        warns.append(f"wiki exists but {claude_md} doesn't point at it -- run the wiki-setup skill to "
+                     f"wire the AGENTS.md contract, or sessions won't consult the wiki")
+
+    cfg = wikilib.load_config(KB)
+
+    # 1b. Maintenance nudge: an unrun-mechanism detector. Off unless reflect_nudge_days > 0.
+    raw = cfg.get("reflect_nudge_days", 0)
+    raw = str(raw)      # null shows as 'None', as the shell version reported it
+    nudge_days = 0
+    if raw and not re.fullmatch(r"[0-9]+", raw):
+        warns.append(f"maintenance: reflect_nudge_days is not a whole number ('{raw}'), ignoring")
+    elif raw:
+        nudge_days = int(raw)
+    if nudge_days > 0:
+        found = sorted(glob.glob(os.path.join(KB, "analyses", "reflection-*.md")))
+        if not found:
+            warns.append(f"maintenance: reflect has never run (cap {nudge_days}d)")
+        else:
+            m = re.match(r"^reflection-([0-9-]*)\.md$", os.path.basename(found[-1]))
+            try:
+                age = (datetime.date.today() - datetime.date.fromisoformat(m.group(1) if m else "")).days
+            except ValueError:
+                age = None
+            if age is not None and age > nudge_days:
+                warns.append(f"maintenance: reflect last ran {age}d ago (cap {nudge_days}d)")
+
+    # 1b1. Source re-checks: pages citing a source that changed after the page was last verified.
+    # Cursor-free (stale-source.py --due), so a flag clears only when the page records reviewed:.
+    if os.path.isfile(os.path.join(HERE, "stale-source.py")) and gitdir:
+        due = sorted({m.group(1) for m in re.finditer(r"(?m)^  RE-CHECK ([^ ]*) ",
+                                                      run("stale-source.py", "--due", KB))})
+        if due:
+            warns.append(f"sources: {len(due)} page(s) cite a source changed since they were verified "
+                         f"({', '.join(due[:3])}); reflect re-checks them")
+
+    # 1c. Lint-history delta: which advisory counters changed between the last two lint runs.
+    hist = os.path.join(gitdir, "compendium", "lint-history.tsv") if gitdir else ""
+    if not (hist and os.path.isfile(hist)):
+        hist = os.path.join(KB, ".compendium", "lint-history.tsv")
+    rows = [ln for ln in (read_text(hist) or "").split("\n") if ln.strip()]
+    if len(rows) >= 2:
+        def parse(line):
+            parts = line.split("\t", 1)
+            return dict(re.findall(r"([\w-]+):(\?|\d+)", parts[1])) if len(parts) == 2 else {}
+        prev, cur = parse(rows[-2]), parse(rows[-1])
+        changed = [f"{k} {prev[k]}->{v}" + (" (checker failed)" if v == "?" else "")
+                   for k, v in cur.items() if k in prev and prev[k] != v]
+        if changed:
+            warns.append("advisories since last lint: " + ", ".join(changed))
+
+    # 2. Extensions' session context (hooks/ext.py, phase session-context), e.g. a work board. They
+    # read what is on disk; pre-commit regenerates generated files, so session start stays read-only.
+    # They get the session's repo name (the main repository's name even inside a linked worktree:
+    # the common git dir's parent) and the hook payload.
+    if os.path.isfile(os.path.join(HERE, "ext.py")):
+        rc, common = git("rev-parse", "--git-common-dir", cwd=os.getcwd())
+        repo = ""
+        if rc == 0 and common:
+            common = common if os.path.isabs(common) else os.path.join(os.getcwd(), common)
+            top = os.path.join(common, "..")
+            repo = os.path.basename(os.path.realpath(top)) if os.path.isdir(top) else ""
+        try:
+            res = json.loads(run("ext.py", "run", "session-context", KB, "--repo", repo,
+                                 stdin=hook_input) or "null")
+        except ValueError:
+            res = None
+        if isinstance(res, dict):
+            ext_ctx = str(res.get("context") or "").rstrip("\n")
+            ext_warn = str(res.get("warn") or "").rstrip("\n")
+            if ext_ctx:
+                ctx += ext_ctx + "\n\n"
+            if ext_warn:
+                warns.append(ext_warn)
+
+    # 3. Young-wiki hint: below the configured threshold, bias toward capture over query.
+    dirs = cfg.get("content_dirs") or []
+    if dirs:
+        specs = [d.rstrip("/") + "/*.md" for d in dirs]
+        rc, out = git("ls-files", *specs)
+        pages = len(out.split("\n")) if out else 0
+        try:
+            threshold = int(cfg.get("young_wiki_pages"))
+        except (TypeError, ValueError):
+            threshold = None
+        if threshold is not None and pages < threshold:
+            ctx += (f"(Wiki is young ({pages} content pages): capture findings as pages; don't expect "
+                    f"query to retrieve much yet.)\n\n")
+
+
+    # 3b. Chat-only capture: after a compaction or a /clear, what the user asked for in the earlier
+    #     context survives only in its transcript. Point the agent at it once, at the loss point.
+    def ran_clear(f):
+        try:
+            with open(f, "rb") as fh:
+                fh.seek(0, 2)
+                start = max(0, fh.tell() - 65536)
+                fh.seek(start)
+                tail = fh.read().decode("utf-8", "ignore").splitlines()[1 if start else 0:]
+        except OSError:
+            return False
+        for line in reversed(tail):
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            if e.get("type") != "user":
+                continue
+            c = (e.get("message") or {}).get("content")
+            return isinstance(c, str) and "<command-name>/clear</command-name>" in c
+        return False
+
+
+    def capture_source(payload):
+        try:
+            d = json.loads(payload)
+            src, tp = d.get("source"), d.get("transcript_path") or ""
+            if src not in ("compact", "clear") or not tp:
+                return ""
+            prev = tp
+            if src == "clear":
+                d = os.path.dirname(tp)
+                # Keep the separator the payload used: on Windows, os.path.join would print C:/x\old.jsonl.
+                sib = (lambda f: d + tp[len(d)] + os.path.basename(f)) if d else (lambda f: f)
+                others = sorted((sib(f) for f in glob.glob(os.path.join(d, "*.jsonl"))
+                                 if os.path.abspath(f) != os.path.abspath(tp)),
+                                key=os.path.getmtime, reverse=True)
+                prev = next((f for f in others[:20] if ran_clear(f)), "")
+            return prev if prev and os.path.isfile(prev) else ""
+        except Exception:  # noqa: BLE001  (a malformed payload means no pointer, never a failure)
+            return ""
+
+
+    if hook_input:
+        capture = capture_source(hook_input)
+        if capture:
+            ctx += (f"(Context was just compacted or cleared. Before other work, list the user's own "
+                    f"turns with `bash \"{PY}\" \"{H}/user-turns.py\" \"{capture}\"` and file anything "
+                    f"they asked for, committed to, or said they want to do that is not yet in the "
+                    f"wiki, where this wiki's conventions say it belongs. Skip what is already filed; "
+                    f"file nothing that is only chatter.)\n\n")
+
+    # 4. Org/personal drop-ins (e.g. an assignment injector). Each prints raw context to stdout.
+    for s in sorted(glob.glob(os.path.join(KB, "status.d", "*.sh"))):
+        if not os.path.isfile(s):
+            continue
+        # The wrapper's own bash (WIKI_BASH): a bare "bash" on Windows can resolve to WSL's
+        # System32\bash.exe, which cannot run a Git Bash script.
+        try:
+            r = subprocess.run([BASH, s], env={**os.environ, "WIKI_ROOT": KB},
+                               capture_output=True, text=True, encoding="utf-8",
+                               errors="replace", timeout=15)
+        except subprocess.TimeoutExpired:
+            warns.append(f"status.d drop-in {os.path.basename(s)} took over 15s -- skipped")
+            continue
+        out = r.stdout.rstrip("\n")
+        if out:
+            ctx += out + "\n\n"
+
+
+try:
+    main()
+except Exception as e:  # noqa: BLE001  (whatever was collected still reaches the session)
+    warns.append(f"session-status failed part-way ({type(e).__name__}: {e}); the rest of this "
+                 f"report is missing")
+result = {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": ctx}}
+if warns:
+    result["systemMessage"] = "wiki: " + " | ".join(warns)
+try:
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+except UnicodeEncodeError:      # e.g. a lone surrogate in a payload path: escape, never drop
+    print(json.dumps(result, ensure_ascii=True, indent=2))

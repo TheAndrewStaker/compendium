@@ -19,15 +19,11 @@ read by the checkers themselves.
 
 Exit: 0 clean, 1 a gate failed, 2 a checker that must run could not (fail closed).
 """
-import contextlib
-import io
 import json
 import os
 import re
-import runpy
 import subprocess
 import sys
-import traceback
 from datetime import datetime, timezone
 
 H = os.path.dirname(os.path.abspath(__file__))
@@ -131,30 +127,8 @@ CORE_GATE = ("BROKEN", "UNRESOLVED", "BADYAML", "PORT-DUPKEY", "PORT-TAB", "PORT
 
 
 def run(script, *args):
-    """Run one checker in this interpreter: (stdout, stderr, exit code). A crash is exit 1
-    with its traceback on stderr, as a separate process would report it."""
-    out, err = io.StringIO(), io.StringIO()
-    argv, cwd, path = sys.argv, os.getcwd(), list(sys.path)
-    rc = 0
-    try:
-        sys.argv = [os.path.join(H, script), *args]
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            try:
-                runpy.run_path(os.path.join(H, script), run_name="__main__")
-            except SystemExit as e:
-                if isinstance(e.code, int):
-                    rc = e.code
-                elif e.code is not None:
-                    print(e.code, file=sys.stderr)
-                    rc = 1
-            except Exception:  # noqa: BLE001
-                traceback.print_exc()
-                rc = 1
-    finally:
-        sys.argv = argv
-        os.chdir(cwd)       # several checkers chdir into the wiki
-        sys.path[:] = path
-    return out.getvalue().rstrip("\n"), err.getvalue(), rc
+    """Run one checker in this interpreter: (stdout, stderr, exit code)."""
+    return wikilib.run_inprocess(os.path.join(H, script), *args)
 
 
 def lines(text, prefix):
