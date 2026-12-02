@@ -23,6 +23,11 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ### Changed
 
+- **The OKF export passes Google's reference validator** (0 errors, 5 warnings on a 265-page
+  wiki, down from 274): keys OKF does not define leave as `x-compendium-<name>` (`aliases`
+  excepted), dates become date-times, `superseded_by` becomes a bundle-root path, the root
+  `index.md` gains `title` (and `description` / `license` from `okf` in `wiki.config.json`),
+  and the legacy `timestamp` is dropped once `generated` is written.
 - **The commit gate parses frontmatter as YAML** when PyYAML is installed (OKF's one hard
   producer rule). A page this commit writes that does not parse fails with the line and a fix
   hint; an untouched one is reported as `YAML-PARSE` and never blocks someone else's commit.

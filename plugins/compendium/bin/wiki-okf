@@ -279,9 +279,64 @@ def enrich(text, rel, config, exported):
         extra.append("sources:\n" + "\n".join(entries))
     if not have("status") and wikilib.supersede_marker(text):
         extra.append("status: deprecated")
+    if have("generated") or any(e.startswith("generated:") for e in extra):
+        fm = drop_key(fm, "timestamp")      # v0.1's fallback, replaced by generated
+    # superseded_by: a bundle-root path (v0.3 §6.4) when the successor is exported, else dropped
+    sup = wikilib.frontmatter_value(fm, "superseded_by")
+    if sup:
+        fm = drop_key(fm, "superseded_by")
+        kind = wikilib.citation_kind(sup)
+        if kind == "url":
+            extra.append(f"superseded_by: {json.dumps(sup)}")
+        elif kind == "path":
+            p = sup.lstrip("/") if sup.startswith("/") else \
+                os.path.normpath(os.path.join(os.path.dirname(rel), sup)).replace(os.sep, "/")
+            if p in exported:
+                extra.append(f'superseded_by: "/{p}"')
     if extra:
         fm = fm + "\n" + "\n".join(extra)
+    fm = prefix_extensions(date_times(fm))
     return "---\n" + fm + "\n---" + text[m.end() - (1 if text[m.end() - 1:m.end()] == "\n" else 0):]
+
+
+# Keys OKF v0.3 defines (§4, §5, §10). Everything else a page carries is ours and leaves as
+# x-compendium-<name> (§4.1: producers SHOULD prefix; x- is never claimed by a future version).
+# `aliases` stays as written: Obsidian and most Markdown tools read it under that name.
+OKF_KEYS = frozenset({
+    "type", "title", "description", "resource", "tags", "sources", "usage_window",
+    "generated", "verified", "status", "superseded_by", "stale_after", "runtime",
+    "parameters", "computation", "executor", "attester", "timestamp", "aliases",
+})
+
+
+def prefix_extensions(fm):
+    out = []
+    for line in fm.split("\n"):
+        km = re.match(r"^([A-Za-z_][\w-]*):", line)
+        if km and km.group(1) not in OKF_KEYS and not km.group(1).startswith("x-"):
+            name = "status" if km.group(1) == "wiki_status" else km.group(1)
+            line = f"x-compendium-{name.replace('_', '-')}" + line[km.end(1):]
+        out.append(line)
+    return "\n".join(out)
+
+
+def date_times(fm):
+    """generated.at / verified[].at as RFC 3339 date-times: a bare date is its start of day UTC
+    (v0.3 §5), so this changes no instant; it only spares consumers the comparison (W122)."""
+    return re.sub(r'(?m)^((?:generated|verified):.*?\bat:\s*)"?(\d{4}-\d{2}-\d{2})"?(?=\s*[,}])',
+                  r'\1"\2T00:00:00Z"', fm)
+
+
+def root_frontmatter(config, source):
+    """The bundle-root index.md frontmatter (v0.3 §8.1): okf_version, and title, description
+    and license from `okf` in wiki.config.json (title defaults to the wiki folder's name)."""
+    okf = config.get("okf") or {}
+    lines = [f'okf_version: "{OKF_VERSION}"',
+             f"title: {json.dumps(okf.get('title') or source.name, ensure_ascii=False)}"]
+    for key in ("description", "license"):
+        if okf.get(key):
+            lines.append(f"{key}: {json.dumps(okf[key], ensure_ascii=False)}")
+    return "---\n" + "\n".join(lines) + "\n---\n\n"
 
 
 def export(source, destination, force=False):
@@ -359,7 +414,7 @@ def export(source, destination, force=False):
         heading = "Contents" if directory == destination else directory.name
         # Declare the targeted spec version at the bundle root (the one index
         # permitted to carry frontmatter).
-        preamble = f'---\nokf_version: "{OKF_VERSION}"\n---\n\n' if directory == destination else ""
+        preamble = root_frontmatter(config, source) if directory == destination else ""
         (directory / "index.md").write_bytes(
             (preamble + f"# {heading}\n\n" + ("\n".join(entries) + "\n" if entries else "")).encode("utf-8")
         )

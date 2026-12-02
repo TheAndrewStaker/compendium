@@ -37,11 +37,11 @@ EOF
 python3 "$CORE/bin/wiki-okf" export "$OKF_WIKI" "$OKF_OUT" --force >/dev/null; rc=$?
 assert "OKF v0.3 export succeeds" "0" "$rc"
 trust=$(cat "$OKF_OUT/concepts/trust.md")
-assert_contains "a date-only timestamp stays date-only (valid in v0.3)" "timestamp: 2026-01-02" "$trust"
+assert "the legacy timestamp is replaced by generated" "0" "$(printf '%s' "$trust" | grep -c '^timestamp:')"
 assert_contains "generated comes from the legacy timestamp, by the configured producer" \
-  'generated: {by: "wiki-export/0.1.0", at: "2026-01-02"}' "$trust"
+  'generated: {by: "wiki-export/0.1.0", at: "2026-01-02T00:00:00Z"}' "$trust"
 assert_contains "verified comes from reviewed, by the configured verifier" \
-  'verified: {by: "human:owner", at: "2026-01-03"}' "$trust"
+  'verified: {by: "human:owner", at: "2026-01-03T00:00:00Z"}' "$trust"
 assert "the legacy reviewed key is not exported" "0" "$(printf '%s' "$trust" | grep -c '^reviewed:')"
 assert_contains "a URL source keeps its resource" 'resource: "https://example.com/spec"' "$trust"
 assert_contains "a bundled page source is bundle-relative" 'resource: "/concepts/exported.md"' "$trust"
@@ -56,7 +56,7 @@ plugin_ver=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get
 [ -n "$plugin_ver" ] || plugin_ver=$(git -C "$ROOT" rev-parse --short HEAD)
 assert_contains "a bare producer gains the plugin version" "by: \"wiki-export/$plugin_ver\"" "$(cat "$OKF_OUT/concepts/trust.md")"
 assert_contains "with no verifier configured, a legacy reviewed is machine-confirmed" \
-  'verified: {by: "process:compendium", at: "2026-01-03"}' "$(cat "$OKF_OUT/concepts/trust.md")"
+  'verified: {by: "process:compendium", at: "2026-01-03T00:00:00Z"}' "$(cat "$OKF_OUT/concepts/trust.md")"
 assert "a page with no date gets no generated block" "0" "$(grep -c '^generated:' "$OKF_OUT/concepts/exported.md")"
 
 echo "--- OKF v0.3: native fields pass through; local paths never leave the machine ---"
@@ -72,6 +72,9 @@ sources:
   - resource: "exported.md"
   - resource: "C:/Users/someone/secret/notes.txt"
   - resource: "team repo, docs/_private handoff"
+superseded_by: exported.md
+assignment_status: active
+aliases: [nat]
 ---
 Body.
 EOF
@@ -85,6 +88,10 @@ assert_contains "native verified passes through" 'verified: {by: "process:compen
 assert_contains "a native URL source is kept" 'resource: "https://example.com/a"' "$native"
 assert_contains "a native page source is bundle-relative" 'resource: "/concepts/exported.md"' "$native"
 assert "a local absolute path never leaves the machine" "0" "$(printf '%s' "$native" | grep -c 'secret')"
+assert_contains "superseded_by becomes a bundle-root path" 'superseded_by: "/concepts/exported.md"' "$native"
+assert_contains "our own keys leave prefixed (v0.3 §4.1)" "x-compendium-assignment-status: active" "$native"
+assert_contains "aliases stays as written" "aliases: [nat]" "$native"
+assert_contains "the root index carries a title" 'title: "' "$(head -4 "$OKF_OUT/index.md")"
 assert "a free-text source is not exported by default" "0" "$(printf '%s' "$native" | grep -c '_private')"
 printf '{"okf": {"export_descriptors": true}}\n' > "$OKF_WIKI/wiki.config.json"
 python3 "$CORE/bin/wiki-okf" export "$OKF_WIKI" "$OKF_OUT" --force >/dev/null
@@ -125,9 +132,9 @@ printf '%s\n' '---' 'type: concept' 'title: Proposal' 'status: proposal' 'timest
 python3 "$CORE/bin/wiki-okf" export "$OKF_WIKI" "$OKF_OUT" --force >/dev/null 2>&1; rc=$?
 assert "a page with an author status outside the enum still exports" "0" "$rc"
 prop=$(cat "$OKF_OUT/concepts/prop.md")
-assert_contains "the author status is kept under wiki_status" "wiki_status: proposal" "$prop"
+assert_contains "the author status is kept as an x-compendium extension" "x-compendium-status: proposal" "$prop"
 assert "and no OKF status is claimed" "0" "$(printf '%s' "$prop" | grep -c '^status:')"
-assert_contains "a trailing comment does not stop the generated mapping" 'at: "2026-01-02"}' "$prop"
+assert_contains "a trailing comment does not stop the generated mapping" 'at: "2026-01-02T00:00:00Z"}' "$prop"
 printf '%s\n' '---' 'type: [broken' '---' 'invalid YAML' > "$OKF_OUT/concepts/invalid.md"
 okf_invalid=$(python3 "$CORE/bin/wiki-okf" validate "$OKF_OUT" 2>&1); rc=$?
 assert "OKF validator rejects unparseable YAML" "1" "$rc"
