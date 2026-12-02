@@ -55,6 +55,8 @@ RULES = (
      "an unresolved commit-gate token left in a page"),
     ("bad-yaml", "core", CORE_ + ("badyaml",), None, "  BADYAML ", "gate",
      "frontmatter that does not parse as YAML"),
+    ("yaml-parse", "core", CORE_ + ("yamlold",), "yaml_parse", "  YAML-PARSE ", "report",
+     "untouched pages whose frontmatter a YAML parser rejects (blocks once the page is edited)"),
     ("orphans", "core", CORE_ + ("orphan",), "orphan", "  ORPHAN ", "report",
      "a page nothing links to"),
     ("islands", "graph", ("islands",), "islands", "  ISLAND", "report",
@@ -115,7 +117,7 @@ RULES = (
 )
 BUDGETS = ("orphan", "islands", "missed_links", "collision", "unindexed", "deadend",
            "external_missing", "ignored_targets", "rubber_stamp", "missed_links_added",
-           "okf_status", "unknown_type", "uncheckable_sources_added", "wikilinks", "no_type_changed")
+           "okf_status", "unknown_type", "uncheckable_sources_added", "wikilinks", "no_type_changed", "yaml_parse")
 assert set(BUDGETS) == {r[3] for r in RULES if r[3]}
 
 

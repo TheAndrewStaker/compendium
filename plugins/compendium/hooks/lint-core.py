@@ -62,7 +62,27 @@ fence = re.compile(r"^\s*(```|~~~)")
 keyline = re.compile(r"^([A-Za-z_][\w-]*):[ \t]*(.*)$")
 issues, linked = [], set()
 broken = unresolved = notype = notypechanged = stale = orphan = badyaml = collision = unindexed = 0
+yamlold = 0
 changed = wikilib.changed_paths(KB)
+try:  # a real YAML parser when one is installed: OKF's one hard producer MUST is parseable YAML
+    import yaml as _yaml
+    _YAML_LOADER = getattr(_yaml, "CSafeLoader", _yaml.SafeLoader)
+except ImportError:
+    _yaml = None
+
+
+def yaml_error(fm_text):
+    """None when the frontmatter parses to a mapping (or no parser is installed), else a short
+    reason. The stdlib heuristic (bad_yaml_keys) still runs everywhere; this is the exact check."""
+    if _yaml is None:
+        return None
+    try:
+        data = _yaml.load(fm_text, Loader=_YAML_LOADER)
+    except _yaml.YAMLError as e:
+        mark = getattr(e, "problem_mark", None)
+        where = f"line {mark.line + 2}" if mark else "frontmatter"
+        return f"{where}: {getattr(e, 'problem', None) or 'not valid YAML'}"
+    return None if isinstance(data, dict) else "frontmatter is not a key: value mapping"
 missingfield = deadend = staleptr = chain = external = extmissing = ignored = 0
 
 content_dirs = tuple(cfg["content_dirs"])
@@ -207,9 +227,18 @@ for f in files:
                 missingfield += 1
     # malformed-YAML frontmatter (checked on every file that has a frontmatter block)
     if fmblock:
-        for k in bad_yaml_keys(fmblock.group(1)):
+        heuristic = bad_yaml_keys(fmblock.group(1))
+        for k in heuristic:
             issues.append(f"  BADYAML {f} (key '{k}': flow value not valid YAML -- quote it or use a list)")
             badyaml += 1
+        why = None if heuristic else yaml_error(fmblock.group(1))
+        if why and f in changed:
+            issues.append(f"  BADYAML {f} ({why}; a value starting with a quote must end with it -- "
+                          "wrap the whole value in single quotes, doubling any ' inside)")
+            badyaml += 1
+        elif why:   # an untouched page: reported, never blocks someone else's commit
+            issues.append(f"  YAML-PARSE {f} ({why}; OKF readers and the export skip this page)")
+            yamlold += 1
     if not type_exempt(f, b):
         if not (fmblock and re.search(r"^type:\s*\S", fmblock.group(1), re.M)):
             issues.append(f"  NO type: {f}")
@@ -293,7 +322,7 @@ for f in files:
 for line in issues:
     print(line)
 print(f"CORE broken={broken} unresolved={unresolved} badyaml={badyaml} notype={notype} "
-      f"notypechanged={notypechanged} "
+      f"notypechanged={notypechanged} yamlold={yamlold} "
       f"stale={stale} orphan={orphan} collision={collision} unindexed={unindexed} "
       f"missingfield={missingfield} deadend={deadend} staleptr={staleptr} chain={chain} "
       f"external={external} extmissing={extmissing} ignored={ignored}")

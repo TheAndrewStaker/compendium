@@ -317,6 +317,16 @@ def export(source, destination, force=False):
             if src.name in ("index.md", "log.md"):
                 continue
             pages.append(src)
+    # A page whose frontmatter does not parse is skipped and named, not fatal: one bad title
+    # must not cost the whole bundle. `lint` reports it (YAML-PARSE) until it is fixed.
+    skipped = []
+    for src in list(pages):
+        fm = FRONTMATTER.match(src.read_text(encoding="utf-8").replace("\r\n", "\n"))
+        if fm and load_yaml(fm.group(1))[0] == "invalid":
+            pages.remove(src)
+            skipped.append(src.relative_to(source).as_posix())
+    for rel in skipped:
+        print(f"SKIPPED {rel} (frontmatter is not valid YAML; fix it and export again)", file=sys.stderr)
     exported = {p.relative_to(source).as_posix() for p in pages}
 
     copied = 0

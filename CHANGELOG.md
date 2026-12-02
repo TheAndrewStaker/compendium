@@ -23,6 +23,12 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ### Changed
 
+- **The commit gate parses frontmatter as YAML** when PyYAML is installed (OKF's one hard
+  producer rule). A page this commit writes that does not parse fails with the line and a fix
+  hint; an untouched one is reported as `YAML-PARSE` and never blocks someone else's commit.
+  Without PyYAML the stdlib heuristic runs as before.
+- **`wiki-okf export` skips a page whose frontmatter does not parse** and names it (`SKIPPED`),
+  instead of refusing the whole bundle.
 - **Pages use OKF v0.3 field names natively.** `sources:` (a list of `- resource:` entries) replaces
   `synthesized_from:`; `generated: {by, at}` replaces `timestamp:`; `verified: {by, at}` replaces
   `reviewed:` and is written by the agent after a re-check (`wiki-fm set <page> verified=now`), never

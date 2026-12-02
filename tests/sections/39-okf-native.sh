@@ -103,6 +103,34 @@ out=$(python3 "$H/stale-source.py" "$OW")
 assert_contains "a change to a native source flags the page" "RE-CHECK concepts/a.md  (source ../sources/s.md" "$out"
 rm -rf "$(dirname "$OW")"
 
+echo "--- frontmatter a YAML parser rejects: reported when untouched, gated when written ---"
+if python3 -c "import yaml" 2>/dev/null; then
+  YW="$(mktemp -d)/wiki"
+  python3 "$CORE/bin/wiki-scaffold" "$YW" >/dev/null 2>&1
+  printf -- "---\ntype: concept\ntitle: \"Quoted\" then more\n---\nBody.\n" > "$YW/concepts/q.md"
+  printf -- '---\ntype: concept\ntitle: Fine\n---\nSee [q](q.md).\n' > "$YW/concepts/fine.md"
+  git -C "$YW" init -q; git -C "$YW" config user.name t; git -C "$YW" config user.email t@t
+  git -C "$YW" add -A; git -C "$YW" commit -qm base --no-verify
+  out=$(cd "$YW" && python3 "$H/lint-core.py" .)
+  assert_contains "an untouched bad page is reported" "YAML-PARSE concepts/q.md (line 3" "$out"
+  assert_contains "and does not block" "badyaml=0" "$out"
+  printf 'More.\n' >> "$YW/concepts/q.md"; git -C "$YW" add concepts/q.md
+  out=$(cd "$YW" && WIKI_CHECK_INDEX=1 python3 "$H/lint-core.py" .)
+  assert_contains "a bad page this commit writes is gated, with the fix" \
+    "BADYAML concepts/q.md (line 3: did not find expected key; a value starting with a quote must end with it" "$out"
+  assert_contains "counted as a hard failure" "badyaml=1" "$out"
+  git -C "$YW" reset -q; git -C "$YW" checkout -q -- concepts/q.md
+  O="$(mktemp -d)/okf"
+  err=$(python3 "$CORE/bin/wiki-okf" export "$YW" "$O" 2>&1 >/dev/null); rc=$?
+  assert "the export still succeeds" "0" "$rc"
+  assert_contains "naming the skipped page" "SKIPPED concepts/q.md" "$err"
+  assert "the bad page is not in the bundle" "no" "$([ -e "$O/concepts/q.md" ] && echo yes || echo no)"
+  assert "the good page is" "yes" "$([ -e "$O/concepts/fine.md" ] && echo yes || echo no)"
+  rm -rf "$(dirname "$YW")" "$(dirname "$O")"
+else
+  echo "SKIP  no PyYAML: the exact YAML check is off; the stdlib heuristic still runs"
+fi
+
 echo "--- a new wiki is on OKF fields from the start ---"
 NW="$(mktemp -d)/wiki"
 python3 "$CORE/bin/wiki-scaffold" "$NW" >/dev/null 2>&1
