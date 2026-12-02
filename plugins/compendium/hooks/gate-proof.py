@@ -112,7 +112,7 @@ tag = str(os.getpid())
 page = f"{target}/gate-proof-{tag}.md"
 index = f"{target}/index.md"
 today = datetime.date.today().isoformat()
-head = (f"---\ntype: {ptype}\ntitle: Gate proof {tag}\ntimestamp: {today}\n---\n\n"
+head = (f"---\ntype: {ptype}\ntitle: Gate proof {tag}\n{wikilib.event_line('generated', wikilib.DEFAULT_ACTOR, today)}\n---\n\n"
         f"# Gate proof {tag}\n\nSeeded by the gate proof. Listed in the [catalog](index.md).\n")
 broken = head + f"\nSee [the missing page](gate-proof-missing-{tag}.md).\n"
 index_before = open(os.path.join(KB, index), encoding="utf-8").read()

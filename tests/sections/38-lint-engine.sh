@@ -123,8 +123,9 @@ assert_contains "a whitespace-only change is not stamped" "body unchanged since 
 assert "timestamp kept" "2026-01-01" "$(python3 "$CORE/bin/wiki-fm" get "$LW/concepts/beta.md" timestamp | sed 's/^[^:]*: //')"
 printf 'A real new sentence.\n' >> "$LW/concepts/beta.md"
 python3 "$CORE/bin/wiki" --root "$LW" fm stamp concepts/beta.md >/dev/null 2>&1
-assert "a real body change is stamped today" "$(date +%Y-%m-%d)" \
-  "$(python3 "$CORE/bin/wiki-fm" get "$LW/concepts/beta.md" timestamp | sed 's/^[^:]*: //')"
+assert_contains "a real body change moves generated.at to now (legacy timestamp converted)" \
+  "at: \"$(date -u +%Y-%m-%d)T" "$(grep '^generated:' "$LW/concepts/beta.md")"
+assert "and the legacy timestamp is gone" "0" "$(grep -c '^timestamp:' "$LW/concepts/beta.md")"
 git -C "$LW" checkout -q -- concepts/beta.md
 
 echo "--- wiki lint --fix ---"

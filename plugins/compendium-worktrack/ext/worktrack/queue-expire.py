@@ -116,7 +116,7 @@ def main():
     os.makedirs(os.path.dirname(apath), exist_ok=True)
     existing = wikilib.read(kb, arel)
     if not existing:
-        existing = (f"---\ntype: archive\ntitle: Archive {today:%Y-%m}\ntimestamp: {today}\n---\n\n"
+        existing = (f"---\ntype: archive\ntitle: Archive {today:%Y-%m}\n{wikilib.generated_line(today)}\n---\n\n"
                     f"# Archive {today:%Y-%m}\n")
     block = f"\n## Expired from the queue ({today})\n\n"
     for it, why in expired:

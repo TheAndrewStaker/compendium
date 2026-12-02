@@ -20,7 +20,7 @@ and nothing on the target page changes until the user confirms.
 
 ### A1. Scope
 One page per run, named by the user (or located via `wiki-query`). Collect its sources: the
-frontmatter `synthesized_from:` plus any inline links into `sources/`. If a source is a URL that
+frontmatter `sources:` plus any inline links into `sources/`. If a source is a URL that
 was never staged, its claims are **unverifiable-here**, not wrong; say so rather than guessing.
 
 ### A2. Extract claims
@@ -40,7 +40,7 @@ Anything it refutes that A3 called supported becomes a finding with both quotes 
 
 ### A5. Write the audit report (the reversible artifact)
 Write `analyses/audit-<page-slug>-YYYY-MM-DD.md` (frontmatter `type: analysis`, `title`,
-`timestamp`, `synthesized_from:` = the audited page + its sources). Body: one **checkbox per
+`generated`, `sources:` = the audited page + its sources). Body: one **checkbox per
 finding** (uncited / unsupported / contradicted), each quoting the page's claim, the verdict,
 the evidence, and the proposed fix (exact replacement text, a citation to add, or removal).
 End with the tally (N claims, N supported, N findings). Add a line to `analyses/index.md`, run
@@ -51,7 +51,7 @@ has not changed.
 
 1. Act ONLY on items checked `- [x]` in the report: fix the claim, add the citation, or remove
    the unsupportable sentence (supersede conventions apply if a claim moves to `archive/`).
-2. Set the page's `reviewed:` to today; do not silently bump `timestamp:`.
+2. Record the re-verification with `wiki-fm set <page> verified=now`; never move `generated` for it.
 3. Mark applied items `- [x] APPLIED`; run lint (green); commit ("Apply audit fixes <page>").
 
 ## Principles

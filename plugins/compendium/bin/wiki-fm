@@ -2,7 +2,8 @@
 """wiki-fm — read and write a page's frontmatter fields, validated before anything is written.
 
 The one path agents should use to change frontmatter. `set` applies every field=value pair to
-the page's frontmatter as one edit, bumps `timestamp` to today when the page carries one, and
+the page's frontmatter as one edit, moves OKF `generated.at` to now when the page carries
+`generated:` (or a legacy `timestamp:`, which it converts), and
 asks each enabled extension's fm-validate step (hooks/ext.py) whether the result may be
 written. An extension can refuse the whole edit (printing why) or add fields of its own; keys
 you set always win. A validator that fails is skipped with a note: the commit gate stays
@@ -13,8 +14,13 @@ Usage:
     wiki-fm get PAGE [FIELD...]
     wiki-fm set PAGE FIELD=VALUE [FIELD=VALUE...] [--no-generate]
     wiki-fm stamp PAGE [PAGE...] [--dry-run]
-                                 bump timestamp: to today only where the body changed since
+                                 set generated.at to now only where the body changed since
                                  HEAD (whitespace and frontmatter ignored)
+
+OKF events: `verified=now` records a re-verification (`verified: {by: "process:compendium",
+at: ...}`; `reviewed=` is an alias), `generated=<when>` sets the last meaningful change. Both
+are written on one line and replace the legacy key. The actor is `okf.actor` in
+wiki.config.json, default process:compendium; never write a human: actor for an agent's check.
 
 `--no-board` is an alias of `--no-generate`. Two former subcommands remain for one release as
 stubs that name their new home in an extension (see MOVED).
@@ -76,13 +82,71 @@ def render(value):
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def apply(text, updates, touch):
+def event_at(value):
+    """A user-given time for generated/verified: now|today -> now; a date or date-time as given."""
+    v = value.strip().strip("'\"")
+    if v in ("now", "today", ""):
+        return wikilib.now_instant()
+    ok = re.match(r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:\d{2}))?$", v)
+    try:
+        datetime.datetime.fromisoformat(v.replace("Z", "+00:00"))
+    except ValueError:
+        ok = None
+    if not ok:
+        raise SystemExit(f"wiki-fm: {v!r} is not a date (YYYY-MM-DD) or an RFC 3339 date-time "
+                         "with an offset")
+    return v
+
+
+def okf_events(lines, updates, kb):
+    """OKF event fields, written in the one-line shape: `verified=<when>` (alias: the legacy
+    `reviewed=`) records a re-verification by this process; `generated=<when>` sets the last
+    meaningful change. Each replaces its legacy key (reviewed, timestamp) if the page has one."""
+    updates = dict(updates)
+    actor = wikilib.okf_actor(kb) if kb else wikilib.DEFAULT_ACTOR
+    for alias, key in (("reviewed", "verified"), ("timestamp", "generated")):
+        if alias in updates:
+            updates.setdefault(key, updates.pop(alias))
+    for key, legacy in (("verified", "reviewed"), ("generated", "timestamp")):
+        if key not in updates:
+            continue
+        value = updates.pop(key)
+        old_at = next((i for i, l in enumerate(lines) if re.match(legacy + r":", l)), None)
+        lines[:] = [l for l in lines if not re.match(legacy + r":", l)]
+        idx = next((i for i, l in enumerate(lines) if re.match(key + r":", l)), None)
+        if idx is None and old_at is not None and value != "":
+            lines.insert(old_at, "")
+            idx = old_at
+        if idx is not None and idx + 1 < len(lines) and re.match(r"^\s", lines[idx + 1]):
+            raise SystemExit(f"wiki-fm: {key} spans several lines; edit it by hand")
+        if value == "":
+            if idx is not None:
+                del lines[idx]
+            continue
+        by = actor
+        if key == "generated" and idx is not None:
+            old = wikilib.okf_entries(lines[idx], "generated")
+            by = (old[0].get("by") if old else None) or actor
+        line = wikilib.event_line(key, by, event_at(value))
+        if idx is None:
+            lines.append(line)
+        else:
+            lines[idx] = line
+    return updates
+
+
+def apply(text, updates, touch, kb=None):
     m = FM.match(text)
     if not m:
         raise SystemExit("wiki-fm: page has no frontmatter block")
     lines = m.group(1).split("\n")
-    if touch and "timestamp" not in updates and any(l.startswith("timestamp:") for l in lines):
-        updates = dict(updates, timestamp=datetime.date.today().isoformat())
+    # A field edit moves generated.at; recording a re-verification alone does not (it is not a
+    # content change, and OKF reads a verification as current only against generated.at).
+    if touch and not {"generated", "timestamp"} & set(updates) \
+            and not set(updates) <= {"verified", "reviewed"} \
+            and any(l.startswith(("generated:", "timestamp:")) for l in lines):
+        updates = dict(updates, generated="now")
+    updates = okf_events(lines, updates, kb)
     for key, value in updates.items():
         idx = next((i for i, l in enumerate(lines) if re.match(re.escape(key) + r":", l)), None)
         if idx is not None and idx + 1 < len(lines) and re.match(r"^\s+-\s", lines[idx + 1]) \
@@ -148,28 +212,29 @@ def body(text):
 
 
 def cmd_stamp(kb, pages, dry_run):
-    """Bump timestamp: to today on each page whose body changed since HEAD (whitespace and
-    frontmatter ignored), and only there: a stamp on an unchanged body claims a re-verification
-    that did not happen (the rubber-stamp advisory). A page new since HEAD counts as changed;
-    a page without a timestamp: field is left alone."""
-    today = datetime.date.today().isoformat()
+    """Set generated.at to now (a legacy `timestamp:` becomes `generated:`) on each page whose
+    body changed since HEAD (whitespace and frontmatter ignored), and only there: a stamp on an
+    unchanged body claims a change that did not happen (the rubber-stamp advisory; OKF: a
+    trivial edit does not move generated.at). A page new since HEAD counts as changed; a page
+    with neither field is left alone."""
+    today = wikilib.now_instant()[:10]      # UTC, the calendar generated.at is written in
     for path, rel in pages:
         text = open(path, encoding="utf-8").read()
         m = FM.match(text)
-        if not m or not re.search(r"(?m)^timestamp:", m.group(1)):
-            print(f"stamp {rel}: no timestamp field; left alone")
+        if not m or not re.search(r"(?m)^(generated|timestamp):", m.group(1)):
+            print(f"stamp {rel}: no generated field; left alone")
             continue
         old = wikilib.git_text(kb, rel)
         if old and body(old) == body(text):
-            print(f"stamp {rel}: body unchanged since HEAD; timestamp kept")
+            print(f"stamp {rel}: body unchanged since HEAD; generated kept")
             continue
-        if wikilib.frontmatter_value(m.group(1), "timestamp") == today:
+        if wikilib.changed_on(m.group(1)) == today:
             print(f"stamp {rel}: already {today}")
             continue
         if not dry_run:
-            new, _, _ = apply(text, {"timestamp": today}, touch=False)
+            new, _, _ = apply(text, {"generated": "now"}, touch=False, kb=kb)
             write_atomic(path, new)
-        print(f"stamp {rel}: timestamp {today}" + (" (dry run)" if dry_run else ""))
+        print(f"stamp {rel}: generated {today}" + (" (dry run)" if dry_run else ""))
     return 0
 
 
@@ -185,7 +250,7 @@ def cmd_set(kb, path, rel, pairs, generate):
 
     for _ in range(3):
         before = open(path, encoding="utf-8").read()
-        new, fm_new, fm_pre = apply(before, updates, touch=True)
+        new, fm_new, fm_pre = apply(before, updates, touch=True, kb=kb)
         extra, block = validate(kb, rel, updates, fm_pre, fm_new)
         if block:
             print(f"wiki-fm: refused, {rel} would fail the commit gate; nothing written.",
@@ -193,7 +258,7 @@ def cmd_set(kb, path, rel, pairs, generate):
             print(block, file=sys.stderr)
             return 1
         if extra:
-            new, _, _ = apply(new, extra, touch=False)
+            new, _, _ = apply(new, extra, touch=False, kb=kb)
         # Re-read immediately before writing: another session may have edited the page since.
         if open(path, encoding="utf-8").read() != before:
             continue

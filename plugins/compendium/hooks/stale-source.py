@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Source-freshness triage (semantic-staleness signal). Triggered tool, NOT a commit gate.
 
-A page declares the source it was synthesized from in `synthesized_from:` (distinct from
+A page declares the sources it was written from in OKF `sources:` (legacy: `synthesized_from:`; distinct from
 OKF's `resource:`, which is the asset a concept *describes*). When that source changes
 substantively after the page was last verified, the synthesis may be behind it -> RE-CHECK.
 
@@ -13,14 +13,14 @@ Modes:
              source's commit date to the page's verification date.
   --due      every path source, inside the repo or out: a source whose last commit is
              newer than the page's verification date. No range or cursor, so a flag
-             clears only when the page records a re-verification (`reviewed:`). Pages under
+             clears only when the page records a re-verification (OKF `verified`; legacy `reviewed:`). Pages under
              `stale_exempt_dirs` are skipped. Used at session start, by wrap and by reflect.
 
 Always reported (both modes):
   ORPHANED-SOURCE  synthesized_from is a path that no longer exists.
   UNCHECKABLE      synthesized_from is a URL (no fetch configured) or free-text description.
 
-Verification date = `reviewed:` if present, else `timestamp:`. We do NOT auto-expire by age
+Verification date = the newest `verified[].at`, else `generated.at` (legacy: reviewed, timestamp). We do NOT auto-expire by age
 (staleness is a symptom, not a timer). Usage:
     python3 hooks/stale-source.py [--range A..B | --standing | --due] [WIKI_ROOT]
 """
@@ -57,8 +57,7 @@ if due:
 
 
 def verif_date(text):
-    return (wikilib.frontmatter_value(text, "reviewed")
-            or wikilib.frontmatter_value(text, "timestamp") or "")[:10]
+    return wikilib.checked_on(wikilib.fm_block(text))
 
 
 def resolve(page, sf):
@@ -142,9 +141,9 @@ for f in files:
                     recheck.append((f, sf, f"changed in {rng}"))
 
 for f, sf, why in sorted(recheck):
-    print(f"  RE-CHECK {f}  (synthesized_from {sf}: {why})")
+    print(f"  RE-CHECK {f}  (source {sf}: {why})")
 for f, sf in sorted(orphaned):
-    print(f"  ORPHANED-SOURCE {f}  (synthesized_from {sf} no longer exists)")
+    print(f"  ORPHANED-SOURCE {f}  (source {sf} no longer exists)")
 for f, sf, why in sorted(uncheckable):
-    print(f"  UNCHECKABLE {f}  (synthesized_from {sf} is {why})")
+    print(f"  UNCHECKABLE {f}  (source {sf} is {why})")
 print(f"RECHECK={len(recheck)} ORPHANED={len(orphaned)} UNCHECKABLE={len(uncheckable)}")

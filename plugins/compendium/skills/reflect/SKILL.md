@@ -27,7 +27,7 @@ bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/hooks/reflect-scope.py" --ran
 Use the printed list (capped at 15). Do not expand beyond it mid-run.
 
 ### A2. Reflect in a SUBAGENT (context isolation)
-Spawn a subagent that READS the scoped pages **and their `synthesized_from:` sources** and returns findings
+Spawn a subagent that READS the scoped pages **and their `sources:`** and returns findings
 only (it must not edit any page). Per finding: **page** + **kind** (`contradiction` | `stale-superseded` |
 `missing-page` | `weak-crosslink` | `data-gap`), the **current** claim (quoted) and the **proposed** change
 (exact new text, or "create concepts/x.md"), a **rationale** (cite the source/contradicting page), and a
@@ -45,7 +45,7 @@ subagent and put its findings in the same log.
 
 ### A3. Write the reflection log (the reversible artifact)
 Write to `analyses/reflection-YYYY-MM-DD.md` (do NOT touch target pages). Frontmatter `type: analysis`,
-`title`, `timestamp`, `synthesized_from:` = the scope list. Body: one **checkbox per proposed change**,
+`title`, `generated`, `sources:` = the scope list. Body: one **checkbox per proposed change**,
 grouped by page, quoting current + proposed + why + confidence. Group contradiction findings by
 **classification**: `genuine-contradiction` and `version-difference` get a normal edit-proposal checkbox
 each (these are the only two that produce edit proposals by default); `scope-difference`,
@@ -62,8 +62,8 @@ When the user says apply:
 1. Read the reflection log; act ONLY on items checked `- [x]`.
 2. For each: edit the target page. `stale-superseded` → follow the supersede convention (replace the claim;
    if the old version matters, move it to `archive/` with a status token + a relative-md pointer to the
-   successor). `missing-page` → create it (OKF frontmatter + `synthesized_from:`) and link it. Set the
-   edited page's **`reviewed:`** to today (records the re-verification; do not silently bump `timestamp`).
+   successor). `missing-page` → create it (OKF frontmatter + `sources:`) and link it. Set the
+   edited page's **`verified`** with `wiki-fm set <page> verified=now` (records the re-verification; never move `generated` for it).
 3. For an extension's finding kind, apply it as that extension's `AGENTS.md` section says.
 4. Mark each applied item `- [x] APPLIED`.
 5. Run the lint (green) + `stale-source.py` (touched pages should clear), then commit ("Apply confirmed

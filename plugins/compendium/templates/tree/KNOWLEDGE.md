@@ -2,7 +2,7 @@
 type: index
 title: Knowledge base — entry map + conventions
 schema_version: "0.1"
-timestamp: 2026-01-01
+generated: {by: "process:compendium", at: "2026-01-01"}
 ---
 
 The single door into this knowledge base (the "wiki"): markdown with YAML frontmatter in
@@ -10,9 +10,11 @@ type-named folders, versioned in git. File paths are identity; relative links ar
 **You curate the content; the agent keeps it current and cross-linked.**
 
 ## Conventions
-- **Frontmatter:** `type:` is required; add `title`, `description`, `timestamp` (the last
-  *meaningful* change) and links as useful. `synthesized_from:` names the sources a page was
-  written from (watched by the freshness check); `reviewed:` records a re-verification.
+- **Frontmatter** is OKF v0.3; only `type:` is required. The agent writes `title`,
+  `description`, `tags`; `sources:` (`- resource:` entries the freshness check watches);
+  `generated` (last *meaningful* change); `verified` (a re-check that changed nothing). Our
+  additions: `aliases` (search) and `superseded_by`. `wiki lint --fix` converts the old
+  `timestamp`, `reviewed`, `synthesized_from`.
 - **Types:** `entity`, `concept`, `notes` (source summaries), `analysis`, `decision-log`,
   `reference`, `index`, `state`, `roadmap`, `archive`, `draft`. Lint requires only that `type:` is
   present, so a wiki may declare its own types here (and their folders in `wiki.config.json`).
@@ -28,9 +30,8 @@ type-named folders, versioned in git. File paths are identity; relative links ar
 ## Alignment
 - **Karpathy, "LLM Wiki"** — the pattern: raw sources, the wiki, the schema; Ingest, Query, Lint;
   knowledge compounds instead of being re-derived.
-- **Google Open Knowledge Format (OKF)** — the interchange format: markdown pages, one
-  required frontmatter field (`type`), path identity, a link graph. `wiki-okf export` writes the
-  clean, shareable bundle (v0.2 trust fields added; a v0.1 reader still reads it).
+- **Google Open Knowledge Format (OKF) v0.3** — the page format, used natively: one required
+  field (`type`), path identity, a link graph. `wiki-okf export` writes the shareable bundle.
 - **Anthropic context engineering** — the filesystem as substrate, agentic search first,
   progressive disclosure, subagents for isolation.
 
@@ -51,7 +52,7 @@ trailer; `reflect` handles the judgment half.
 with citations; file good answers back as pages.
 
 **Frontmatter edits:** `bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/bin/wiki-fm" set <page> field=value`
-bumps `timestamp:` and refuses what the commit gate would reject.
+moves `generated` and refuses what the commit gate would reject.
 
 **Commit:** `bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/bin/wiki-commit" -m "<message>" <path>...`
 commits through a private index, so parallel sessions never commit each other's work.

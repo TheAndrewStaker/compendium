@@ -11,7 +11,8 @@ never a bare `python3`: the launcher finds a real Python 3 on macOS, Linux and W
 - **File durable findings as pages** in the folder for their type, each linked from that folder's
   `index.md`. The commit gate refuses a page that nothing links to.
 - **Change frontmatter with** `bash "<wiki>/hooks/wiki-python.sh" "<wiki>/bin/wiki-fm" set <page> field=value`:
-  it bumps `timestamp:` and refuses what the gate would reject.
+  it moves `generated` on a content edit, records `verified=now` for a re-check, and refuses
+  what the gate would reject.
 - **Commit with** `bash "<wiki>/hooks/wiki-python.sh" "<wiki>/bin/wiki-commit" -m "<message>" <path>...`, naming the files you
   wrote; never `git add` plus `git commit`, since other sessions share the index.
 - **Write pages to be reread cold.** Concise and plain, but self-contained: name the subject in

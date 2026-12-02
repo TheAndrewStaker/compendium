@@ -7,7 +7,7 @@ Scope = union of, in priority order:
       range's changes, then every page still due (--due), so a page left out of one
       pass stays a candidate until its re-verification is recorded,
   (b) the top missed-link pages (hooks/missed-links.py),
-  (c) the N oldest-`timestamp` content pages.
+  (c) the N content pages with the oldest `generated.at` (legacy `timestamp`).
 Capped (default 15); the cap drops from the end of that order. Usage:
     python3 hooks/reflect-scope.py [--range A..B] [--oldest N] [WIKI_ROOT]
 """
@@ -61,9 +61,9 @@ dated = []
 for f in files:
     if not f.startswith(content_dirs) or os.path.basename(f) == "index.md":
         continue
-    m = re.search(r"^timestamp:\s*(\d{4}-\d{2}-\d{2})", open(f, encoding="utf-8", errors="replace").read()[:1000], re.M)
-    if m:
-        dated.append((m.group(1), f))
+    seen = wikilib.changed_on(wikilib.fm_block(open(f, encoding="utf-8", errors="replace").read()))
+    if seen:
+        dated.append((seen, f))
 for _, f in sorted(dated)[:oldest]:
     scope.setdefault(f)
 

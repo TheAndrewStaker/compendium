@@ -199,7 +199,10 @@ for f in files:
     if fmblock and content_page(f, b):
         tv = re.search(r"^type:\s*(\S+)", fmblock.group(1), re.M)
         for field in (type_reqs.get(tv.group(1), []) if tv else []):
-            if not re.search(rf"^{re.escape(field)}:\s*\S", fmblock.group(1), re.M):
+            # an OKF field is also met by its legacy name, and the reverse, until migrated
+            alts = {field} | {k for k, v in wikilib.LEGACY_KEYS.items() if v == field} \
+                | ({wikilib.LEGACY_KEYS[field]} if field in wikilib.LEGACY_KEYS else set())
+            if not any(re.search(rf"^{re.escape(a)}:\s*\S", fmblock.group(1), re.M) for a in alts):
                 issues.append(f"  MISSING-FIELD {f} (type {tv.group(1)} expects {field}:)")
                 missingfield += 1
     # malformed-YAML frontmatter (checked on every file that has a frontmatter block)
@@ -215,10 +218,10 @@ for f in files:
                 issues.append(f"  NO-TYPE {f} (written in this change; add type:, e.g. concept, "
                               "entity, notes, analysis, decision-log, reference, draft)")
                 notypechanged += 1
-    m = re.search(r"^timestamp:\s*(\d{4}-\d{2}-\d{2})", text[:1000], re.M)
-    if m and not f.startswith(stale_exempt_dirs):
+    seen = wikilib.checked_on(fmblock.group(1)) if fmblock else ""
+    if seen and not f.startswith(stale_exempt_dirs):
         try:
-            age = (today - datetime.date.fromisoformat(m.group(1))).days
+            age = (today - datetime.date.fromisoformat(seen)).days
             if age > STALE_DAYS:
                 issues.append(f"  STALE {f} ({age}d)")
                 stale += 1

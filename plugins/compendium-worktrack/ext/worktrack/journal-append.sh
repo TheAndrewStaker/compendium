@@ -55,7 +55,7 @@ trap cleanup_lock EXIT INT TERM
 
 new_day=0
 if [ ! -s "$FILE" ]; then
-  printf -- '---\ntype: journal\ntimestamp: %s\n---\n\n' "$DATE" > "$FILE"
+  printf -- '---\ntype: journal\ngenerated: {by: "process:compendium", at: "%s"}\n---\n\n' "$DATE" > "$FILE"
   new_day=1
 fi
 printf -- '- %s\n' "$LINE" >> "$FILE"

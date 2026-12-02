@@ -1,7 +1,7 @@
 ---
 type: state
 title: Current focus
-timestamp: 2026-01-01
+generated: {by: "process:compendium", at: "2026-01-01"}
 ---
 
 What is in focus right now, in a few lines, for the next session to pick up. Durable findings

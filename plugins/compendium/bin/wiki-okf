@@ -1,20 +1,24 @@
 #!/usr/bin/env python3
-"""Export and validate conservative OKF v0.2 interchange bundles.
+"""Export and validate OKF v0.3 interchange bundles.
 
 The working wiki contains private operational material (sources, agent instructions,
 configuration, and hooks).  An OKF bundle is a deliberately smaller interchange
 surface containing only Markdown concept pages and reserved index.md files.
 
-Export synthesizes the v0.2 trust families from what pages already carry and appends
-them to each page's frontmatter block without re-serializing the author's YAML:
-`generated {by, at}` from `timestamp` when `okf.generated_by` is configured (a bare
-producer name gets this plugin's version appended), `verified`
-from `reviewed` when `okf.verifier` is configured, `sources` from `synthesized_from`
-(URLs, and paths that exist in the bundle), `status: deprecated` from the supersede
-marker. Every timestamp-valued key becomes an ISO 8601 datetime with an explicit
-offset: a date-only value is taken as noon UTC, which keeps its calendar date in every
-offset; a naive datetime is taken as UTC. Legacy keys stay, so v0.1 consumers still read
-the bundle.
+The wiki already stores OKF's fields natively (`generated`, `verified`, `sources`), so export
+mostly copies. It still:
+  - rebuilds `sources` for the bundle: URLs stay, a path becomes its bundle path when that page
+    is exported, and a local or out-of-bundle path is dropped (it names this machine). A
+    free-text scope descriptor is kept only with `okf.export_descriptors: true` (it may quote
+    private notes). The legacy `synthesized_from` is never exported.
+  - fills OKF fields a page on legacy keys lacks: `generated` from `timestamp`, `verified` from
+    `reviewed`, by `okf.actor` (default process:compendium, which a consumer reads as
+    machine-confirmed). `status: deprecated` from the supersede marker; a non-OKF `status`
+    becomes `wiki_status`.
+  - declares `okf_version: "0.3"` in the bundle-root index.md.
+The validator holds a bundle to the v0.3 floor plus this exporter's own policy (only Markdown,
+canonical indexes). Per v0.3, a page without `type` is not a concept and is not an error;
+date-only timestamps are valid (start of that day, UTC); `sources[].id` is optional.
 """
 import argparse
 import datetime
@@ -30,14 +34,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "hooks"))
 import wikilib  # noqa: E402
 
-OKF_VERSION = "0.2"
+OKF_VERSION = "0.3"
 FRONTMATTER = re.compile(r"\A---\n(.*?)\n---(?:\n|\Z)", re.S)
 TYPE = re.compile(r"(?m)^type:[ \t]*([^\s#][^\n]*)$")
 STATUS_VALUES = ("draft", "stable", "deprecated")
 DATE_ONLY = re.compile(r"\d{4}-\d{2}-\d{2}")
 NAIVE = re.compile(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?")
 INSTANT = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})")
-TIMESTAMP_KEYS = ("timestamp", "stale_after")
+TIMESTAMP_KEYS = ("stale_after",)
 
 
 def strip_frontmatter(text):
@@ -45,14 +49,13 @@ def strip_frontmatter(text):
 
 
 def iso_instant(value):
-    """An ISO 8601 datetime with an explicit offset, or None when the value is not a date."""
+    """An OKF v0.3 timestamp (RFC 3339 date-time with an offset, or a date), or None. A naive
+    date-time is invalid in v0.3; written by a wiki it is taken as UTC."""
     v = re.sub(r"\s+#.*$", "", str(value).strip()).strip("'\"")
-    if INSTANT.fullmatch(v):
+    if INSTANT.fullmatch(v) or DATE_ONLY.fullmatch(v):
         return v
     if NAIVE.fullmatch(v):
-        return v.replace(" ", "T") + "+00:00"
-    if DATE_ONLY.fullmatch(v):
-        return v + "T12:00:00+00:00"
+        return v.replace(" ", "T") + "Z"
     return None
 
 
@@ -77,11 +80,13 @@ def load_yaml(text):
 
 
 def is_instant(value):
+    """A valid v0.3 timestamp: a date-time with an offset, or a date (quoted or YAML-native)."""
     if isinstance(value, datetime.datetime):
         return value.tzinfo is not None
     if isinstance(value, datetime.date):
-        return False
-    return isinstance(value, str) and bool(INSTANT.fullmatch(value.strip()))
+        return True
+    return isinstance(value, str) and bool(INSTANT.fullmatch(value.strip())
+                                           or DATE_ONLY.fullmatch(value.strip()))
 
 
 def actor_entry(value):
@@ -97,18 +102,18 @@ def field_errors(rel, data):
         errors.append(f"MISSING_RUNTIME {rel}")
     for key in TIMESTAMP_KEYS:
         if key in data and not is_instant(data[key]):
-            errors.append(f"INVALID_TIMESTAMP {rel} {key} (ISO 8601 datetime with an explicit offset)")
+            errors.append(f"INVALID_TIMESTAMP {rel} {key} (a date, or a date-time with an offset)")
     if "generated" in data and not actor_entry(data["generated"]):
-        errors.append(f"INVALID_GENERATED {rel} (needs by and an offset-bearing at)")
+        errors.append(f"INVALID_GENERATED {rel} (needs by and at: a date, or a date-time with an offset)")
     if "verified" in data:
         entries = data["verified"] if isinstance(data["verified"], list) else [data["verified"]]
         if not all(actor_entry(e) for e in entries):
-            errors.append(f"INVALID_VERIFIED {rel} (each entry needs by and an offset-bearing at)")
+            errors.append(f"INVALID_VERIFIED {rel} (each event needs by and a valid at)")
     if "sources" in data:
         entries = data["sources"]
         if not isinstance(entries, list) or not all(
-                isinstance(e, dict) and e.get("id") and e.get("resource") for e in entries):
-            errors.append(f"INVALID_SOURCES {rel} (a list of entries with id and resource)")
+                isinstance(e, dict) and e.get("resource") for e in entries):
+            errors.append(f"INVALID_SOURCES {rel} (a list of entries, each with resource)")
     return errors
 
 
@@ -161,7 +166,7 @@ def validate(root):
             if state == "invalid":
                 errors.append(f"INVALID_YAML {rel}")
             elif not TYPE.search(fm.group(1)):
-                errors.append(f"MISSING_TYPE {rel}")
+                pass        # v0.3 §3.2: not a concept; consumers skip it; not a conformance error
             elif data is not None:
                 errors.extend(field_errors(rel, data))
     if not (root / "index.md").is_file():
@@ -205,13 +210,28 @@ def producer(name):
     return f"{name}/{version}" if version else name
 
 
+def drop_key(fm, key):
+    """fm without a top-level key and its continuation lines."""
+    lines, out, skipping = fm.split("\n"), [], False
+    for line in lines:
+        if re.match(re.escape(key) + r":", line):
+            skipping = True
+            continue
+        if skipping and (line.startswith((" ", "\t", "-")) or not line.strip()):
+            continue
+        skipping = False
+        out.append(line)
+    return "\n".join(out)
+
+
 def enrich(text, rel, config, exported):
-    """Append the v0.2 families to a page's frontmatter; keys the author already set win."""
+    """A page's frontmatter as the bundle carries it (see the module docstring)."""
     m = FRONTMATTER.match(text)
     if not m:
         return text
     fm = m.group(1)
     okf = config.get("okf") or {}
+    actor = okf.get("actor") or okf.get("verifier") or wikilib.DEFAULT_ACTOR
     # An author's own `status` outside the spec enum is a wiki field, not an OKF one.
     sm = re.search(r"(?m)^status:[ \t]*(.*)$", fm)
     if sm and sm.group(1).strip().strip("'\"") not in STATUS_VALUES:
@@ -226,29 +246,37 @@ def enrich(text, rel, config, exported):
                 fm = fm[:km.start()] + f"{key}: {at}" + fm[km.end():]
     ts = wikilib.frontmatter_value(fm, "timestamp")
     at = iso_instant(ts) if ts else None
-    if okf.get("generated_by") and at and not have("generated"):
-        extra.append(f"generated:\n  by: {producer(okf['generated_by'])}\n  at: {at}")
+    if at and not have("generated"):
+        gen_by = producer(okf["generated_by"]) if okf.get("generated_by") else actor
+        extra.append(wikilib.event_line("generated", gen_by, at))
     reviewed = wikilib.frontmatter_value(fm, "reviewed")
     seen = iso_instant(reviewed) if reviewed else None
-    if okf.get("verifier") and seen and not have("verified"):
-        extra.append(f"verified:\n  - by: {okf['verifier']}\n    at: {seen}")
-    if not have("sources"):
-        entries, ids = [], set()
-        for raw in source_entries(fm):
-            if re.match(r"^https?://", raw):
-                resource = raw
-            else:
-                p = os.path.normpath(os.path.join(os.path.dirname(rel), raw)).replace(os.sep, "/")
-                if p not in exported:
-                    continue
-                resource = "/" + p
-            sid, n = slug(raw), 2
-            while sid in ids:
-                sid, n = f"{slug(raw)}-{n}", n + 1
-            ids.add(sid)
-            entries.append(f"  - id: {sid}\n    resource: {json.dumps(resource)}")
-        if entries:
-            extra.append("sources:\n" + "\n".join(entries))
+    if seen and not have("verified"):
+        extra.append(wikilib.event_line("verified", actor, seen))
+    fm = drop_key(fm, "reviewed")
+    raw_sources = source_entries(fm)
+    fm = drop_key(drop_key(fm, "sources"), "synthesized_from")
+    entries, ids = [], set()
+    for raw in raw_sources:
+        kind = wikilib.citation_kind(raw)
+        if kind == "url":
+            resource = raw
+        elif kind == "path":
+            p = os.path.normpath(os.path.join(os.path.dirname(rel), raw)).replace(os.sep, "/")
+            if p not in exported:
+                continue            # a local or out-of-bundle path names this machine
+            resource = "/" + p
+        elif okf.get("export_descriptors"):
+            resource = raw          # a scope descriptor (v0.3 §5.1); opt-in: may quote private notes
+        else:
+            continue
+        sid, n = slug(raw), 2
+        while sid in ids:
+            sid, n = f"{slug(raw)}-{n}", n + 1
+        ids.add(sid)
+        entries.append(f"  - id: {sid}\n    resource: {json.dumps(resource, ensure_ascii=False)}")
+    if entries:
+        extra.append("sources:\n" + "\n".join(entries))
     if not have("status") and wikilib.supersede_marker(text):
         extra.append("status: deprecated")
     if extra:

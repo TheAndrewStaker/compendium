@@ -3,7 +3,7 @@
 gate through advisory_budgets (unknown_type, uncheckable_sources_added).
 
   UNKNOWN-TYPE        a page's `type:` is not in config `types` (no check when unset).
-  UNCHECKABLE-ADDED   a `synthesized_from` entry that is free text (not a path or URL) and
+  UNCHECKABLE-ADDED   a `sources` entry (or legacy `synthesized_from`) that is free text (not a path or URL) and
                       was not on the page before this change: staged against HEAD under
                       WIKI_CHECK_INDEX=1, else the working tree against HEAD. Entries are
                       compared as a parsed set, so reordering or reformatting a list adds

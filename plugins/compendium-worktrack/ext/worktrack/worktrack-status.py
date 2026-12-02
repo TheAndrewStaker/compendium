@@ -2,7 +2,8 @@
 """Worktrack session-context step (extension contract v1, phase session-context).
 
 Moved out of core's session-status.sh. Prints one JSON object {"context", "warn"}:
-  - context: active initiatives whose timestamp: is older than 7 days (capped at 3), and,
+  - context: active initiatives whose generated.at (legacy timestamp:) is older than 7 days
+    (capped at 3), and,
     after a compaction or /clear, where this wiki files what the user asked for;
   - warn: standing aims (config `aims`) whose carrier is finished or parked, or whose
     reviewed: date is past reflect_nudge_days.
@@ -40,7 +41,7 @@ def stale_initiatives(kb, today):
             continue
         if wikilib.frontmatter_value(fm, "assignment_status") in ("done", "parked") + unranked:
             continue
-        ts = wikilib.frontmatter_value(fm, "timestamp")
+        ts = wikilib.changed_on(fm)
         try:
             age = (today - datetime.date.fromisoformat(ts)).days
         except (TypeError, ValueError):
@@ -53,7 +54,7 @@ def stale_initiatives(kb, today):
     line = "; ".join(f"{f} ({a}d)" for a, f in out[:CAP])
     if len(out) > CAP:
         line += f"; +{len(out) - CAP} more"
-    return f"(initiatives stale >7d: {line} -- refresh timestamp: on real edits.)"
+    return f"(initiatives stale >7d: {line} -- wiki-fm stamp them on real edits.)"
 
 
 def aims_warn(kb, cfg, today):

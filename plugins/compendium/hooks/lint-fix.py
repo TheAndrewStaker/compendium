@@ -7,8 +7,11 @@ and touches nothing else; nothing is staged or committed (review with `git diff`
   unindexed  UNINDEXED page -> append `- [Title](page.md) — description` to the index.md that
              should list it (the page's own folder's, else the content dir's). Title falls back
              to the file name, the hook to nothing.
+  okf        a page still on pre-OKF keys -> OKF v0.3: timestamp -> generated {by, at},
+             reviewed -> verified {by, at}, synthesized_from -> sources (`- resource:` each).
+             The actor is okf.actor (default process:compendium). Frontmatter only.
   stamp      a page changed since HEAD whose body really changed (whitespace and frontmatter
-             ignored) -> timestamp: today, through `wiki-fm stamp`. An unchanged body is never
+             ignored) -> generated.at: now, through `wiki-fm stamp`. An unchanged body is never
              stamped: that would be the rubber stamp the lint warns about.
 
 Usage: lint-fix.py [--dry-run] [WIKI_ROOT]       Exit 0 (fixing is best-effort; lint judges).
@@ -70,10 +73,75 @@ def stamp(kb, dry):
                        capture_output=True, text=True, encoding="utf-8")
     n = 0
     for line in r.stdout.splitlines():
-        m = re.match(r"^stamp (.+): timestamp (\S+)", line)
+        m = re.match(r"^stamp (.+): (?:generated|timestamp) (\S+)", line)
         if m:
             print(f"FIXED stamp {m.group(1)} -> {m.group(2)}" + (" (dry run)" if dry else ""))
             n += 1
+    return n
+
+
+def _key_span(lines, key):
+    """(start, end) of a top-level key and its continuation lines (indented or `- ` items)."""
+    start = next((i for i, l in enumerate(lines) if re.match(re.escape(key) + r":", l)), None)
+    if start is None:
+        return None
+    end = start + 1
+    while end < len(lines) and (lines[end].startswith((" ", "\t", "-")) or not lines[end].strip()):
+        end += 1
+    while end > start + 1 and not lines[end - 1].strip():
+        end -= 1
+    return start, end
+
+
+def okf_migrate_text(text, actor):
+    """A page with its pre-OKF keys rewritten to OKF v0.3 (or None when nothing changes):
+    timestamp -> generated {by, at}, reviewed -> verified {by, at}, synthesized_from -> sources
+    (one `- resource:` per entry; free text stays as a scope descriptor). A key whose OKF name is
+    already present is left for a human to reconcile."""
+    m = re.match(r"^---\n(.*?)\n---", text, re.S)
+    if not m:
+        return None
+    fm = m.group(1)
+    lines = fm.split("\n")
+    changed = False
+    for legacy, new in (("timestamp", "generated"), ("reviewed", "verified")):
+        span = _key_span(lines, legacy)
+        if not span or _key_span(lines, new):
+            continue
+        val = wikilib.frontmatter_value(fm, legacy) or ""
+        at = val.strip().strip("'\"")
+        if not re.match(r"^\d{4}-\d{2}-\d{2}", at):
+            continue
+        lines[span[0]:span[1]] = [wikilib.event_line(new, actor, at)]
+        changed = True
+    span = _key_span(lines, "synthesized_from")
+    if span and not _key_span(lines, "sources"):
+        entries = wikilib.fm_sources("\n".join(lines[span[0]:span[1]]), "synthesized_from")
+        if entries:
+            lines[span[0]:span[1]] = wikilib.source_lines(entries)
+            changed = True
+    if not changed:
+        return None
+    return "---\n" + "\n".join(lines) + "\n---" + text[m.end():]
+
+
+def okf_migrate(kb, dry):
+    actor = wikilib.okf_actor(kb)
+    n = 0
+    for page in wikilib.git_files(kb):
+        path = os.path.join(kb, page)
+        if not os.path.isfile(path):
+            continue
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            text = fh.read()
+        new = okf_migrate_text(text.replace("\r\n", "\n"), actor)
+        if new is None:
+            continue
+        if not dry:
+            with open(path, "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(new)
+        print(f"FIXED okf {page} -> OKF v0.3 fields" + (" (dry run)" if dry else ""))
+        n += 1
     return n
 
 
@@ -81,7 +149,7 @@ def main(argv):
     dry = "--dry-run" in argv
     rest = [a for a in argv[1:] if a != "--dry-run"]
     kb = wikilib.resolve_root(rest[0] if rest else None)
-    n = unindexed(kb, dry) + stamp(kb, dry)
+    n = okf_migrate(kb, dry) + unindexed(kb, dry) + stamp(kb, dry)
     print(f"FIXES={n}")
     return 0
 

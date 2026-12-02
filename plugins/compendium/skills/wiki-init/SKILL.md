@@ -38,7 +38,7 @@ Populate a wiki from documents that already exist. This is a **multi-agent** mig
 Shard the approved manifest into batches of ~10–15 sources; give **each agent a batch plus the full type
 taxonomy rubric** (not one agent per category — categories are output labels, and a single-category agent
 over dozens of docs overflows). Each agent writes pages into a **git branch** of the wiki (never the working
-tree directly): OKF frontmatter, `synthesized_from:` pointing at the ORIGINAL source path (so
+tree directly): OKF frontmatter, `sources:` pointing at the ORIGINAL source path (so
 `stale-source.py --standing` can watch it), relative-md cross-links. Stage raw originals into `sources/`
 through `hooks/stage-source.py`; never move or edit them. Commit `.compendium/ingest-ledger.jsonl` with
 the sources. `log()` anything skipped (no silent caps).

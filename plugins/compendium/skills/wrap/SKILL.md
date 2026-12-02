@@ -18,19 +18,19 @@ already auto-committed each turn by the plugin's Stop hook; this is the synthesi
      finding whose audience is a team goes to that team's home (the repo's committed docs), and the wiki
      gets your view + a pointer page. If no topology is recorded, ask once and record it.
    - analysis / good Q&A → a page in the right type-dir (`analyses/` / `concepts/` / `entities/` / `notes/`),
-     with `synthesized_from:` when there is a source; cross-link with relative md links.
+     with `sources:` when there is a source; cross-link with relative md links.
    - decisions → `decisions/<name>.md`.
    - if the focus changed, update `STATE.md` (short; durable content belongs in pages).
    - link, don't duplicate.
    - an extension's section in the wiki's `AGENTS.md` (between its marker lines) may add wrap steps,
      for example recording work state; follow them.
-   - a meaningful edit to an existing page bumps its `timestamp:` to today (cosmetic link/typo edits bump
-     nothing; `reviewed:` = re-verification without change).
+   - a meaningful edit to an existing page moves its `generated` to now (`wiki-fm stamp`; cosmetic link/typo edits move
+     nothing; `verified` = re-verification without change).
 3. Run `bash "$WIKI_ROOT/hooks/lint.sh"`; fix any broken links or unresolved tokens.
    Then run `bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/hooks/stale-source.py" --due "$WIKI_ROOT"`. For each RE-CHECK page
    whose source this session changed: re-read the page against the changed source; if it still holds,
-   set `reviewed:` to today; if it does not, fix it (and bump `timestamp:`) or leave it for `reflect`.
-   Never bump `reviewed:` without the re-read. Name the RE-CHECK pages you left in the summary.
+   record `wiki-fm set <page> verified=now`; if it does not, fix it (and stamp `generated`) or leave it for `reflect`.
+   Never record `verified` without the re-read. Name the RE-CHECK pages you left in the summary.
 4. Commit the wiki changes with `wiki-commit -m "<message>" <path>...` naming the files this session
    wrote (never `git add` + `git commit`: the index is shared with parallel sessions).
    Then run `git -C "$WIKI_ROOT" status --porcelain -- '*.md'`. Other changes are not yours to commit (the

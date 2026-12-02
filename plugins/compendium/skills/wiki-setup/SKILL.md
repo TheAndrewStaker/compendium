@@ -76,7 +76,7 @@ written** (the same every run; a new user should never meet an improvised choice
 
 Then run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/wiki-python.sh" "${CLAUDE_PLUGIN_ROOT}/bin/wiki-scaffold" <wiki> --owner "<name>"`.
 It copies `templates/tree/` into the wiki root, **skipping any file that already exists**, renames
-the template `gitignore` to `.gitignore`, stamps `timestamp:` to today, writes the owner's name,
+the template `gitignore` to `.gitignore`, stamps `generated` to now, writes the owner's name,
 and performs Step 4. Show the user its `created` lines.
 
 **Edit nothing else by hand.** The template already holds every other default: topology

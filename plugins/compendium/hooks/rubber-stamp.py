@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Rubber-stamp advisory: the inverse of timestamp-drift. Templates say clearing a
-staleness flag means recording a real re-verification (`reviewed:`), never a silent
-`timestamp:` bump. This flags exactly that: a change whose only semantic frontmatter
-effect is moving `timestamp:` forward, with the body untouched, where the new value
+staleness flag means recording a real re-verification (OKF `verified`), never a silent
+bump of the last-change date (OKF `generated.at`, legacy `timestamp:`). OKF agrees: a
+trivial edit does not move generated.at. This flags a change whose only semantic frontmatter
+effect is moving that date forward, with the body untouched, where the new value
 moves past both the old value and the date of the page's last real edit. Frontmatter
 is compared as a parsed key->value map, so reordered lines or an inserted blank line
 cannot disguise the bump.
@@ -11,9 +12,9 @@ Diff-driven, like stale-source.py: staged changes (`git diff --cached`) when any
 else the last commit (`HEAD~1..HEAD`).
 
 Not flagged (all legitimate):
-  - a timestamp: change accompanied by any body-content change (a real, dated edit).
-  - a reviewed:-only bump (reviewed: IS the sanctioned way to record re-verification).
-  - a timestamp: corrected BACKWARD to match git history (drift reconciliation, not a
+  - a generated.at change accompanied by any body-content change (a real, dated edit).
+  - a verified-only change (verified IS the sanctioned way to record re-verification).
+  - a date corrected BACKWARD to match git history (drift reconciliation, not a
     stamp forward past work that never happened).
 
 Config (wiki.config.json):
@@ -100,10 +101,11 @@ def timestamp_only_bump(old_text, new_text):
     if set(old_map) != set(new_map):
         return None
     changed = [k for k in old_map if old_map[k] != new_map[k]]
-    if changed != ["timestamp"]:
+    if changed not in (["timestamp"], ["generated"]):
         return None
-    return ((old_map["timestamp"].splitlines() or [""])[0].strip(),
-            (new_map["timestamp"].splitlines() or [""])[0].strip())
+    key = changed[0]
+    return (wikilib.changed_on(f"{key}: {old_map[key]}"),
+            wikilib.changed_on(f"{key}: {new_map[key]}"))
 
 
 def last_real_edit(path, skip_hash):
@@ -159,6 +161,6 @@ for f in changed:
         issues.append((f, old_val, new_val, last))
 
 for f, old_val, new_val, last in sorted(issues):
-    print(f"  RUBBER-STAMP {f} (timestamp {old_val} -> {new_val}, but last real edit "
+    print(f"  RUBBER-STAMP {f} (generated {old_val} -> {new_val}, but last real edit "
           f"{last}; bump records no re-verification)")
 print(f"RUBBER-STAMP={len(issues)}")

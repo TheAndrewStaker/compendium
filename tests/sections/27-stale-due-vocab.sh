@@ -23,7 +23,7 @@ GIT_COMMITTER_DATE=2030-02-01T12:00:00 git -C "$DW" -c user.name=t -c user.email
 due=$(python3 "$H/stale-source.py" --due "$DW")
 assert_contains "a folded citation is re-checked" "RE-CHECK analyses/folded.md" "$due"
 assert "a folded value is never an orphaned '>-'" "0" "$(printf '%s\n' "$due" | grep -c "synthesized_from >-")"
-assert_contains "a bare word is uncheckable, not orphaned" "UNCHECKABLE analyses/folded.md  (synthesized_from Widget" "$due"
+assert_contains "a bare word is uncheckable, not orphaned" "UNCHECKABLE analyses/folded.md  (source Widget" "$due"
 assert "a page reviewed after the change is clear" "0" "$(printf '%s\n' "$due" | grep -c 'RE-CHECK analyses/reviewed.md')"
 assert "an exempt dir is skipped" "0" "$(printf '%s\n' "$due" | grep -c 'journal/j.md')"
 for i in 3 4 5; do printf 'pad %s\n' "$i" >> "$DW/analyses/reviewed.md"

@@ -37,7 +37,7 @@ if st == "newline":
 out = {"updates": {"reviewed_by": "demo", "stamp": "one"}}
 if st == "bad":
     out["block"] = "  status: 'bad' is not allowed"
-assert p["rel"] == "notes/n.md" and "status: draft" in p["old_fm"] and "timestamp:" in p["new_fm"]
+assert p["rel"] == "notes/n.md" and "status: draft" in p["old_fm"] and "generated:" in p["new_fm"]
 print(json.dumps(out))
 EOF
 cat > "$FW/.wiki/ext/demo/gen.py" <<'EOF'
@@ -55,7 +55,7 @@ assert "a validated edit writes" "0" "$rc"
 assert "an extension's update lands" "demo" "$(val reviewed_by)"
 assert "the user's own key wins over an extension's" "mine" "$(val stamp)"
 assert "a later extension's new key lands" "yes" "$(val extra)"
-assert "the timestamp is touched" "$(date +%Y-%m-%d)" "$(val timestamp)"
+assert_contains "generated.at is touched" "at: \"$(date -u +%Y-%m-%d)T" "$(val generated)"
 assert "generated files refresh after the write" "generated" "$(cat "$FW/gen.txt" 2>/dev/null)"
 assert "but are not staged" "" "$(git -C "$FW" diff --cached --name-only)"
 rm -f "$FW/gen.txt"

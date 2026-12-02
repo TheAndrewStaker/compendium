@@ -84,7 +84,7 @@ def load_initiatives(kb):
             "waiting_on": wikilib.frontmatter_value(fm, "waiting_on") or "none",
             "ask": wikilib.frontmatter_value(fm, "ask") or "",
             "repos": wikilib.fm_list(fm, "repos"),
-            "timestamp": wikilib.frontmatter_value(fm, "timestamp") or "",
+            "timestamp": wikilib.changed_on(fm),
             "scopes": scope_lines(text),
         })
     return out

@@ -12,7 +12,7 @@ Usage:
     wiki-query --catalog [--root DIR]                   # (re)build catalog.tsv and exit
 
 Root resolution: --root, else the wiki this copy is vendored into, else $CLAUDE_PLUGIN_OPTION_WIKI_ROOT, else $WIKI_ROOT, else ~/wiki.
-catalog.tsv (path, type, title, tags, aliases, timestamp, description) is regenerated on every
+catalog.tsv (path, type, title, tags, aliases, generated, description) is regenerated on every
 run so it never goes stale; --catalog just writes it without searching.
 
 Ranking: one BM25 score (k1 1.5, b 0.75) per page over weighted fields: title x3; aliases, tags
@@ -35,7 +35,7 @@ the whole default stdout, so `awk '{print $2}'` reads paths (--brief names the s
 fields matched which query words, then how many matches the limit left out. --json prints all
 of it as one object. An exact title or alias match is read from the whole query, stop words
 included, so a page titled "IT" is found by `IT`. --since keeps pages dated on or after DATE: the later of the frontmatter date
-(updated, timestamp, date) and the page's last git commit.
+(generated.at; legacy updated, timestamp, date) and the page's last git commit.
 """
 import argparse
 import collections
@@ -77,7 +77,7 @@ K1, B = 1.5, 0.75
 TITLE_BONUS = 5.0       # the query is the page's title or one of its aliases
 TITLE_COVERAGE = 5.0    # at most this much for the query's words found in title and aliases
 SNIPPET = 160
-DATE_KEYS = ("updated", "timestamp", "date")
+DATE_KEYS = ("generated", "updated", "timestamp", "date")   # generated = OKF {by, at}
 
 STOP = set("""a about above after again against all am an and any are as at be because been before
 being below between both but by can could did do does doing down during each few for from further
@@ -471,7 +471,7 @@ def build_index(kb):
                 fm_date = max(fm_date or "", dm.group(1))
         docs.append({
             "path": f, "type": unquote(scalar(fm, "type")), "title": title, "tags": tags,
-            "aliases": aliases, "timestamp": scalar(fm, "timestamp"),
+            "aliases": aliases, "generated": fm_date or "",
             "description": desc, "tf": tf, "len": sum(tf.values()), "fields": fields,
             "body_line": body_line, "link_lines": link_lines(text, f),
             "rank_tag": rank_tag, "fm_date": fm_date,
@@ -537,11 +537,11 @@ def write_catalog(kb, docs):
     """Write catalog.tsv whole: to a temporary file, then os.replace(), so a reader or a
     concurrent query never sees a partial or mixed catalog. An unchanged catalog is left alone."""
     path = os.path.join(kb, "catalog.tsv")
-    rows = ["path\ttype\ttitle\ttags\taliases\ttimestamp\tdescription\n"]
+    rows = ["path\ttype\ttitle\ttags\taliases\tgenerated\tdescription\n"]
     for d in sorted(docs, key=lambda x: x["path"]):
         rows.append("\t".join([
             d["path"], d["type"], d["title"], ",".join(d["tags"]),
-            ",".join(d["aliases"]), d["timestamp"],
+            ",".join(d["aliases"]), d["generated"],
             d["description"].replace("\t", " "),
         ]) + "\n")
     content = "".join(rows)

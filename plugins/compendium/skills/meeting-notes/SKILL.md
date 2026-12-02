@@ -93,8 +93,9 @@ enrich, don't transcribe.
 ---
 type: notes
 title: <Meeting title> (YYYY-MM-DD)
-timestamp: YYYY-MM-DD
-synthesized_from: ../sources/YYYY/MM/<name>.vtt
+generated: {by: "process:compendium", at: "YYYY-MM-DD"}
+sources:
+  - resource: "../sources/YYYY/MM/<name>.vtt"
 source_media: <canonical recording URL, or its sources-media/ path — omit when there is no recording>
 tags: [meeting, <area>]
 ---
@@ -113,7 +114,7 @@ claims against those sources. When cross-referenced, say so inline.
 ## Step 5 — Update index + touch related pages
 Add a row to `notes/index.md`; update the entity/concept pages the meeting touched; file any decisions
 (decision routing in `KNOWLEDGE.md`). Link, don't duplicate; relative-md links throughout. A meaningful
-edit to an existing page bumps its `timestamp:` to today (cosmetic edits bump nothing; `reviewed:` =
+edit to an existing page moves its `generated` to now (cosmetic edits move nothing; `verified` =
 re-verification without change). For every related page touched, state one explicit operation: **ADD**
 (a new page), **UPDATE** (merge in), **DELETE** (superseded, archive it rather than removing it), or
 **NOOP** (already covered; cite where).

@@ -9,7 +9,7 @@ coin flip an agent cannot act on:
 
   RESTATES  the linker repeats a value the change touched (a figure, id, date, SHA).
             Highest confidence: the page probably now contradicts its source.
-  SYNTHESIS the linker declares the changed page in synthesized_from:, so it was written
+  SYNTHESIS the linker declares the changed page in sources: (or legacy synthesized_from:), so it was written
             from it.
   MENTIONS  the linker only points at the changed page. Usually nothing to do.
 
@@ -223,7 +223,7 @@ for f in wikilib.corpus_files(KB, cfg):
             if shared:
                 reason = f"RESTATES {', '.join(shared[:3])}"
             elif tgt in sources:
-                reason = "SYNTHESIS synthesized_from names it"
+                reason = "SYNTHESIS its sources name it"
             else:
                 reason = "MENTIONS"
             # a stronger reason found later must win

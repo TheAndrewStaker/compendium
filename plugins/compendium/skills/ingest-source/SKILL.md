@@ -35,7 +35,7 @@ index, linked pages, decisions, cross-links, the git-commit = log entry) is defi
 - **Already in `sources/`** → register/verify it with the same tool. Never edit a staged source.
 - Commit `.compendium/ingest-ledger.jsonl` with the source; it records byte count and SHA-256 and makes
   repeated ingestion auditable and idempotent.
-- Record provenance in the synthesis page's **`synthesized_from:`** (the key the freshness tooling watches):
+- Record provenance in the synthesis page's **`sources:`** (OKF; one `- resource:` per source; the key the freshness tooling watches):
   the relative path to the staged copy, or the URL. Do NOT use `resource:` (OKF reserves that for the asset a
   concept *describes*).
 
@@ -69,7 +69,7 @@ wiki configures `signals` in `wiki.config.json` (its `dir`, `kinds` with per-kin
   that recheck if nothing moved, rather than rolling the date forward.
 - **Log, newest first.** One dated entry per source in the page's `## Log`. A **primary document**
   (rule text, filing, report) also gets a `notes/` page with `as_of:` set to its event date
-  (`timestamp:` stays record time, as everywhere); a **secondary article** is a log line with its
+  (`generated` stays record time, as everywhere); a **secondary article** is a log line with its
   staged source and no notes page. Update `stage`, `last_event` and the date fields in the same
   edit (`wiki-fm set` writes frontmatter atomically).
 - **Relevance cites owners.** "What it means for us" marks each claim with the wiki's own confidence
@@ -100,7 +100,7 @@ For every linked/related page the proposal touches, state one explicit operation
 archived per the supersede convention, never a raw delete), or **NOOP** (already covered; cite the page and
 passage that already says it).
 A **meaningful edit to an existing page** (content, not a link/typo/formatting fix) bumps that page's
-`timestamp:` to today; cosmetic edits bump nothing, and `reviewed:` stays reserved for re-verification
+`generated` to now (`wiki-fm stamp`); cosmetic edits move nothing, and `verified` stays reserved for re-verification
 without change.
 If the wiki's declared knowledge topology (KNOWLEDGE.md "Local configuration") routes team-audience material
 to a team home, file it there and keep the pointer + your view here.
@@ -110,7 +110,7 @@ to a team home, file it there and keep the pointer + your view here.
   flagged pair that involves a page you created or updated, in both directions: link the new page where
   existing prose already mentions it, and link mentioned entities/concepts from the new page. Leave
   flags on untouched pages for `reflect`.
-- The page has `type:` frontmatter (+ `title`, `timestamp`, `synthesized_from:`).
+- The page has `type:` frontmatter (+ `title`, `generated`, `sources:`).
 - Commit with `bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/bin/wiki-commit" -m "<message>" <path>...`,
   naming every file this ingest wrote (never `git add` + `git commit`: other sessions share the index).
   Its commit gate lints exactly that result; on `wiki-commit: refused`, fix the lines it prints and

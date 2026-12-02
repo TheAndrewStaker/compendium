@@ -12,8 +12,9 @@ first_seen: <YYYY-MM-DD>
 last_event: <YYYY-MM-DD of the newest log entry's event>
 aliases: [<every identifier a later source may use: document IDs for each stage, docket or RIN, bill number, statute section, popular name>]
 touchpoints: [<relative links to the wiki pages this affects>]
-synthesized_from: [<staged sources or notes pages, newest last>]
-timestamp: <YYYY-MM-DD, last meaningful change to this page>
+sources:
+  - resource: "<a staged source or notes page; one line each, newest last>"
+generated: {by: "process:compendium", at: "<YYYY-MM-DD, last meaningful change to this page>"}
 ---
 
 # <title>

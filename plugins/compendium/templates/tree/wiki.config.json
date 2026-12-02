@@ -1,8 +1,8 @@
 {
   "_comment": "Per-wiki settings, versioned with your content. Every key is optional: an omitted key uses its built-in default (hooks/wikilib.py DEFAULTS lists them all, with notes). The ones below are those a new wiki most often changes.",
   "type_requirements": {
-    "notes": ["synthesized_from"],
-    "analysis": ["synthesized_from"],
+    "notes": ["sources"],
+    "analysis": ["sources"],
     "entity": ["description"],
     "external-pointer": ["remote_url", "remote_path", "audience"]
   },

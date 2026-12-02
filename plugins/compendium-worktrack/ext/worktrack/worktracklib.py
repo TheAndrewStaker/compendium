@@ -76,6 +76,18 @@ for _name in STABLE_API:
     globals()[_name] = getattr(core, _name)
 CORE_LIB = os.path.dirname(os.path.abspath(core.__file__))
 
+if "changed_on" not in STABLE_API:          # a core older than its OKF v0.3 fields
+    def changed_on(fm_text):
+        v = frontmatter_value(fm_text, "timestamp") or ""   # noqa: F821 (re-exported above)
+        return v.strip().strip("'\"")[:10]
+
+DEFAULT_ACTOR = "process:compendium"    # OKF v0.3 §7 actor; matches core's default
+
+
+def generated_line(at):
+    """The `generated:` line for a page this extension creates (OKF v0.3)."""
+    return f'generated: {{by: "{DEFAULT_ACTOR}", at: "{at}"}}'
+
 
 def load_config(kb):
     """Core's config with the "worktrack" block overlaid on the top level."""

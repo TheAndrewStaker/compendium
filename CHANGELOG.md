@@ -23,6 +23,19 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ### Changed
 
+- **Pages use OKF v0.3 field names natively.** `sources:` (a list of `- resource:` entries) replaces
+  `synthesized_from:`; `generated: {by, at}` replaces `timestamp:`; `verified: {by, at}` replaces
+  `reviewed:` and is written by the agent after a re-check (`wiki-fm set <page> verified=now`), never
+  by hand. The actor is `okf.actor` (default `process:compendium`). Every reader still accepts the
+  old keys, `wiki-fm set` converts a legacy key in place, and `wiki lint --fix` migrates a whole wiki
+  (frontmatter only, original dates kept; on a 265-page wiki every lint counter is unchanged).
+  `type_requirements` for notes and analysis now name `sources`. The export writes
+  `okf_version: "0.3"`, keeps date-only dates (valid in v0.3), never exports a local path, and
+  exports free-text sources only with `okf.export_descriptors`.
+- **Fix: non-ASCII pages read as changed when run outside the launcher.** `wikilib.git_text` decoded
+  `git show` with the Windows code page, so `wiki-fm stamp` and `lint --fix` restamped every page
+  with an em dash. It now decodes UTF-8.
+
 - **Setup asks fixed questions in one form.** `wiki-setup` asks the same words every run: the
   location, your name, which tools should know about the wiki (Claude Code recommended, Codex,
   Obsidian), and whether you want a backup copy elsewhere ("No, this computer only" is the

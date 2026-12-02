@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# OKF v0.3 fields stored natively in the working wiki: the readers (sources, generated,
+# verified, each with its legacy fallback), wiki-fm's writers, the rubber-stamp check on
+# generated.at, and `wiki lint --fix` migrating a wiki on the pre-OKF keys.
+# Sourced setup (tests/lib.sh) gives CORE, H, assert helpers.
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib.sh"
+
+echo "--- readers: OKF first, legacy fallback ---"
+r=$(cd "$H" && python3 - <<'PY'
+import wikilib as w
+fm = 'type: notes\nsources:\n  - resource: "../sources/a.md"\n    title: A\n  - {resource: "https://x.y/z", id: z}\n  - "repo X, docs handoff"\ngenerated: {by: "process:compendium", at: "2026-12-01T10:00:00Z"}\nverified:\n  - {by: "human:sam", at: "2026-11-01"}\n  - by: "process:compendium"\n    at: "2026-12-02T09:00:00Z"\ntags: [a]'
+print(w.fm_sources(fm))
+print(w.changed_on(fm), w.verified_on(fm), w.checked_on(fm))
+legacy = 'synthesized_from: [../a.md, https://b]\ntimestamp: 2025-01-01\nreviewed: 2025-02-02'
+print(w.fm_sources(legacy), w.changed_on(legacy), w.verified_on(legacy))
+print(w.changed_on('generated:\n  by: x\n  at: 2026-03-04\ntitle: t'))
+PY
+)
+assert_contains "sources: every entry's resource, free text kept" \
+  "['../sources/a.md', 'https://x.y/z', 'repo X, docs handoff']" "$r"
+assert_contains "generated.at and the newest verified[].at" "2026-12-01 2026-12-02 2026-12-02" "$r"
+assert_contains "legacy keys still read" "['../a.md', 'https://b'] 2025-01-01 2025-02-02" "$r"
+assert_contains "a block-mapping generated reads" "2026-03-04" "$r"
+
+OW="$(mktemp -d)/wiki"
+mkdir -p "$OW/concepts"
+cat > "$OW/concepts/a.md" <<'EOF'
+---
+type: concept
+title: A
+timestamp: 2025-01-01
+reviewed: 2025-02-01
+synthesized_from:
+  - ../sources/s.md
+  - https://example.com/x
+  - repo X, docs/_private handoff
+---
+Body.
+EOF
+printf -- '---\ntype: concept\ntitle: B\ngenerated: {by: "process:compendium", at: "2026-01-01"}\n---\nAlready native.\n' > "$OW/concepts/b.md"
+git -C "$OW" init -q; git -C "$OW" config user.name t; git -C "$OW" config user.email t@t
+git -C "$OW" add -A; git -C "$OW" commit -qm base --no-verify
+
+echo "--- lint --fix migrates the pre-OKF keys, frontmatter only ---"
+out=$(python3 "$H/lint-fix.py" --dry-run "$OW")
+assert_contains "a dry run names the page" "FIXED okf concepts/a.md -> OKF v0.3 fields (dry run)" "$out"
+assert "and writes nothing" "1" "$(grep -c '^timestamp:' "$OW/concepts/a.md")"
+python3 "$H/lint-fix.py" "$OW" >/dev/null
+a=$(cat "$OW/concepts/a.md")
+assert_contains "timestamp becomes generated" 'generated: {by: "process:compendium", at: "2025-01-01"}' "$a"
+assert_contains "reviewed becomes verified" 'verified: {by: "process:compendium", at: "2025-02-01"}' "$a"
+assert_contains "synthesized_from becomes sources" 'sources:
+  - resource: "../sources/s.md"
+  - resource: "https://example.com/x"
+  - resource: "repo X, docs/_private handoff"' "$a"
+assert "no legacy key is left" "0" "$(grep -cE '^(timestamp|reviewed|synthesized_from):' "$OW/concepts/a.md")"
+assert "the body is untouched" "Body." "$(tail -1 "$OW/concepts/a.md")"
+assert "an already-native page is left alone" "0" "$(git -C "$OW" diff --name-only -- concepts/b.md | wc -l | tr -d ' ')"
+assert "a second run changes nothing" "FIXES=0" "$(python3 "$H/lint-fix.py" "$OW" | tail -1)"
+out=$(python3 "$H/rubber-stamp.py" "$OW")
+assert_contains "a migration is not a rubber stamp" "RUBBER-STAMP=0" "$out"
+git -C "$OW" add -A; git -C "$OW" commit -qm migrate --no-verify
+
+echo "--- wiki-fm: verified records a re-check without moving generated ---"
+python3 "$CORE/bin/wiki-fm" set "$OW/concepts/a.md" verified=now >/dev/null
+a=$(cat "$OW/concepts/a.md")
+assert_contains "verified is now, by this process" "verified: {by: \"process:compendium\", at: \"$(date -u +%Y-%m-%d)T" "$a"
+assert_contains "generated is unchanged" 'generated: {by: "process:compendium", at: "2025-01-01"}' "$a"
+python3 "$CORE/bin/wiki-fm" set "$OW/concepts/a.md" verified=2026-13-01 >/dev/null 2>&1; rc=$?
+assert "an impossible date is refused" "1" "$rc"
+python3 "$CORE/bin/wiki-fm" set "$OW/concepts/a.md" reviewed=2026-03-01 >/dev/null
+assert_contains "the legacy reviewed= is an alias of verified" 'verified: {by: "process:compendium", at: "2026-03-01"}' \
+  "$(cat "$OW/concepts/a.md")"
+assert "and writes no reviewed key" "0" "$(grep -c '^reviewed:' "$OW/concepts/a.md")"
+printf '{"okf": {"actor": "process:team-wiki"}}\n' > "$OW/wiki.config.json"
+python3 "$CORE/bin/wiki-fm" set "$OW/concepts/a.md" verified=now >/dev/null
+assert_contains "okf.actor names the verifier" 'verified: {by: "process:team-wiki"' "$(cat "$OW/concepts/a.md")"
+rm "$OW/wiki.config.json"
+git -C "$OW" checkout -q -- concepts/a.md
+
+echo "--- rubber stamp: moving generated.at with no body change ---"
+python3 - "$OW/concepts/a.md" <<'PY'
+import sys, re
+p = sys.argv[1]; t = open(p, encoding="utf-8").read()
+open(p, "w", encoding="utf-8", newline="\n").write(t.replace('at: "2025-01-01"', 'at: "2099-06-01"', 1))
+PY
+git -C "$OW" add concepts/a.md
+out=$(python3 "$H/rubber-stamp.py" "$OW")
+assert_contains "a generated.at bump with an untouched body is flagged" "RUBBER-STAMP concepts/a.md (generated 2025-01-01 -> 2099-06-01" "$out"
+git -C "$OW" reset -q; git -C "$OW" checkout -q -- concepts/a.md
+
+echo "--- stale-source reads native sources and clears on verified ---"
+mkdir -p "$OW/sources"; printf 'v1\n' > "$OW/sources/s.md"
+git -C "$OW" add -A; git -C "$OW" commit -qm src --no-verify
+printf 'v2 changed\n' > "$OW/sources/s.md"
+git -C "$OW" add -A; git -C "$OW" commit -qm "src v2" --no-verify
+out=$(python3 "$H/stale-source.py" "$OW")
+assert_contains "a change to a native source flags the page" "RE-CHECK concepts/a.md  (source ../sources/s.md" "$out"
+rm -rf "$(dirname "$OW")"
+
+echo "--- a new wiki is on OKF fields from the start ---"
+NW="$(mktemp -d)/wiki"
+python3 "$CORE/bin/wiki-scaffold" "$NW" >/dev/null 2>&1
+assert "no template page carries a legacy key" "" \
+  "$(grep -rlE '^(timestamp|reviewed|synthesized_from):' "$NW" --include=*.md | grep -v '/hooks/\|/bin/' || true)"
+assert_contains "notes require sources by default" '"notes": ["sources"]' "$(sed -n '/type_requirements/,/}/p' "$CORE/hooks/wikilib.py")"
+rm -rf "$(dirname "$NW")"
+
+finish

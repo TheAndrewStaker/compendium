@@ -5,7 +5,7 @@ activity has moved on WITHOUT the declared date following -- content that was ed
 after the page claimed to be reviewed/timestamped, a sign `reviewed:`/`timestamp:` was
 never bumped to match.
 
-Declared date = frontmatter `reviewed:` if present, else `timestamp:`. Last-edit date =
+Declared date = OKF `verified[].at` if present, else `generated.at` (legacy: reviewed, timestamp). Last-edit date =
 the most recent commit that touched the file, EXCLUDING commits whose subject matches
 config `drift_exempt_commit_pattern` (default "session auto-save": routine autosave
 commits are not a real edit). Built in ONE `git log --name-only` pass (newest-first) into
@@ -60,8 +60,7 @@ if DRIFT_DAYS > 0:
 
     for f in wikilib.git_files(KB):
         text = wikilib.read(KB, f)
-        declared = (wikilib.frontmatter_value(text, "reviewed")
-                    or wikilib.frontmatter_value(text, "timestamp"))
+        declared = wikilib.checked_on(wikilib.fm_block(text))
         last = last_date.get(f)
         if not declared or not last:
             continue

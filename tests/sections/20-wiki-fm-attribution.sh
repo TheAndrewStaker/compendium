@@ -62,7 +62,8 @@ assert_contains "and says why" "ask: required" "$out"
 out=$($FM set "$FW/initiatives/alpha.md" waiting_on=design 'ask=is "this" right?' 2>&1); rc=$?
 assert "waiting_on with an ask in the same call is accepted" "0" "$rc"
 assert_contains "a value with quotes is escaped" 'ask: "is \"this\" right?"' "$(cat "$FW/initiatives/alpha.md")"
-assert "timestamp is bumped to today" "timestamp: $(date +%Y-%m-%d)" "$(grep '^timestamp:' "$FW/initiatives/alpha.md")"
+assert_contains "the legacy timestamp becomes generated, moved to now" "at: \"$(date -u +%Y-%m-%d)T" \
+  "$(grep '^generated:' "$FW/initiatives/alpha.md")"
 assert "a pre-existing field keeps its place" "5" "$(grep -n '^assignment_kind:' "$FW/initiatives/alpha.md" | cut -d: -f1)"
 out=$($FM get "$FW/initiatives/alpha.md" ask 2>&1)
 assert_contains "get reads it back with a word count" '(3w)' "$out"

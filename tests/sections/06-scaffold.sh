@@ -11,8 +11,9 @@ T="$(mktemp -d)/fresh"
 out=$(python3 "$CORE/bin/wiki-scaffold" "$T"); rc=$?
 assert "wiki-scaffold succeeds" "0" "$rc"
 assert_contains "wiki-scaffold renames the gitignore" "created .gitignore" "$out"
-assert "wiki-scaffold stamps KNOWLEDGE.md to today" "1" \
-  "$(grep -c "^timestamp: $(date +%Y-%m-%d)" "$T/KNOWLEDGE.md")"
+assert "wiki-scaffold stamps KNOWLEDGE.md's generated.at to now" "1" \
+  "$(grep -c "^generated: {by: \"process:compendium\", at: \"$(date -u +%Y-%m-%d)T" "$T/KNOWLEDGE.md")"
+assert "a new wiki carries no legacy timestamp" "0" "$(grep -rc '^timestamp:' "$T"/*.md | grep -vc ':0$')"
 echo "kept" > "$T/notes/mine.md"; cp "$T/KNOWLEDGE.md" "$T/K.before"; echo extra >> "$T/KNOWLEDGE.md"
 out=$(python3 "$CORE/bin/wiki-scaffold" "$T")
 assert_contains "a re-run creates nothing" "SCAFFOLD created=0" "$out"

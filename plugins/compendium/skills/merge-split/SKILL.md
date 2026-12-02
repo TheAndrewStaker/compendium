@@ -23,9 +23,9 @@ content moves) plus a deterministic link rewrite so the graph never dangles.
 2. **Pick the survivor** (richer page, better home dir, more inbound links) and propose the plan:
    what folds in, what the survivor's `aliases:` gains (the loser's title), which links repoint.
    Get confirmation.
-3. **Fold content** into the survivor: merge unique claims (keep `synthesized_from:` provenance
+3. **Fold content** into the survivor: merge unique claims (keep `sources:` provenance
    for anything that moves), add the loser's title/aliases to the survivor's `aliases:`, bump the
-   survivor's `timestamp:`.
+   survivor's `generated` (`wiki-fm stamp`).
 4. **Repoint inbound links deterministically:**
    ```bash
    bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/hooks/rewrite-links.py" <loser.md> <survivor.md>          # plan
@@ -45,7 +45,7 @@ content moves) plus a deterministic link rewrite so the graph never dangles.
 1. **Diagnose.** Name the distinct meanings and propose qualified page names
    (`mercury-planet.md` / `mercury-element.md` style). Get confirmation.
 2. **Create the qualified pages**, dividing the original's content by meaning; each keeps the
-   provenance (`synthesized_from:`) of the claims it received.
+   provenance (`sources:`) of the claims it received.
 3. **Repoint inbound links BY MEANING** (this is per-link judgment, not one bulk rewrite): use
    the dry-run to enumerate linking pages, read each linking context, and edit each link to the
    right qualified page. A bulk `rewrite-links.py --apply` is correct only when every inbound

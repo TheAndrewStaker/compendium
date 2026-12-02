@@ -12,6 +12,7 @@ Root resolution order:
 Extensions may use only the names in STABLE_API (a test enforces it); everything else here is
 core's internal surface and can change in any release.
 """
+import datetime
 import json
 import os
 import re
@@ -94,8 +95,8 @@ DEFAULTS = {
     # per-type required frontmatter fields (advisory MISSING-FIELD; Wikidata-style hints).
     # Keys are type: values; values are lists of frontmatter keys that type should carry.
     "type_requirements": {
-        "notes": ["synthesized_from"],
-        "analysis": ["synthesized_from"],
+        "notes": ["sources"],
+        "analysis": ["sources"],
         "entity": ["description"],
         "external-pointer": ["remote_url", "remote_path", "audience"],
     },
@@ -103,12 +104,12 @@ DEFAULTS = {
     # An outlier guard, deliberately above the natural spread: a description is indexed at
     # 2x weight, so trimming one to fit a threshold deletes ranked terms.
     "desc_max_chars": 400,
-    # advisory "consider re-confirming" age for timestamp:
+    # advisory "consider re-confirming" age: days since verified[].at, else generated.at
     "stale_days": 120,
     # a wiki with fewer than this many content pages is "young" (capture, don't query)
     "young_wiki_pages": 20,
     # timestamp-drift advisory: flag a page whose last real git edit is more than this
-    # many days newer than its declared reviewed:/timestamp:. 0 disables the check.
+    # many days newer than its declared verified/generated date. 0 disables the check.
     "timestamp_drift_days": 0,
     # commit subjects matching this (case-insensitive) regex are ignored when computing
     # a page's last-edit date for the drift check (routine autosave commits aren't edits).
@@ -142,7 +143,8 @@ DEFAULTS = {
 STABLE_API = (
     "resolve_root", "load_config", "git_files", "corpus_files", "read", "git_text", "fm_block",
     "frontmatter_value", "frontmatter_values", "fm_list", "present", "renamed_from",
-    "previous_frontmatter", "state_dir", "bash_writes",
+    "previous_frontmatter", "state_dir", "bash_writes", "changed_on", "verified_on",
+    "event_line", "now_instant", "okf_actor",
 )
 
 
@@ -354,7 +356,10 @@ def fm_block(text):
 
 def git_text(kb, rel, ref="HEAD"):
     """Content of `rel` at `ref` (ref "" reads the index), or "" when absent there."""
-    r = subprocess.run(["git", "show", f"{ref}:{rel}"], cwd=kb, capture_output=True, text=True)
+    # utf-8 explicitly: text=True alone decodes with the locale's codepage (cp1252 on Windows
+    # outside wiki-python.sh's UTF-8 mode), which makes an unchanged non-ASCII body read as changed.
+    r = subprocess.run(["git", "show", f"{ref}:{rel}"], cwd=kb, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
     return r.stdout.replace("\r\n", "\n") if r.returncode == 0 else ""
 
 
@@ -498,7 +503,178 @@ def _split_scalar(text):
     return out
 
 
-def fm_sources(fm_text, key="synthesized_from"):
+def _flow_items(body):
+    """Split a flow body on commas outside quotes and braces; items keep their quotes."""
+    items, cur, quote, depth = [], "", None, 0
+    for ch in body:
+        if quote:
+            cur += ch
+            if ch == quote:
+                quote = None
+            continue
+        if ch in "'\"":
+            quote = ch
+        elif ch in "{[":
+            depth += 1
+        elif ch in "}]":
+            depth -= 1
+        elif ch == "," and depth == 0:
+            items.append(cur.strip())
+            cur = ""
+            continue
+        cur += ch
+    if cur.strip():
+        items.append(cur.strip())
+    return items
+
+
+def _unquote(v):
+    v = strip_yaml_comment(v).strip()
+    return v[1:-1] if len(v) >= 2 and v[0] == v[-1] and v[0] in "'\"" else v
+
+
+def _flow_mapping(text):
+    """`{a: x, b: 'y'}` (braces optional) as a dict of strings."""
+    text = text.strip()
+    if text.startswith("{") and text.endswith("}"):
+        text = text[1:-1]
+    out = {}
+    for item in _flow_items(text):
+        k, sep, v = item.partition(":")
+        if sep:
+            out[k.strip()] = _unquote(v)
+    return out
+
+
+def okf_entries(fm_text, key):
+    """The mappings under an OKF mapping-valued key (`sources`, `generated`, `verified`), as a
+    list of dicts: a flow mapping `{by: x, at: y}`, a flow list of them, a block mapping, or a
+    block list whose items are `- k: v` (with indented continuation keys) or `- {k: v}`. A bare
+    scalar item (`- path`) is read as {"resource": path}, so a hand-written plain list still
+    reads. Line-based, like every frontmatter reader here: no YAML dependency."""
+    m = re.search(r"^" + re.escape(key) + r":[ \t]*(.*)$", fm_text, re.M)
+    if not m:
+        return []
+    head = strip_yaml_comment(m.group(1)).strip()
+    if head.startswith("{"):
+        return [_flow_mapping(head)]
+    if head.startswith("["):
+        inner = head[1:-1] if head.endswith("]") else head[1:]
+        return [_flow_mapping(i) if i.startswith("{") else {"resource": _unquote(i)}
+                for i in _flow_items(inner)]
+    if head:
+        return [{"resource": _unquote(head)}]
+    out, cur = [], None
+    for line in fm_text[m.end():].lstrip("\n").split("\n"):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if not line.startswith((" ", "\t", "-")):
+            break
+        item = re.match(r"^\s*-\s+(.*)$", line)
+        if item:
+            body = item.group(1).strip()
+            if body.startswith("{"):
+                cur = _flow_mapping(body)
+            elif re.match(r"^[A-Za-z_][\w-]*:(\s|$)", body):
+                cur = _flow_mapping(body)
+            else:
+                cur = {"resource": _unquote(body)}
+            out.append(cur)
+            continue
+        kv = re.match(r"^\s+([A-Za-z_][\w-]*):[ \t]*(.*)$", line)
+        if kv:
+            if cur is None:
+                cur = {}
+                out.append(cur)
+            cur[kv.group(1)] = _unquote(kv.group(2))
+            continue
+        break
+    return out
+
+
+def _date(v):
+    m = re.match(r"\s*['\"]?(\d{4}-\d{2}-\d{2})", v or "")
+    return m.group(1) if m else ""
+
+
+def changed_on(fm_text):
+    """The last meaningful content change, as YYYY-MM-DD: OKF `generated.at`, else the legacy
+    `timestamp:`. "" when the page has neither."""
+    for e in okf_entries(fm_text, "generated"):
+        if _date(e.get("at")):
+            return _date(e.get("at"))
+    return _date(frontmatter_value(fm_text, "timestamp"))
+
+
+def verified_on(fm_text):
+    """The latest re-verification, as YYYY-MM-DD: the newest OKF `verified[].at`, else the
+    legacy `reviewed:`. "" when the page records none."""
+    dates = [_date(e.get("at")) for e in okf_entries(fm_text, "verified")]
+    dates = [d for d in dates if d]
+    return max(dates) if dates else _date(frontmatter_value(fm_text, "reviewed"))
+
+
+def checked_on(fm_text):
+    """The date a page was last known right: verified, else changed."""
+    return verified_on(fm_text) or changed_on(fm_text)
+
+
+# Who OKF's `generated.by` / `verified[].by` name when compendium writes them (OKF v0.3 §7):
+# an automated process, so a consumer reads the page as machine-confirmed, never human-reviewed.
+# `okf.actor` in wiki.config.json overrides; a `human:` actor is only for what a person confirmed.
+DEFAULT_ACTOR = "process:compendium"
+LEGACY_KEYS = {"timestamp": "generated", "reviewed": "verified", "synthesized_from": "sources"}
+
+
+def now_instant():
+    """Now as an OKF date-time (RFC 3339, UTC, seconds)."""
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def okf_actor(kb):
+    okf = load_config(kb).get("okf") or {}
+    return okf.get("actor") or DEFAULT_ACTOR
+
+
+def event_line(key, by, at):
+    """One `generated:`/`verified:` line in the single-line shape every reader here parses."""
+    return f'{key}: {{by: "{by}", at: "{at}"}}'
+
+
+def source_lines(entries):
+    """A `sources:` block, one `- resource:` per entry (OKF v0.3 §5.1): a path, a URL, or a
+    free-text scope descriptor a consumer cannot follow."""
+    out = ["sources:"]
+    for e in entries:
+        out.append("  - resource: " + json.dumps(e, ensure_ascii=False))
+    return out
+
+
+def legacy_fields(fm_text):
+    """The pre-OKF keys a page still carries (timestamp, reviewed, synthesized_from)."""
+    return [k for k in LEGACY_KEYS if re.search(r"^" + k + r":", fm_text, re.M)]
+
+
+def source_key(fm_text):
+    """Which key carries the page's sources: OKF `sources`, else legacy `synthesized_from`."""
+    if re.search(r"^sources:", fm_text, re.M):
+        return "sources"
+    return "synthesized_from" if re.search(r"^synthesized_from:", fm_text, re.M) else None
+
+
+def fm_sources(fm_text, key=None):
+    """Citations a page was written from. With no key: OKF `sources` (each entry's `resource`),
+    else the legacy `synthesized_from`. An explicit key reads that key only."""
+    if key is None:
+        key = source_key(fm_text)
+        if key is None:
+            return []
+    if key == "sources":
+        return [e["resource"] for e in okf_entries(fm_text, "sources") if e.get("resource")]
+    return _legacy_sources(fm_text, key)
+
+
+def _legacy_sources(fm_text, key):
     """Citations under `key`: block list, flow list (quote-aware), folded or literal block
     scalar, or plain scalar. Scalars split on commas between locators (paths, URLs)."""
     m = re.search(r"^" + re.escape(key) + r":[ \t]*(.*)$", fm_text, re.M)
@@ -542,7 +718,7 @@ def citation_kind(entry):
     return "path"
 
 
-def frontmatter_sources(text, key="synthesized_from"):
+def frontmatter_sources(text, key=None):
     """fm_sources against a whole page."""
     block = re.match(r"^---\n(.*?)\n---", text, re.S)
     return fm_sources(block.group(1), key) if block else []

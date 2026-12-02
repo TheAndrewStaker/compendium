@@ -4,7 +4,7 @@
     wiki-scaffold <wiki-root> [--owner NAME]
 
 Create-only: copies templates/tree into the wiki root, never overwriting a file that exists,
-renames the template `gitignore` to `.gitignore`, stamps `timestamp:` to today on the pages it
+renames the template `gitignore` to `.gitignore`, stamps OKF `generated.at` to now on the pages it
 created, writes --owner into the KNOWLEDGE.md it created (the template carries every other
 setup default, so the agent hand-edits nothing), then runs `wiki-vendor --install`. Git, wiring
 the AGENTS.md contract and Obsidian stay consent steps in the skill. Prints one line per created
@@ -37,7 +37,7 @@ def main(argv):
         return 2
     wiki = os.path.abspath(os.path.expanduser(args[0]))
     os.makedirs(wiki, exist_ok=True)
-    today = datetime.date.today().isoformat()
+    now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     created = 0
     for dirpath, _dirs, files in os.walk(TREE):
         rel_dir = os.path.relpath(dirpath, TREE)
@@ -51,7 +51,8 @@ def main(argv):
             if rel_dir == "." and name in STAMPED:
                 with open(dst, encoding="utf-8") as fh:
                     text = fh.read()
-                text = re.sub(r"^timestamp: .*$", f"timestamp: {today}", text, count=1, flags=re.M)
+                stamp = f'generated: {{by: "process:compendium", at: "{now}"}}'
+                text = re.sub(r"^generated: .*$", lambda _m: stamp, text, count=1, flags=re.M)
                 if name == "KNOWLEDGE.md" and owner:
                     text = text.replace("- **Owner:** <your name>", f"- **Owner:** {owner}", 1)
                 with open(dst, "w", encoding="utf-8", newline="\n") as fh:

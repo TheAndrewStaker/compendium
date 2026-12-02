@@ -20,7 +20,7 @@ Every adapter must:
 2. Preserve a local raw representation when licensing/privacy allows.
 3. Stage through `hooks/stage-source.py`; never overwrite `sources/`.
 4. Commit the source and `.compendium/ingest-ledger.jsonl` together.
-5. Point synthesis frontmatter at it with `synthesized_from:`.
+5. Point synthesis frontmatter at it with `sources:` (`- resource: "../sources/<file>"`).
 6. Follow `KNOWLEDGE.md`'s shared Ingest contract for discussion, filing, indexes, decisions, backlinks,
    lint, and commit.
 7. State any loss introduced by conversion, OCR, transcription, truncation, or connector permissions.
