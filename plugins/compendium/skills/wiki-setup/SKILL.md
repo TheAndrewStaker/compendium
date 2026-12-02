@@ -47,7 +47,12 @@ default** — this skill must be safe to run against a directory that already ho
 
 ## Step 2 — Detect the entry situation
 - **Fresh** (dir missing or empty) → greenfield: proceed through all steps.
-- **Populated** (dir has unrelated files, and Step 1 did not refuse it) → ADOPT: create-only. Never
+- **Populated, but the user never chose it** (the configured root has files and no `KNOWLEDGE.md`, and the
+  user did not name it in conversation) → it is almost certainly a wrong install answer, such as the folder
+  Claude Code started in. Do not offer to add a wiki there. Say: "The plugin's wiki root is `<root>`, which
+  holds other files and is not a wiki. I recommend a folder of its own at `~/wiki`." Then follow Step 1's
+  setting step for `~/wiki` (or the path they name).
+- **Populated, and the user chose it** (dir has unrelated files, and Step 1 did not refuse it) → ADOPT: create-only. Never
   overwrite an existing file; list what you would add and confirm before each git/CLAUDE.md action.
 - **Already a wiki** (has `KNOWLEDGE.md`) → this is a re-run: only fill gaps, idempotently.
 
