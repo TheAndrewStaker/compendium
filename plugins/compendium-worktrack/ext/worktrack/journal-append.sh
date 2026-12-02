@@ -43,7 +43,7 @@ for _ in $(seq 1 100); do
   sleep 0.05
 done
 if [ "$acquired" -ne 1 ]; then
-  echo "journal-append: could not acquire $LOCK after 5s" >&2
+  echo "journal-append: error: could not acquire $LOCK after 5s (held by pid ${owner:-unknown})" >&2
   exit 1
 fi
 printf '%s\n' "$$" > "$LOCK/pid"

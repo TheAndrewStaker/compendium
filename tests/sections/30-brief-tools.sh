@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# wiki-brief-facts bindings/worktrees/staleness; maintained tools on the board.
+# wiki-brief-facts bindings/worktrees/staleness; unranked statuses on the board.
 # Sourced setup (tests/lib.sh) gives ROOT, H, Q, CR, pathdir, assert helpers and the commit-1
 # fixture wiki in $W; everything else this file uses, it creates.
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib.sh"
@@ -44,45 +44,70 @@ assert_contains "wiki-fm get reads a block list" "repos: [proj, missing-repo]" \
   "$(python3 "$CORE/bin/wiki-fm" get "$BW/initiatives/alpha.md" repos)"
 rm -rf "$BF"
 
-echo "--- tools: use_for lists a tool for every session; maintained is never ranked ---"
-TW="$(mktemp -d)/wiki"; mkdir -p "$TW/initiatives"
-printf '{"initiative_schema": {"assignment_kind": ["self"], "assignment_status": ["active", "maintained", "parked", "done"], "active_max": 1, "next_stale_days": 14, "use_for_max_words": 12}}\n' > "$TW/wiki.config.json"
-printf -- '---\ntype: initiative\ntitle: Work\nassignment_kind: self\nassignment_status: active\nnext: Ship it.\n---\nb\n' > "$TW/initiatives/work.md"
-printf -- '---\ntype: initiative\ntitle: Recorder\nassignment_kind: self\nassignment_status: maintained\nuse_for: "transcribing a meeting recording: run rec, then transcribe-meeting"\nnext: Warn on a silent mic.\nnext_set: 2001-01-01\nrepos: [recorder]\n---\nb\n' > "$TW/initiatives/recorder.md"
-printf -- '---\ntype: initiative\ntitle: Engine\nassignment_kind: self\nassignment_status: parked\nuse_for: "something no longer kept up"\nnext: n.\n---\nb\n' > "$TW/initiatives/engine.md"
+echo "--- board: unranked statuses, planning pages being worked on, initiative definition ---"
+TW="$(mktemp -d)/wiki"; mkdir -p "$TW/initiatives" "$TW/journal"
+printf '{"initiative_schema": {"assignment_kind": ["self"], "assignment_status": ["planning", "active", "steady", "parked", "done"], "active_max": 1, "next_stale_days": 14, "unranked_statuses": ["steady"]}}
+' > "$TW/wiki.config.json"
+printf -- '---
+type: initiative
+title: Work
+assignment_kind: self
+assignment_status: active
+next: Ship it.
+---
+b
+' > "$TW/initiatives/work.md"
+printf -- '---
+type: initiative
+title: Keeper
+assignment_kind: self
+assignment_status: steady
+next: Keep going.
+next_set: 2001-01-01
+repos: [keeper]
+timestamp: 2001-01-01
+---
+b
+' > "$TW/initiatives/keeper.md"
+printf -- '---
+type: initiative
+title: Idea
+assignment_kind: self
+assignment_status: planning
+next: n.
+---
+b
+' > "$TW/initiatives/idea.md"
+printf -- '---
+type: initiative
+title: Quiet
+assignment_kind: self
+assignment_status: planning
+next: n.
+---
+b
+' > "$TW/initiatives/quiet.md"
+printf -- '- 10:00 · idea · built the first piece
+' > "$TW/journal/$(date +%Y-%m-%d).md"
+printf -- '- 10:00 · quiet · long ago
+' > "$TW/journal/2001-01-01.md"
 wt_enable "$TW"
 git -C "$TW" init -q; git -C "$TW" add -A; git -C "$TW" -c user.name=t -c user.email=t@t commit -qm init
 out=$(python3 "$X/board.py" "$TW")
-assert_contains "a maintained page with use_for is listed under Tools" "- recorder: transcribing a meeting recording" "$out"
-assert_contains "the tools line says to improve, not work around" "improve it and record the gap" "$out"
-assert "a maintained page is not ranked as work" "0" "$(printf '%s' "$out" | grep -c '\[self·maintained\]')"
+assert "an unranked status is not ranked" "0" "$(printf '%s' "$out" | grep -c '\[self·steady\]')"
 assert_contains "and does not count toward the active cap" "active 1/1" "$out"
-assert "a parked page with use_for is not listed as a tool" "0" "$(printf '%s' "$out" | grep -c '^- engine:')"
-assert "a maintained page is exempt from next staleness" "0" "$(printf '%s' "$out" | grep -c 're-verify')"
-printf -- '---\ntype: initiative\ntitle: Idea\nassignment_kind: self\nassignment_status: planning\nnext: n.\n---\nb\n' > "$TW/initiatives/idea.md"
-printf -- '---\ntype: initiative\ntitle: Quiet\nassignment_kind: self\nassignment_status: planning\nnext: n.\n---\nb\n' > "$TW/initiatives/quiet.md"
-mkdir -p "$TW/journal"; printf -- '- 10:00 · idea · built the first piece\n' > "$TW/journal/$(date +%Y-%m-%d).md"
-printf -- '- 10:00 · quiet · long ago\n' > "$TW/journal/2001-01-01.md"
-git -C "$TW" add -A; git -C "$TW" -c user.name=t -c user.email=t@t commit -qm more
-out=$(python3 "$X/board.py" "$TW")
+assert "and is exempt from next staleness" "0" "$(printf '%s' "$out" | grep -c 're-verify')"
 assert_contains "a planning page with recent journal lines is flagged" "Planning but worked on (journal lines, last 7d; set active if so): idea (1)" "$out"
 assert "an old journal line does not flag" "0" "$(printf '%s' "$out" | grep -c 'quiet (')"
-out=$(python3 "$X/board.py" "$TW" --repo recorder)
-assert_contains "the tool's repository gets its backlog" "Tool recorder (maintained): next → Warn on a silent mic." "$out"
-assert_contains "with the task it serves" "use for: transcribing a meeting recording" "$out"
-out=$(python3 "$CORE/bin/wiki-fm" set "$TW/initiatives/recorder.md" use_for= 2>&1); rc=$?
-assert "maintained without use_for is refused" "1" "$([ $rc -ne 0 ] && echo 1 || echo 0)"
-assert_contains "and says why" "required because assignment_status is maintained" "$out"
-out=$(python3 "$CORE/bin/wiki-fm" set "$TW/initiatives/recorder.md" use_for="one two three four five six seven eight nine ten eleven twelve thirteen" 2>&1); rc=$?
-assert "use_for over its word cap is refused" "1" "$([ $rc -ne 0 ] && echo 1 || echo 0)"
-out=$(python3 "$CORE/bin/wiki-fm" set "$TW/initiatives/work.md" assignment_status=maintained 2>&1); rc=$?
-assert "becoming maintained needs use_for" "1" "$([ $rc -ne 0 ] && echo 1 || echo 0)"
+out=$(python3 "$X/board.py" "$TW" --repo keeper)
+assert_contains "an unranked page still resumes in its repository" "Resume keeper (steady): next → Keep going." "$out"
+out=$(python3 "$X/worktrack-status.py" "$TW" 2>&1)
+assert "an unranked page is never called stale at session start" "0" "$(printf '%s' "$out" | grep -c 'keeper')"
 # The work-tracking rules moved out of core's templates into the add-on's AGENTS.md section,
-# which worktrack setup writes into the wiki. (Core KNOWLEDGE.md's long "When a page is an
-# initiative" definition was dropped in the split; the section carries the short form.)
+# which worktrack setup writes into the wiki.
 assert_contains "the worktrack section defines when a page is an initiative" "an end state that spans sessions" "$(cat "$WT/templates/agents-section.md")"
 assert_contains "and the statuses" "\`parked\` = stopped, reopenable" "$(cat "$WT/templates/agents-section.md")"
-assert_contains "the contract tells agents to use and improve listed tools" "Use the tools the board lists" "$(cat "$WT/templates/agents-section.md")"
+assert_contains "and unranked statuses" "unranked_statuses" "$(cat "$WT/templates/agents-section.md")"
 rm -rf "$(dirname "$TW")"
 
 finish

@@ -24,6 +24,9 @@ CAP = 3
 
 def stale_initiatives(kb, today):
     out = []
+    # Statuses the owner marked unranked (initiative_schema.unranked_statuses) are never stale.
+    unranked = tuple((wikilib.load_config(kb).get("initiative_schema") or {})
+                     .get("unranked_statuses") or ())
     for f in wikilib.git_files(kb):
         if not f.startswith("initiatives/") or os.path.basename(f) == "index.md":
             continue
@@ -35,7 +38,7 @@ def stale_initiatives(kb, today):
             continue
         if wikilib.frontmatter_value(fm, "board") == "false":
             continue
-        if wikilib.frontmatter_value(fm, "assignment_status") in ("done", "parked", "maintained"):
+        if wikilib.frontmatter_value(fm, "assignment_status") in ("done", "parked") + unranked:
             continue
         ts = wikilib.frontmatter_value(fm, "timestamp")
         try:

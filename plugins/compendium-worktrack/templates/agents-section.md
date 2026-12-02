@@ -10,17 +10,11 @@
   and state to carry (a next step, a wait, a verification). Anything else is not one: research or
   a plan serving it is an `analysis` linked from it; a sub-part is its scope; a one-session fix is
   a journal line; exploration with no commitment, or work you stop, is an `analysis` you can
-  reopen from; a tool kept up with no end date is `maintained` (below). Two pages for one outcome
-  merge (the merge-split skill). Statuses: `planning` = shaped, not started · `active` = being
-  worked on now (the board flags a `planning` page with recent journal lines; a wait on someone is
-  `waiting_on`, not a status) · `parked` = stopped, reopenable · `done` · `maintained`.
-- **Use the tools the board lists, and improve them.** The session-start board's "Tools"
-  section names the tools this wiki's owner builds and dogfoods, each with the task it serves.
-  For that task, use the listed tool, not a one-off script or another tool. When it falls short,
-  improve it in its own repository when the task allows, or record the gap on its page (`next`,
-  or a journal line naming its slug); never work around it silently. A tool page carries
-  `use_for:` (the task, one line); `assignment_status: maintained` marks a tool kept up with no
-  end date, which is never ranked or counted as active work.
+  reopen from. Two pages for one outcome merge (the merge-split skill). Statuses: `planning` =
+  shaped, not started · `active` = being worked on now (the board flags a `planning` page with
+  recent journal lines; a wait on someone is `waiting_on`, not a status) ·
+  `parked` = stopped, reopenable · `done`. Statuses listed in
+  `initiative_schema.unranked_statuses` stay bound to their repositories but are never ranked.
 - **A subagent's report becomes a page first**, then a journal line that points at it.
 - **Wrap** (the wrap skill): when an initiative's state changed this session, update its
   frontmatter (`assignment_status`, `next`; `priority` only on the owner's explicit statement this

@@ -73,4 +73,21 @@ assert "a stamp-only difference leaves the file alone" "$stale" "$(cat "$BW/STAT
 assert "the first write did render the board" "yes" "$(printf '%s' "$first" | grep -q '## Board' && echo yes || echo no)"
 rm -rf "$BW"
 
+echo "--- wiki-commit and lint say refused (the gate) or error (could not run) ---"
+SG="$(mktemp -d)/w"; python3 "$CORE/bin/wiki-scaffold" "$SG" >/dev/null
+git -C "$SG" init -q; git -C "$SG" config core.hooksPath hooks; git -C "$SG" config user.name t; git -C "$SG" config user.email t@t
+git -C "$SG" add -A; git -C "$SG" -c commit.gpgsign=false commit -qm i --no-verify
+printf -- '---\ntype: concept\ntitle: Bad\n---\n[x](nowhere.md)\n' > "$SG/concepts/bad.md"
+out=$(python3 "$CORE/bin/wiki-commit" --root "$SG" -m t concepts/bad.md 2>&1); rc=$?
+assert "a gate failure is refused (exit 1)" "1" "$rc"
+assert_contains "and says refused" "wiki-commit: refused" "$out"
+assert_contains "with lint's own verdict line" "lint: refused, the wiki fails its gate" "$out"
+rm "$SG/concepts/bad.md"
+git -C "$SG" config commit.gpgsign true; git -C "$SG" config gpg.program false
+printf 'one more line\n' >> "$SG/ROADMAP.md"
+out=$(python3 "$CORE/bin/wiki-commit" --root "$SG" -m t ROADMAP.md 2>&1)
+assert_contains "a failure after the gate passed is reported as an error" "wiki-commit: error" "$out"
+assert "and not as a refusal" "0" "$(printf '%s' "$out" | grep -c 'wiki-commit: refused')"
+rm -rf "$(dirname "$SG")"
+
 finish

@@ -379,5 +379,19 @@ def ignored_pages(kb, cfg):
     return found
 
 
+def verdict_line(rc):
+    """One stderr line that says why lint stopped, in the shared tool convention: `refused` when
+    the wiki fails its gate, `error` when lint itself could not run (wiki-commit tells the two
+    apart from it)."""
+    if rc == 1:
+        print("lint: refused, the wiki fails its gate (see above)", file=sys.stderr)
+    elif rc == 2:
+        print("lint: error: lint could not run to a verdict (see above); failing closed",
+              file=sys.stderr)
+
+
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    _rc = main(sys.argv)
+    sys.stdout.flush()
+    verdict_line(_rc)
+    sys.exit(_rc)

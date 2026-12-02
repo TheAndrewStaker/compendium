@@ -1,8 +1,7 @@
 ## Board
 
 The board below is generated from initiative frontmatter (`initiatives/<slug>.md`:
-`assignment_kind`, `assignment_status`, `priority`, `next`, `waiting_on`/`ask`, `use_for` for a
-tool) at every commit; never hand-edit between the markers. Enable the schema and its caps with
+`assignment_kind`, `assignment_status`, `priority`, `next`, `waiting_on`/`ask`) at every commit; never hand-edit between the markers. Enable the schema and its caps with
 the `initiative_schema` block in wiki.config.json once you have initiative pages to enforce it on.
 Pages: [initiatives/](initiatives/index.md) · [open-asks/](open-asks/index.md).
 

@@ -195,13 +195,10 @@ def initiative_issues(schema, fm, prev_fm=None, active_count=None):
         out.append(("cycle", "required because assignment_kind is pitch"))
     if waiting and wo not in waiting:
         out.append(("waiting_on", f"'{wo}' not in {sorted(waiting)}"))
-    if status == "maintained" and not get("use_for"):
-        out.append(("use_for", "required because assignment_status is maintained"))
     if wo != "none" and not ask:
         out.append(("ask", f"required because waiting_on is '{wo}', not 'none'"))
     for field, cap_key in (("summary", "summary_max_words"), ("next", "next_max_words"),
-                           ("verify", "verify_max_words"), ("ask", "ask_max_words"),
-                           ("use_for", "use_for_max_words")):
+                           ("verify", "verify_max_words"), ("ask", "ask_max_words")):
         cap, val = schema.get(cap_key, 0), get(field)
         if cap and val and wc(val) > cap:
             out.append((field, f"{wc(val)}w > {cap}w cap"))
