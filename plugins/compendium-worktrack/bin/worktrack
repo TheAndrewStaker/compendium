@@ -6,6 +6,8 @@
                                              report stale instructions, commit the setup
     worktrack status [--root WIKI]           payload behind/ahead of this add-on; exit 1 if not current
     worktrack caps [--root WIKI]             the initiative_schema enums and word caps
+    worktrack issues [--root WIKI] [--report | --push [--apply] [SLUG...]]
+                                             initiatives vs their GitHub issues (needs gh)
     worktrack migrate-config [--root WIKI]   move legacy top-level keys under "worktrack"
     worktrack backfill-next [--root WIKI] [--dry-run]
                                              stamp next_set from git history where it is missing
@@ -424,6 +426,12 @@ def cmd_caps(kb):
     return 0
 
 
+def cmd_issues(kb, rest):
+    """The wiki's GitHub issue sync (ext/worktrack/issues.py); see its docstring."""
+    os.environ.setdefault("WIKI_CORE_LIB", os.path.join(kb, "hooks"))
+    return subprocess.run([sys.executable, os.path.join(PAYLOAD, "issues.py"), kb, *rest]).returncode
+
+
 def cmd_backfill(kb, dry):
     """next_set := date of the last commit that changed the page's `next:` line."""
     fm_re = re.compile(r"^---\n(.*?)\n---", re.S)
@@ -456,15 +464,20 @@ def cmd_backfill(kb, dry):
 
 def main():
     ap = argparse.ArgumentParser(prog="worktrack")
-    ap.add_argument("cmd", choices=["setup", "status", "caps", "migrate-config", "backfill-next"])
+    ap.add_argument("cmd", choices=["setup", "status", "caps", "issues", "migrate-config",
+                                    "backfill-next"])
     ap.add_argument("--root")
     ap.add_argument("--stage", action="store_true")
     ap.add_argument("--finish", action="store_true")
     ap.add_argument("--migrate-config", action="store_true")
     ap.add_argument("--no-commit", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
-    a = ap.parse_args()
+    a, rest = ap.parse_known_args()
+    if rest and a.cmd != "issues":
+        ap.error(f"unrecognized arguments: {' '.join(rest)}")
     kb = root(a)
+    if a.cmd == "issues":
+        return cmd_issues(kb, rest)
     if a.cmd == "setup":
         if a.stage == a.finish:
             ap.error("setup needs exactly one of --stage or --finish")

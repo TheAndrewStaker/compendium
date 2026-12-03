@@ -209,6 +209,10 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ### Added
 
+- **`worktrack issues`**: initiatives against their GitHub issues (`issues:` frontmatter). A
+  fetch caches states in the git dir; session start reports mismatches and unclaimed issues from
+  the cache with no network; `--push [--apply]` mirrors each live initiative's state into its hub
+  issue's body between markers. Read-only on issue state.
 - `wiki lint --fix` (with `--dry-run`): adds the missing `index.md` row for an `UNINDEXED` page
   and stamps pages whose body changed. `wiki fm stamp <page>...` (and `wiki-fm stamp`) bumps
   `timestamp:` only when the body changed since HEAD, ignoring whitespace and frontmatter. `wiki fm`

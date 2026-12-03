@@ -24,7 +24,8 @@
     "session-context": [
       {"run": "board.py {root} --repo {repo}", "if_exists": "STATE.md",
        "label": "STATE — board ({root}/STATE.md):"},
-      {"run": "worktrack-status.py {root}", "stdin": true}
+      {"run": "worktrack-status.py {root}", "stdin": true},
+      {"run": "issues.py {root} --report"}
     ]
   }
 }

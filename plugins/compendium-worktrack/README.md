@@ -15,6 +15,11 @@ sessions, agents and machines, not in chat history.
   did work elsewhere without leaving a trace in the wiki.
 - **`brief`**: start a session on one initiative from its recorded facts plus a read-only check of
   what changed on its own.
+- **GitHub issues** (`worktrack issues`, needs `gh`): list an initiative's issues in its
+  `issues:` frontmatter, and session start names where the wiki and GitHub disagree (a done
+  initiative with an open issue, an active one whose issues are all closed) and your open issues
+  no initiative claims. `--push --apply` writes each live initiative's state into its first
+  issue's body between markers, so the issue mirrors the page; nothing is opened or closed.
 
 It registers no hooks: core runs it as an extension, so a wiki without it pays nothing. Install
 `compendium-worktrack@compendium`, then say "set up work tracking" (the `worktrack-setup` skill).
