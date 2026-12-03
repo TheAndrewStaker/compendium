@@ -206,11 +206,52 @@ if python3 -c "import yaml" 2>/dev/null; then
   base=$(head -1 "$(git -C "$w" rev-parse --absolute-git-dir)/compendium-migrate")
   assert "every commit on the branch is the migration's or setup's" "" \
     "$(git -C "$w" log --format=%s "$base..HEAD" | grep -vE '^(Migrate: |Set up work tracking)')"
+  assert "and the conversion has its own commit (not folded into the engine's)" "1" \
+    "$(git -C "$w" log --format=%s "$base..HEAD" | grep -c '^Migrate: frontmatter to OKF')"
+  out=$(M apply "$w" 2>&1); rc=$?
+  assert "so a further apply says it is done" "1" "$rc"
   assert "and drift is unchanged" "$drift0" "$(drift "$w")"
   rm -rf "$(dirname "$w")"
 else
   echo "SKIP  gate-refusal recovery: PyYAML is not installed"
 fi
+
+echo "--- pages verify must not miss or misjudge: a non-ASCII name, bytes that are not UTF-8, both date names ---"
+w="$(mktemp -d)/wiki"; build pre-split "$w"
+printf -- '---\ntype: concept\ntitle: Caf\xc3\xa9\ntimestamp: 2026-02-01\n---\nAccented name. See [a](a.md).\n' > "$w/concepts/café.md"
+printf -- '---\ntype: concept\ntitle: Latin\ntimestamp: 2026-02-01\n---\nCaf\xe9 in Latin-1. See [a](a.md).\n' > "$w/concepts/latin.md"
+printf -- '---\ntype: concept\ntitle: Both\ntimestamp: 2026-02-01\ngenerated: {by: "x", at: "2026-02-01"}\n---\nSee [a](a.md).\n' > "$w/concepts/both.md"
+printf 'See [c](concepts/café.md), [l](concepts/latin.md), [b](concepts/both.md).\n' >> "$w/KNOWLEDGE.md"
+git -C "$w" add -A; git -C "$w" commit -qm "edge pages" --no-verify
+M start "$w" >/dev/null 2>&1; setup_wt "$w"
+out=$(M apply "$w" 2>&1); rc=$?
+assert "apply succeeds" "0" "$rc"
+[ "$rc" = 0 ] || printf '%s\n' "$out" | tail -8
+assert_contains "the non-UTF-8 page is left for a person" "SKIPPED okf concepts/latin.md" "$out"
+base=$(head -1 "$(git -C "$w" rev-parse --absolute-git-dir)/compendium-migrate")
+assert "and its bytes are unchanged" "$(git -C "$w" rev-parse "$base:concepts/latin.md")" \
+  "$(git -C "$w" rev-parse "HEAD:concepts/latin.md")"
+assert_contains "the non-ASCII page is converted" "generated:" "$(cat "$w/concepts/café.md")"
+out=$(M verify "$w" 2>&1); rc=$?
+assert "verify passes (a page with both date names is left alone, and that is no loss)" "0" "$rc"
+[ "$rc" = 0 ] || printf '%s\n' "$out" | grep -E '^\| |^- ' | head -12
+edit "$w/concepts/café.md" "Accented name." "Accented name, changed."; amend "$w"
+out=$(M verify "$w" 2>&1); rc=$?
+assert "a changed non-ASCII page fails verify" "1" "$rc"
+assert_contains "naming it" "concepts/café.md" "$out"
+rm -rf "$(dirname "$w")"
+
+echo "--- apply refuses a change it did not make ---"
+w="$(mktemp -d)/wiki"; build pre-split "$w"
+M start "$w" >/dev/null 2>&1; setup_wt "$w"
+printf 'raw\n' > "$w/sources/wip.txt"
+before=$(git -C "$w" rev-parse HEAD)
+out=$(M apply "$w" 2>&1); rc=$?
+assert "apply with another session's file in the tree exits 1" "1" "$rc"
+assert_contains "saying it commits only its own work" "commits only its own work" "$out"
+assert "and commits nothing" "$before" "$(git -C "$w" rev-parse HEAD)"
+assert "and leaves the file" "raw" "$(cat "$w/sources/wip.txt")"
+rm -rf "$(dirname "$w")"
 
 echo "--- in place, under the agent commit guard: apply and verify both commit ---"
 w="$(mktemp -d)/wiki"; build pre-split "$w"

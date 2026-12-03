@@ -38,6 +38,20 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
   summary. `apply` committed on whatever branch was checked out; it now runs only on the
   migration branch. Recovering from a gate refusal by committing by hand made verify fail (the
   commit was not recognised as the migration's); apply now commits the fix itself.
+- **Migration hardening, second review.** Pages with a non-ASCII file name were invisible:
+  git quotes such paths by default, so lint, the OKF conversion and verify all skipped them;
+  every page listing now reads paths unquoted (`-z` or `core.quotePath=false`) and as UTF-8.
+  A page that is not valid UTF-8 is left unchanged by the conversion and skipped, named, by
+  `wiki-okf` (which crashed on it); verify compares bytes, so a lost byte cannot pass. Verify
+  now compares each page's frontmatter with what the conversion makes of the base page, every
+  value included, so a page the conversion rightly leaves alone (both date names, a non-date
+  `timestamp`) no longer fails. `apply` accepts a dirty tree only after it stopped at the gate
+  itself (another session's change is refused, not committed under the migration's subject),
+  and after a gate refusal in the conversion it commits under the conversion's subject. Only
+  the engine's own generated sections (closed) are exempt in STATE/AGENTS.md; a list setting may
+  gain entries. `vendor-check` and `worktrack` hash CRLF as LF like `wiki-vendor`.
+- **Fix: a stale `.push-failed` breadcrumb stayed after the owner pushed by hand;** it is cleared
+  when nothing is ahead. `auto-commit.sh` invoked by a relative path silently did nothing.
 - **Fix: on Windows (`core.autocrlf`), a CRLF checkout of the engine looked locally edited.**
   `wiki-vendor` kept retired engine files it should remove and rewrote identical ones (git then
   listed them as modified with no diff). Hashes now read CRLF as LF, and unchanged files are left

@@ -257,8 +257,11 @@ def _load_config(kb):
 
 def git_files(kb, pattern="*.md"):
     def make():
-        out = subprocess.run(["git", "ls-files", pattern], cwd=kb, capture_output=True,
-                             text=True).stdout
+        # core.quotePath=false: by default git prints a non-ASCII path as "caf\303\251.md",
+        # quoted, so such a page matched no *.md test and every check skipped it.
+        out = subprocess.run(["git", "-c", "core.quotePath=false", "ls-files", pattern], cwd=kb,
+                             capture_output=True, text=True, encoding="utf-8",
+                             errors="replace").stdout
         return tuple(f for f in out.splitlines() if f)
     return list(_memo(("ls", os.path.abspath(kb), pattern, os.environ.get("GIT_INDEX_FILE")),
                       make))
@@ -312,8 +315,8 @@ def index_texts(kb):
     global _INDEX_TEXTS
     if _INDEX_TEXTS is not None and _INDEX_TEXTS[0] == kb:
         return _INDEX_TEXTS[1]
-    ls = subprocess.run(["git", "ls-files", "-s", "--", "*.md"], cwd=kb,
-                        capture_output=True, text=True).stdout
+    ls = subprocess.run(["git", "-c", "core.quotePath=false", "ls-files", "-s", "--", "*.md"], cwd=kb,
+                        capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
     shas = {}
     for line in ls.splitlines():
         meta, _, path = line.partition("\t")

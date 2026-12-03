@@ -392,14 +392,22 @@ def export(source, destination, force=False):
             pages.append(src)
     # A page whose frontmatter does not parse is skipped and named, not fatal: one bad title
     # must not cost the whole bundle. `lint` reports it (YAML-PARSE) until it is fixed.
+    # Likewise a page that is not valid UTF-8 (OKF files are UTF-8).
     skipped = []
     for src in list(pages):
-        fm = FRONTMATTER.match(src.read_text(encoding="utf-8").replace("\r\n", "\n"))
+        rel = src.relative_to(source).as_posix()
+        try:
+            text = src.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            pages.remove(src)
+            skipped.append((rel, "not valid UTF-8; re-save it as UTF-8 and export again"))
+            continue
+        fm = FRONTMATTER.match(text.replace("\r\n", "\n"))
         if fm and load_yaml(fm.group(1))[0] == "invalid":
             pages.remove(src)
-            skipped.append(src.relative_to(source).as_posix())
-    for rel in skipped:
-        print(f"SKIPPED {rel} (frontmatter is not valid YAML; fix it and export again)", file=sys.stderr)
+            skipped.append((rel, "frontmatter is not valid YAML; fix it and export again"))
+    for rel, why in skipped:
+        print(f"SKIPPED {rel} ({why})", file=sys.stderr)
     exported = {p.relative_to(source).as_posix() for p in pages}
 
     copied = 0

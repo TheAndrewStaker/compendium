@@ -65,8 +65,8 @@ index_mode = os.environ.get("WIKI_CHECK_INDEX") == "1"
 diff = ["git", "diff"] + (["--cached"] if index_mode else []) + ["--name-only", "HEAD", "--", "*.md"]
 changed = subprocess.run(diff, cwd=KB, capture_output=True, text=True).stdout.split()
 if not index_mode:
-    changed += subprocess.run(["git", "ls-files", "--others", "--exclude-standard", "*.md"],
-                              cwd=KB, capture_output=True, text=True).stdout.split()
+    changed += subprocess.run(["git", "-c", "core.quotePath=false", "ls-files", "--others", "--exclude-standard", "*.md"],
+                              cwd=KB, capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.split()
 renames = wikilib.renamed_from(KB, index=index_mode)
 corpus = set(files) | set(changed)
 skip = tuple(cfg.get("corpus_exclude") or ())

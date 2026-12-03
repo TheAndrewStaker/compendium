@@ -61,11 +61,9 @@ def root(a):
 
 
 def sha(path):
-    h = hashlib.sha256()
+    """CRLF read as LF, as core's wiki-vendor hashes: a core.autocrlf checkout is not a local edit."""
     with open(path, "rb") as fh:
-        for chunk in iter(lambda: fh.read(65536), b""):
-            h.update(chunk)
-    return h.hexdigest()
+        return hashlib.sha256(fh.read().replace(b"\r\n", b"\n")).hexdigest()
 
 
 def payload_files():
@@ -304,8 +302,8 @@ def relink_moved(kb):
              and os.path.isfile(os.path.join(kb, ".wiki", "ext", NAME, n))}
     if not moved:
         return []
-    pages = subprocess.run(["git", "-C", kb, "ls-files", "*.md"], capture_output=True,
-                           text=True).stdout.split()
+    pages = subprocess.run(["git", "-C", kb, "-c", "core.quotePath=false", "ls-files", "*.md"], capture_output=True,
+                           text=True, encoding="utf-8", errors="replace").stdout.splitlines()
     link = re.compile(r"\[([^\]]*)\]\(([^)\s#]+)(#[^)\s]*)?\)")
     changed = []
     for page in pages:
@@ -422,8 +420,8 @@ def cmd_backfill(kb, dry):
     """next_set := date of the last commit that changed the page's `next:` line."""
     fm_re = re.compile(r"^---\n(.*?)\n---", re.S)
     n = 0
-    files = subprocess.run(["git", "-C", kb, "ls-files", "*.md"], capture_output=True,
-                           text=True).stdout.split("\n")
+    files = subprocess.run(["git", "-C", kb, "-c", "core.quotePath=false", "ls-files", "*.md"], capture_output=True,
+                           text=True, encoding="utf-8", errors="replace").stdout.split("\n")
     for rel in filter(None, files):
         path = os.path.join(kb, rel)
         if not os.path.isfile(path):

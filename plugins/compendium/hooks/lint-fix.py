@@ -139,8 +139,13 @@ def okf_migrate(kb, dry):
         path = os.path.join(kb, page)
         if not os.path.isfile(path):
             continue
-        with open(path, encoding="utf-8", errors="replace") as fh:
-            text = fh.read()
+        try:
+            with open(path, encoding="utf-8") as fh:
+                text = fh.read()
+        except UnicodeDecodeError:
+            # Rewriting it would replace the bytes it cannot read; leave it for a person.
+            print(f"SKIPPED okf {page} (not valid UTF-8; left unchanged)")
+            continue
         new = okf_migrate_text(text.replace("\r\n", "\n"), actor)
         if new is None:
             continue

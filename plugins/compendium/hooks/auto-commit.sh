@@ -19,7 +19,9 @@ set -uo pipefail
 # notice for this script's git calls; line-ending conversion itself is unchanged.
 n="${GIT_CONFIG_COUNT:-0}"
 export "GIT_CONFIG_KEY_$n=core.safecrlf" "GIT_CONFIG_VALUE_$n=false" GIT_CONFIG_COUNT=$((n + 1))
-PY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/wiki-python.sh"
+# Resolved before any cd: a relative ${BASH_SOURCE[0]} means nothing once the cwd moves.
+H="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PY="$H/wiki-python.sh"
 # Probe for the interpreter once; every later launcher call (and child script) reuses it.
 [ -n "${WIKI_PYTHON:-}" ] || { WIKI_PYTHON=$("$PY" --which 2>/dev/null) && export WIKI_PYTHON; }
 
@@ -41,7 +43,6 @@ KB="${CLAUDE_PLUGIN_OPTION_WIKI_ROOT:-${WIKI_ROOT:-$HOME/wiki}}"
 KB="${KB/#\~/$HOME}"
 cd "$KB" 2>/dev/null || exit 0
 git rev-parse --git-dir >/dev/null 2>&1 || exit 0
-H="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # SessionEnd runs under a short harness budget; a start line with no end line is a run that
 # was cut off. Machine-local, newest 500 lines kept.
@@ -297,5 +298,9 @@ if [ "$auto_push" = "true" ] && git remote get-url origin >/dev/null 2>&1 \
     rm -f "$KB/.push-failed"
   fi
   rm -f "$perr"
+fi
+# A breadcrumb outlives the problem once the owner pushes by hand: clear it when nothing is ahead.
+if [ -f "$KB/.push-failed" ] && [ "$(git rev-list --count '@{u}..HEAD' 2>/dev/null)" = "0" ]; then
+  rm -f "$KB/.push-failed"
 fi
 finish "${hook_rc:-0}"

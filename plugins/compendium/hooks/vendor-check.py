@@ -58,14 +58,12 @@ def ext_payloads(kb):
 
 
 def sha(p):
-    h = hashlib.sha256()
+    """CRLF read as LF, as wiki-vendor hashes: a core.autocrlf checkout is not a local edit."""
     try:
         with open(p, "rb") as fh:
-            for chunk in iter(lambda: fh.read(65536), b""):
-                h.update(chunk)
+            return hashlib.sha256(fh.read().replace(b"\r\n", b"\n")).hexdigest()
     except OSError:
         return None
-    return h.hexdigest()
 
 
 KB = wikilib.resolve_root(sys.argv[1] if len(sys.argv) > 1 else None)

@@ -242,7 +242,7 @@ def main():
     dirs = cfg.get("content_dirs") or []
     if dirs:
         specs = [d.rstrip("/") + "/*.md" for d in dirs]
-        rc, out = git("ls-files", *specs)
+        rc, out = git("-c", "core.quotePath=false", "ls-files", *specs)
         pages = len(out.split("\n")) if out else 0
         try:
             threshold = int(cfg.get("young_wiki_pages"))

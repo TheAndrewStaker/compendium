@@ -321,7 +321,7 @@ def git_files(kb):
             rel = os.path.relpath(d, kb).replace(os.sep, "/")
             out += [f if rel == "." else f"{rel}/{f}" for f in sorted(files) if f.endswith(".md")]
         return [f for f in out if not (skip and f.startswith(skip))]
-    out = subprocess.run(["git", "ls-files", "*.md"], cwd=kb, encoding="utf-8", errors="replace",
+    out = subprocess.run(["git", "-c", "core.quotePath=false", "ls-files", "*.md"], cwd=kb, encoding="utf-8", errors="replace",
                          capture_output=True, text=True).stdout
     return [f for f in out.splitlines()
             if f and not (skip and f.startswith(skip))

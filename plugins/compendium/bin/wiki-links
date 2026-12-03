@@ -48,8 +48,8 @@ def resolve_root(cli):
 
 
 def corpus(kb):
-    out = subprocess.run(["git", "ls-files", "*.md"], cwd=kb,
-                         capture_output=True, text=True).stdout
+    out = subprocess.run(["git", "-c", "core.quotePath=false", "ls-files", "*.md"], cwd=kb,
+                         capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
     skip = ("sources/", "commands/", "skills/", "hooks/")
     try:
         with open(os.path.join(kb, "wiki.config.json"), encoding="utf-8") as fh:
