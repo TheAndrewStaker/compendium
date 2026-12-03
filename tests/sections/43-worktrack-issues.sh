@@ -101,7 +101,7 @@ if a[:2] == ["api", "graphql"]:
                                                "author": {"login": i.get("author", "me")} if i.get("author", "me") else None,
                                                "repository": {"isPrivate": not i.get("public")},
                                                "status": {"name": i["status"]} if i.get("status") else None,
-                                               "pinnedIssueComment": next(({"id": c["id"], "body": c["body"], "author": {"login": c["author"]}}
+                                               "pinnedIssueComment": next(({"issueComment": {"id": c["id"], "body": c["body"], "author": {"login": c["author"]}}}
                                                                            for c in i.get("comments", []) if c["pinned"]), None),
                                                "labels": {"nodes": [{"name": x} for x in i["labels"]]}}
         print(json.dumps({"data": out}))

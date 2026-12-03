@@ -523,7 +523,7 @@ def sync(kb, slugs, apply, out=print, beat=lambda: None):
     inits = [i for i in every if not slugs or i["slug"] in slugs]
     have = read_issues([i["issues"][0] for i in every if i["issues"]],
                        "id state title body author{ login } repository{ isPrivate } "
-                       "pinnedIssueComment{ id body author{ login } } "
+                       "pinnedIssueComment{ issueComment{ id body author{ login } } } "
                        "labels(first:50){ nodes{ name } }"
                        + (" status{ name }" if s["status"] else ""))
     hubs = {}
@@ -636,7 +636,7 @@ def sync(kb, slugs, apply, out=print, beat=lambda: None):
             desc = (cur.get("body") or "").replace("\r\n", "\n")
             if strip_block(desc, s["legacy"]) != desc:
                 todo.append("description (block moved to a comment)")
-            pinned = cur.get("pinnedIssueComment")
+            pinned = (cur.get("pinnedIssueComment") or {}).get("issueComment")
             mine = pinned if ours(pinned) else None
             if not mine:
                 mine = find_comment(repo, int(n))
