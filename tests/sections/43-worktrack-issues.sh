@@ -142,7 +142,7 @@ assert "a done initiative's issue is closed" "CLOSED" "$(db 2 state)"
 assert "an active initiative's closed issue is reopened" "OPEN" "$(db 3 state)"
 assert "no issue is created for a settled initiative" "0" "$(grep -c 'old title' "$T/gh/db.json")"
 assert "nor for an off-board or exempt one" "0" "$(grep -c 'offboard title\|exempt title' "$T/gh/db.json")"
-assert_contains "the unfindable issue is reported" "gone: o/r#9 not found on GitHub" "$out"
+assert_contains "the unfindable issue is reported" "gone: FAILED: o/r#9 not found on GitHub" "$out"
 assert_contains "an issue someone else opened is reported" "o/r#4 was opened by teammate; left alone" "$out"
 assert "and never written to" "team title" "$(db 4 title)"
 assert_contains "a hub in a public repo is left alone" "o/pub#6 is in a public repo; left alone" "$out"
@@ -169,6 +169,7 @@ assert "and writes nothing" "" "$(cat "$T/gh/writes")"
 
 echo "--- after a commit, the sync runs in the background, only when on here and an initiative changed ---"
 GD="$(git -C "$IW" rev-parse --absolute-git-dir)"
+idle() { python3 -c 'import fcntl,sys; f=open(sys.argv[1],"a"); fcntl.flock(f, fcntl.LOCK_EX|fcntl.LOCK_NB)' "$GD/worktrack-issues.lock" 2>/dev/null; }
 CM() { (cd "$IW" && PATH="$T/bin:$PATH" python3 bin/wiki-commit -m "$1" --all >/dev/null 2>&1); }
 CM "sync refs"
 assert "off by default: a commit starts no sync" "no" "$([ -e "$GD/worktrack-issues.log" ] && echo yes || echo no)"
@@ -177,11 +178,11 @@ assert "in local git config, not the committed config" "true:0" \
   "$(git -C "$IW" config --local worktrack.issueSync):$(grep -c issueSync "$IW/wiki.config.json")"
 mk later active
 CM "add later"
-for _ in $(seq 1 50); do grep -q 'later' "$T/gh/db.json" 2>/dev/null && [ ! -e "$GD/worktrack-issues.lock" ] && break; sleep 0.2; done
+for _ in $(seq 1 50); do grep -q 'later' "$T/gh/db.json" 2>/dev/null && idle && break; sleep 0.2; done
 assert_contains "the commit's post-commit hook created the new initiative's issue" "later title" "$(cat "$T/gh/db.json")"
 assert_contains "and recorded it on the page" "issues: [o/r#" "$(cat "$IW/initiatives/later.md")"
 CM "record later"
-for _ in $(seq 1 50); do [ "$(grep -c -- '^---' "$GD/worktrack-issues.log")" = 2 ] && [ ! -e "$GD/worktrack-issues.lock" ] && break; sleep 0.2; done
+for _ in $(seq 1 50); do [ "$(grep -c -- '^---' "$GD/worktrack-issues.log")" = 2 ] && idle && break; sleep 0.2; done
 n0=$(grep -c -- '^---' "$GD/worktrack-issues.log")
 assert "committing the write-back syncs once more, creating nothing" "1" "$(grep -c 'later title' "$T/gh/db.json")"
 printf 'notes\n' >> "$IW/notes/index.md" 2>/dev/null || printf 'x\n' > "$IW/notes/x.txt"
@@ -209,7 +210,10 @@ if t == "splice":
         sk(f"a\n{B}\nnotes I wrote"),
         sk(f"{B}\nx\n{E}\n{B}\ny\n{E}"),
         sk("a\n<!-- old:begin -->s\nb -->\nc -->", [("<!-- old:begin", "-->")]),
-        sk("a\r\nb")]).replace("\n", "/"))
+        sk("a\r\nb"),
+        sk(f"{B} criteria I wrote\nx\n{E}"),
+        sk("Intro.<!-- old:begin -->s<!-- old:end -->Outro.", [("<!-- old:begin", "<!-- old:end -->")]),
+        sk(f"{I.begin('w1', 's')}\nx\n{E}")]).replace("\n", "/"))
 elif t == "refs":
     print(I.ref_list("issues:\n  # hub first\n  - o/r#1 # mine\n  - https://github.com/o/r/issues/2\n", "issues"),
           I.ref_list("issues:\n  - TBD\n", "issues"), I.ref_list("issues: [https://github.com/o/r/pull/5]", "issues"),
@@ -222,8 +226,8 @@ elif t == "safe":
 UPY
 }
 NDB() { python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$T/gh/db.json"; }
-assert "splice: the block is replaced, a mid-line mention kept; an orphan begin, two blocks, a loose legacy end refused" \
-  "a/NEW/z|see the <!-- worktrack:begin marker/NEW/keep|SKIP|SKIP|SKIP|a/b//NEW" "$(U splice)"
+assert "splice: whole-line markers only (text after a begin refuses), inline legacy text kept, a tagged begin matched" \
+  "a/NEW/z|see the <!-- worktrack:begin marker/NEW/keep|SKIP|SKIP|SKIP|a/b//NEW|SKIP|Intro.NEWOutro.|NEW" "$(U splice)"
 assert "issues: comments are read, anything not an issue ref is flagged, URLs are anchored" \
   "(['o/r#1', 'o/r#2'], True) ([], False) ([], False) ([], True) None None" "$(U refs)"
 assert "page text cannot close the block or mention anyone, and the block converges" "True False 1" "$(U safe)"
@@ -265,6 +269,32 @@ git -C "$IW" worktree add -q "$T/wt" HEAD 2>/dev/null
 out=$(GHR issues --push --apply --root "$T/wt" 2>&1); rc=$?
 assert_contains "--apply is refused in a linked worktree" "1:worktrack issues: run --apply in the wiki's main checkout" "$rc:$out"
 git -C "$IW" worktree remove --force "$T/wt"
+
+echo "--- second review: dry runs, case, receipts, lock ---"
+mk caseA active '[o/r#7]'; mk caseB active '[O/R#7]'
+rm -f "$IW/initiatives/twin1.md" "$IW/initiatives/twin2.md"; sed -i.bak '/twin[12]/d' "$IW/initiatives/index.md"; rm -f "$IW/initiatives/index.md.bak"
+CM "case fixtures"
+out=$(GHR issues --push --apply --root "$IW" caseA caseB)
+assert_contains "one issue claimed in two spellings is a shared hub" "is the hub of caseA, caseB" "$out"
+mk dry active; CM "dry fixture"
+printf '{"other": {"ref": "o/r#2", "repo": "o/r"}}' > "$GD/worktrack-issues.receipts"
+GHR issues --push --root "$IW" dry >/dev/null
+assert "a dry run never writes receipts" '{"other": {"ref": "o/r#2", "repo": "o/r"}}' "$(cat "$GD/worktrack-issues.receipts")"
+out=$(GHR issues --push --apply --root "$IW" dry)
+assert_contains "the issue it creates carries this wiki's id in its begin line" "worktrack:begin $(git -C "$IW" rev-list --max-parents=0 HEAD | cut -c1-12)/dry " \
+  "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print([v["body"] for v in d.values() if v["title"]=="dry title"][0])' "$T/gh/db.json")"
+python3 - "$IW/initiatives/dry.md" <<'P2'
+import sys; p = sys.argv[1]; s = open(p).read(); open(p, "w").write(s.replace("issues: [o/r#", "issues: []\nold: [o/r#", 1))
+P2
+printf -- '---\ntype: initiative\ntitle: x\nassignment_kind: self\nassignment_status: active\nnext: y\nwaiting_on: none\nissues: [o/r#3]\n---\n' > "$IW/initiatives/p.md"
+out=$(cd "$IW" && python3 bin/wiki-fm set "$IW/initiatives/p.md" "issues=[o/r#4]" --if-unset issues --root "$IW" 2>&1); rc=$?
+assert "wiki-fm --if-unset leaves a set field alone" "3:issues: [o/r#3]" "$rc:$(grep "^issues" "$IW/initiatives/p.md")"
+L=$(python3 -c 'import fcntl,sys,time; f=open(sys.argv[1],"a"); fcntl.flock(f, fcntl.LOCK_EX); print("held", flush=True); time.sleep(3)' "$GD/worktrack-issues.lock" & sleep 0.5; WIKI_ROOT="$IW" python3 - "$WT/ext/worktrack" "$IW" <<'UPY'
+import sys; sys.path.insert(0, sys.argv[1]); import issues as I
+print("taken" if I.acquire(sys.argv[2], 0) else "busy")
+UPY
+wait)
+assert_contains "the lock is held by the OS: a second taker is refused" "busy" "$L"
 
 echo "--- without gh nothing changes and the last cache is kept ---"
 out=$(PATH="/usr/bin:/bin" WTC issues --root "$IW"); rc=$?

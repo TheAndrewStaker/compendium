@@ -238,7 +238,25 @@ def cmd_stamp(kb, pages, dry_run):
     return 0
 
 
-def cmd_set(kb, path, rel, pairs, generate):
+def has_value(text, key):
+    """Whether the frontmatter field holds anything: a scalar, a non-empty flow list or a
+    block list entry (a comment alone does not count)."""
+    m = FM.match(text)
+    fm = m.group(1) if m else ""
+    f = re.search(r"^" + re.escape(key) + r":[ \t]*(.*)$", fm, re.M)
+    if not f:
+        return False
+    head = re.sub(r"(^|\s)#.*$", "", f.group(1)).strip()
+    if head:
+        return head not in ("[]", "~", "null", "''", '""')
+    for line in fm[f.end():].split("\n")[1:]:
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        return line[:1].isspace() or line.startswith("-")
+    return False
+
+
+def cmd_set(kb, path, rel, pairs, generate, if_unset=None):
     updates = {}
     for p in pairs:
         if "=" not in p:
@@ -250,6 +268,9 @@ def cmd_set(kb, path, rel, pairs, generate):
 
     for _ in range(3):
         before = open(path, encoding="utf-8").read()
+        if if_unset and has_value(before, if_unset):
+            print(f"wiki-fm: {if_unset} is already set in {rel}; nothing written", file=sys.stderr)
+            return 3
         new, fm_new, fm_pre = apply(before, updates, touch=True, kb=kb)
         extra, block = validate(kb, rel, updates, fm_pre, fm_new)
         if block:
@@ -290,6 +311,8 @@ def main():
     ap.add_argument("rest", nargs="*")
     ap.add_argument("--root")
     ap.add_argument("--no-generate", "--no-board", dest="no_generate", action="store_true")
+    ap.add_argument("--if-unset", metavar="FIELD",
+                    help="set: write nothing (exit 3) when FIELD already holds a value")
     a = ap.parse_args()
     if a.cmd in MOVED:
         print(f"wiki-fm {a.cmd} moved: {MOVED[a.cmd]}", file=sys.stderr)
@@ -309,7 +332,7 @@ def main():
         return cmd_get(path, a.rest)
     if not a.rest:
         ap.error("set needs at least one FIELD=VALUE")
-    return cmd_set(kb, path, rel, a.rest, not a.no_generate)
+    return cmd_set(kb, path, rel, a.rest, not a.no_generate, a.if_unset)
 
 
 if __name__ == "__main__":

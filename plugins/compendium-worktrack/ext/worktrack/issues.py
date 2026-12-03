@@ -62,14 +62,24 @@ REMOTE = re.compile(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$")
 REPO = re.compile(r"[\w.-]+/[\w.-]+")
 BEGIN_HEAD = "<!-- worktrack:begin"
 BEGIN = BEGIN_HEAD + " (generated from the wiki initiative; edit the page, not this block) -->"
+BEGIN_LINE = re.compile(re.escape(BEGIN_HEAD) + r"(?: [\w./-]+)? \([^()<>]*\) -->")
 END = "<!-- worktrack:end -->"
 FOOTER = "_Mirrored from the wiki initiative `{}`; edits here are overwritten._"
 STALE_DAYS = 2
-LOCK_STALE = 1800
 RETRY = 1800          # seconds before a failed background sync is tried again
-PASSES = 5            # background re-syncs while HEAD keeps moving
+INTENT_WAIT = 600     # seconds a create with no recorded result blocks another create
+PASSES = 20           # background passes under one lock while HEAD keeps moving
 GIT_LOCAL_ENV = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_COMMON_DIR",
                  "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE")
+
+
+_MEMO = {}
+
+
+def memo(key, fn):
+    if key not in _MEMO:
+        _MEMO[key] = fn()
+    return _MEMO[key]
 
 
 class Skip(Exception):
@@ -105,14 +115,28 @@ def state_file(kb, ext):
     return os.path.join(git_dirs(kb)[1], f"worktrack-issues.{ext}")
 
 
-# ---- the committed wiki ----
+# ---- the committed wiki: one commit per pass ----
+
+_REV = ["HEAD"]
+
+
+def pin(kb, rev=None):
+    """Read every page, the config and the fingerprint from one commit (HEAD now, by SHA)."""
+    _REV[0] = rev or (git(kb, "rev-parse", "--verify", "HEAD^{commit}") or "HEAD").strip()
+    return _REV[0]
+
+
+def wiki_id(kb):
+    """A stable id for this wiki: its first commit, short."""
+    return memo(("wid", kb), lambda: ((git(kb, "rev-list", "--max-parents=0", _REV[0]) or "")
+                                      .split() or ["wiki"])[-1][:12])
 
 def head_files(kb, paths):
     """{path: text} for each path in HEAD, read in one git call."""
     if not paths:
         return {}
     r = subprocess.run(["git", "-C", kb, "cat-file", "--batch"], capture_output=True,
-                       input="".join(f"HEAD:{p}\n" for p in paths).encode())
+                       input="".join(f"{_REV[0]}:{p}\n" for p in paths).encode())
     out, pos, got = r.stdout, 0, {}
     for p in paths:
         nl = out.index(b"\n", pos)
@@ -126,7 +150,7 @@ def head_files(kb, paths):
 
 
 def initiative_pages(kb):
-    out = git(kb, "-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", "HEAD", "--",
+    out = git(kb, "-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", _REV[0], "--",
               "initiatives") or ""
     return sorted(f for f in out.splitlines()
                   if f.endswith(".md") and os.path.basename(f) != "index.md")
@@ -144,7 +168,7 @@ def head_config(kb):
 
 
 def fingerprint(kb):
-    out = git(kb, "ls-tree", "HEAD", "--", "initiatives", "wiki.config.json") or ""
+    out = git(kb, "ls-tree", _REV[0], "--", "initiatives", "wiki.config.json") or ""
     return hashlib.sha1(out.encode()).hexdigest()
 
 
@@ -247,15 +271,6 @@ def read_issues(refs, fields="state"):
     return got
 
 
-_MEMO = {}
-
-
-def memo(key, fn):
-    if key not in _MEMO:
-        _MEMO[key] = fn()
-    return _MEMO[key]
-
-
 def viewer():
     return memo("viewer", lambda: graphql("query{ viewer{ login } }")["viewer"]["login"])
 
@@ -282,13 +297,18 @@ def set_status(issue_id, status_id):
             '{ clientMutationId } }', i=issue_id, s=status_id)
 
 
-def find_existing(repo, slug):
-    """An issue of yours in repo whose body carries this initiative's footer."""
+def begin(wid=None, slug=None):
+    tag = f" {wid}/{slug}" if wid and slug else ""
+    return f"{BEGIN_HEAD}{tag} (generated from the wiki initiative; edit the page, not this block) -->"
+
+
+def find_existing(repo, slug, wid):
+    """An issue of yours in repo that this wiki made for this initiative (its begin line)."""
     q = f'repo:{repo} is:issue in:body "Mirrored from the wiki initiative" "{slug}"'
     nodes = graphql("query($q:String!){ search(query:$q, type:ISSUE, first:20)"
                     "{ nodes{ ... on Issue { url body author{ login } } } } }", q=q)["search"]["nodes"]
     for n in nodes:
-        if FOOTER.format(slug) in (n.get("body") or "") \
+        if begin(wid, slug) in (n.get("body") or "") \
                 and (n.get("author") or {}).get("login") == viewer():
             return norm(n.get("url"))
     return None
@@ -323,7 +343,7 @@ def links(i, patterns=()):
 
 
 def block(i, patterns=()):
-    lines = [BEGIN, f"**Status:** {safe(i['status'] or 'unknown')}"]
+    lines = [begin(i.get("wid"), i["slug"]), f"**Status:** {safe(i['status'] or 'unknown')}"]
     for label, key in (("Next", "next"), ("Done when", "verify"), ("Waiting on", "waiting_on"),
                        ("Ask", "ask")):
         if i[key] and i[key] != "none":
@@ -338,20 +358,28 @@ def block(i, patterns=()):
 
 
 def splice(body, new, legacy=()):
-    """Replace the one block (this sync's, else another tool's by its markers) or append.
-    A begin marker starts a line and an end marker ends one; anything but exactly one begin
-    followed by one end raises Skip, so no text outside a block is ever cut."""
-    lines = (body or "").replace("\r\n", "\n").split("\n")
-    for head, end in [(BEGIN_HEAD, END), *legacy]:
-        b = [k for k, ln in enumerate(lines) if ln.strip().startswith(head)]
-        e = [k for k, ln in enumerate(lines) if ln.strip().endswith(end)]
-        if not b and not e:
-            continue
+    """Replace the one block or append it. This sync's block is a begin line and an end line,
+    each a whole line; another tool's (legacy) block is the text from its begin marker through
+    its end marker, text around them kept. Anything but exactly one block raises Skip, so no
+    text outside a block is ever cut."""
+    text = (body or "").replace("\r\n", "\n")
+    lines = text.split("\n")
+    b = [k for k, ln in enumerate(lines) if BEGIN_LINE.fullmatch(ln.strip())]
+    e = [k for k, ln in enumerate(lines) if ln.strip() == END]
+    if b or e:
         if len(b) != 1 or len(e) != 1 or b[0] > e[0]:
-            raise Skip(f"its body has {len(b)} '{head}' and {len(e)} '{end}' marker lines; "
+            raise Skip(f"its body has {len(b)} worktrack begin and {len(e)} end marker lines; "
                        "make it one block (or none) by hand")
         return "\n".join(lines[:b[0]] + [new] + lines[e[0] + 1:])
-    text = "\n".join(lines)
+    for head, end in legacy:
+        a = [m.start() for m in re.finditer(re.escape(head), text)]
+        if not a:
+            continue
+        z = [m.end() for m in re.finditer(re.escape(end), text) if m.start() >= a[0] + len(head)]
+        if len(a) != 1 or len(z) != 1:
+            raise Skip(f"its body has {len(a)} '{head}' and {len(z)} '{end}' markers; "
+                       "make it one block (or none) by hand")
+        return text[:a[0]] + new + text[z[0]:]
     return (text.rstrip() + "\n\n" if text.strip() else "") + new
 
 
@@ -390,7 +418,11 @@ def write_back(kb, i, ref):
         raise Skip(f"{ref} is its issue, but the page now lists {refs or 'something else'} in "
                    "issues:; not recorded, reconcile by hand")
     r = subprocess.run([sys.executable, os.path.join(kb, "bin", "wiki-fm"), "set", path,
-                        f"issues=[{ref}]", "--root", kb], capture_output=True, text=True)
+                        f"issues=[{ref}]", "--if-unset", "issues", "--root", kb],
+                       capture_output=True, text=True)
+    if r.returncode == 3:
+        raise Skip(f"{ref} is its issue, but issues: was set meanwhile; not recorded, "
+                   "reconcile by hand")
     if r.returncode:
         raise RuntimeError(f"{ref} is its issue, but it could not be recorded on the page: "
                            f"{(r.stderr or r.stdout).strip()}")
@@ -402,22 +434,38 @@ def sync(kb, slugs, apply, out=print, beat=lambda: None):
     s = settings(kb)
     rfile = state_file(kb, "receipts")
     receipts = read_json(rfile)
+    wid = wiki_id(kb)
+
+    def receipt(slug):
+        r = receipts.get(slug)
+        return r if isinstance(r, dict) else ({"ref": r} if r else None)
+
+    def keep(slug, r):
+        if apply:
+            if r is None:
+                receipts.pop(slug, None)
+            else:
+                receipts[slug] = r
+            write_json(rfile, receipts)
+
     every = list(initiatives(kb))
     for i in every:
-        got = receipts.get(i["slug"])
-        if got and i["issues"] and i["issues"][0] == got:
-            receipts.pop(i["slug"])
-        elif got and not i["issues"] and i["issues_ok"]:
-            i["issues"], i["pending"] = [got], True
-    hubs = {}
-    for i in every:
-        if i["issues"]:
-            hubs.setdefault(i["issues"][0], []).append(i["slug"])
+        i["wid"] = wid
+        r = receipt(i["slug"]) or {}
+        if r.get("ref") and i["issues"] and i["issues"][0].lower() == r["ref"].lower():
+            keep(i["slug"], None)
+        elif r.get("ref") and not i["issues"] and i["issues_ok"]:
+            i["issues"], i["pending"] = [r["ref"]], True
     inits = [i for i in every if not slugs or i["slug"] in slugs]
-    have = read_issues([i["issues"][0] for i in inits if i["issues"]],
+    have = read_issues([i["issues"][0] for i in every if i["issues"]],
                        "id state title body author{ login } repository{ isPrivate } "
                        "labels(first:50){ nodes{ name } }"
                        + (" status{ name }" if s["status"] else ""))
+    hubs = {}
+    for i in every:
+        if i["issues"]:
+            key = (have.get(i["issues"][0]) or {}).get("id") or i["issues"][0].lower()
+            hubs.setdefault(key, []).append(i["slug"])
     labelled, failed, skipped, changes = set(), [], [], 0
 
     def ensure_label(repo):
@@ -457,22 +505,35 @@ def sync(kb, slugs, apply, out=print, beat=lambda: None):
                 if not apply:
                     out(f"{i['slug']}: would create an issue in {repo}: {title_of(i)}")
                     continue
-                ref = find_existing(repo, i["slug"])
+                ref = find_existing(repo, i["slug"], wid)
                 if ref:
-                    receipts[i["slug"]] = ref
-                    write_json(rfile, receipts)
+                    keep(i["slug"], {"ref": ref, "repo": repo})
                     write_back(kb, i, ref)
                     out(f"{i['slug']}: found its issue {ref}; recorded it (the next sync updates it)")
                     continue
+                intent = receipt(i["slug"]) or {}
+                try:
+                    age = time.time() - float(intent.get("at") or 0)
+                except (TypeError, ValueError):
+                    age = INTENT_WAIT
+                if intent and not intent.get("ref") and age < INTENT_WAIT:
+                    raise RuntimeError("an issue created at most "
+                                       f"{INTENT_WAIT // 60} min ago may not be searchable yet; "
+                                       "retried later")
                 ensure_label(repo)
-                url = gh("issue", "create", "-R", repo, "--title", title_of(i), "--body-file", "-",
-                         *(["--label", s["label"]] if s["label"] else []),
-                         stdin=block(i, s["links"]) + "\n")
+                keep(i["slug"], {"ref": None, "repo": repo, "at": time.time()})
+                try:
+                    url = gh("issue", "create", "-R", repo, "--title", title_of(i), "--body-file",
+                             "-", *(["--label", s["label"]] if s["label"] else []),
+                             stdin=block(i, s["links"]) + "\n")
+                except RuntimeError as e:
+                    if "timed out" not in str(e):
+                        keep(i["slug"], None)
+                    raise
                 ref = norm(url.strip().splitlines()[-1] if url.strip() else "")
                 if not ref:
                     raise RuntimeError(f"gh issue create printed no issue URL: {url.strip()!r}")
-                receipts[i["slug"]] = ref
-                write_json(rfile, receipts)
+                keep(i["slug"], {"ref": ref, "repo": repo})
                 write_back(kb, i, ref)
                 change = status_change(repo, s["status"].get(i["status"]), None)
                 if change:
@@ -481,11 +542,17 @@ def sync(kb, slugs, apply, out=print, beat=lambda: None):
                 continue
             ref = i["issues"][0]
             repo, n = ref.split("#")
-            if len(hubs.get(ref, [])) > 1:
-                raise Skip(f"{ref} is the hub of {', '.join(hubs[ref])}; give each its own issue")
             cur = have.get(ref)
+            claim = hubs.get((cur or {}).get("id") or ref.lower(), [])
+            if len(claim) > 1:
+                raise Skip(f"{ref} is the hub of {', '.join(claim)}; give each its own issue")
             if cur is None:
-                raise Skip(f"{ref} not found on GitHub")
+                raise RuntimeError(f"{ref} not found on GitHub")
+            if i.get("pending"):
+                dest = home_repo(s, i)
+                if dest and dest.lower() != repo.lower():
+                    raise Skip(f"its receipt {ref} is in {repo}, but new issues now go to {dest}; "
+                               "list or close it by hand")
             author = (cur.get("author") or {}).get("login")
             if author != viewer():
                 raise (LeftAlone if author else Skip)(f"{ref} was opened by {author or 'an unknown account'}; left alone "
@@ -524,7 +591,10 @@ def sync(kb, slugs, apply, out=print, beat=lambda: None):
                 args += ["--add-label", s["label"]]
             body = None
             if "body" in todo:
-                fresh = (read_issues([ref], "body").get(ref) or {}).get("body")
+                got = read_issues([ref], "body").get(ref)
+                if got is None:
+                    raise RuntimeError(f"{ref} could not be re-read before the edit")
+                fresh = got.get("body")
                 body = splice(fresh, new, s["legacy"])
                 if body != (fresh or "").replace("\r\n", "\n"):
                     args += ["--body-file", "-"]
@@ -548,7 +618,6 @@ def sync(kb, slugs, apply, out=print, beat=lambda: None):
         except (RuntimeError, ValueError, KeyError, TypeError) as e:
             out(f"{i['slug']}: FAILED: {e}")
             failed.append(f"{i['slug']} ({e})"[:200])
-    write_json(rfile, receipts)
     if not changes and not failed and not skipped:
         out("Issues: every initiative's issue matches the wiki")
     return failed, skipped
@@ -571,50 +640,36 @@ def read_json(path):
         return {}
 
 
-def alive(pid):
-    if os.name == "nt" or pid <= 0:
-        return True                   # os.kill(pid, 0) would terminate it on Windows
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except OSError:
-        pass
-    return True
-
-
 def acquire(kb, wait=0.0):
-    """The sync lock (its path), or None when another live sync holds it past `wait` seconds."""
-    lock, until = state_file(kb, "lock"), time.time() + wait
+    """The sync lock (an open file the OS holds for this process; exit releases it), or None
+    when another sync still holds it after `wait` seconds."""
+    fh, until = open(state_file(kb, "lock"), "a+"), time.time() + wait
     while True:
         try:
-            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-            os.write(fd, str(os.getpid()).encode())
-            os.close(fd)
-            return lock
-        except FileExistsError:
-            try:
-                pid = int(open(lock).read().strip() or 0)
-                stale = time.time() - os.path.getmtime(lock) > LOCK_STALE or not alive(pid)
-            except (OSError, ValueError):
-                stale = False
-            if stale:
-                try:
-                    os.remove(lock)
-                except OSError:
-                    pass
-                continue
+            if os.name == "nt":
+                import msvcrt
+                fh.seek(0)
+                msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return fh
+        except OSError:
             if time.time() >= until:
+                fh.close()
                 return None
             time.sleep(0.5)
 
 
-def release(lock):
-    try:
-        if open(lock).read().strip() == str(os.getpid()):
-            os.remove(lock)
-    except OSError:
-        pass
+def release(fh):
+    if os.name == "nt":
+        import msvcrt
+        try:
+            fh.seek(0)
+            msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+        except OSError:
+            pass
+    fh.close()
 
 
 def run_locked(kb, slugs, apply, out, wait):
@@ -622,33 +677,42 @@ def run_locked(kb, slugs, apply, out, wait):
     if not lock:
         return None
     try:
-        return sync(kb, slugs, apply, out, beat=lambda: os.utime(lock))
+        pin(kb)
+        return sync(kb, slugs, apply, out)
     finally:
         release(lock)
 
 
 def background(kb):
-    """Sync, under the lock, until the synced HEAD is the current one."""
-    for _ in range(PASSES):
-        fp = fingerprint(kb)
-        lines = []
-        try:
-            got = run_locked(kb, set(), True, lines.append, 0)
-        except (RuntimeError, ValueError, KeyError) as e:
-            got = ([str(e)[:200]], [])
-        if got is None:
-            return 0                  # the running sync loops until HEAD settles
-        print("\n".join(lines))
-        cache = state_file(kb, "json")
-        d = read_json(cache)
-        d["push"] = {"at": datetime.datetime.now().isoformat(timespec="minutes"),
-                     "failed": got[0], "skipped": got[1]}
-        write_json(cache, d)
-        with open(state_file(kb, "stamp"), "w", encoding="utf-8") as fh:
-            fh.write(fp)
-        if fingerprint(kb) == fp:
-            break
-    return 0
+    """Sync under the lock, pass after pass, until no commit landed during the last one; then,
+    unlocked, start a fresh run if a commit landed in between (its own run found the lock)."""
+    lock = acquire(kb, 0)
+    if not lock:
+        return 0
+    try:
+        for _ in range(PASSES):
+            pin(kb)
+            fp = fingerprint(kb)
+            lines = []
+            try:
+                got = sync(kb, set(), True, lines.append)
+            except (RuntimeError, ValueError, KeyError) as e:
+                got = ([str(e)[:200]], [])
+            print("\n".join(lines))
+            cache = state_file(kb, "json")
+            d = read_json(cache)
+            d["push"] = {"at": datetime.datetime.now().isoformat(timespec="minutes"),
+                         "failed": got[0], "skipped": got[1]}
+            write_json(cache, d)
+            with open(state_file(kb, "stamp"), "w", encoding="utf-8") as fh:
+                fh.write(fp)
+            pin(kb)
+            if fingerprint(kb) == fp:
+                break
+    finally:
+        release(lock)
+    pin(kb)
+    return auto(kb)
 
 
 def enabled(kb):
@@ -684,6 +748,8 @@ def fetch(kb):
     s = settings(kb)
     inits = list(initiatives(kb))
     receipts = read_json(state_file(kb, "receipts"))
+    receipts = {k: (v.get("ref") if isinstance(v, dict) else v) for k, v in receipts.items()}
+    receipts = {k: v for k, v in receipts.items() if v}
     listed = sorted({r for i in inits for r in i["issues"]} | set(receipts.values()))
     states = {r: (v or {}).get("state") or "MISSING" for r, v in read_issues(listed).items()}
     drift, missing = [], []
@@ -751,7 +817,7 @@ def main(argv):
             return 1
         try:
             got = (run_locked(kb, set(args[1:]), True, print, 120) if "--apply" in argv
-                   else sync(kb, set(args[1:]), False))
+                   else (pin(kb), sync(kb, set(args[1:]), False))[1])
         except (RuntimeError, ValueError, KeyError) as e:
             print(f"worktrack issues: FAILED: {e}", file=sys.stderr)
             return 1
@@ -774,6 +840,7 @@ def main(argv):
             print(out)
         return 0
     try:
+        pin(kb)
         d = fetch(kb)
     except (RuntimeError, ValueError, KeyError) as e:   # network, auth, no gh: keep the old cache
         print(f"worktrack issues: FAILED: {e}", file=sys.stderr)
