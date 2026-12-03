@@ -230,14 +230,14 @@ def cmd_start(kb, worktree=None):
 
 
 def commit(kb, message):
-    sh("git", "add", "-A", cwd=kb, check=True)
+    """Through the wiki's own wiki-commit, which the agent commit guard accepts."""
     if not sh("git", "status", "--porcelain", cwd=kb).stdout.strip():
         return "nothing to commit"
-    r = sh("git", "commit", "-q", "-m", message, cwd=kb)
+    r = py(os.path.join(kb, "bin", "wiki-commit"), "--root", kb, "-m", message, "--all", cwd=kb)
     if r.returncode != 0:
         raise RuntimeError("the commit gate refused the commit. The changes are left in place: fix "
-                           "what the gate names, commit (`git add -A && git commit`), then run "
-                           "apply again.\n" + (r.stdout + r.stderr).strip()[-3000:])
+                           "what the gate names, commit (`bin/wiki-commit -m <message> --all`), "
+                           "then run apply again.\n" + (r.stdout + r.stderr).strip()[-3000:])
     return sh("git", "rev-parse", "--short", "HEAD", cwd=kb).stdout.strip()
 
 
@@ -251,7 +251,7 @@ def cmd_apply(kb):
         # Each step is its own commit so verify (and a reader of the log) can tell them apart;
         # leftovers from an earlier run would land in the wrong one.
         print("wiki-migrate: uncommitted changes. If an earlier apply stopped at the gate, fix "
-              "what it named and commit (`git add -A && git commit`), then apply again: finished "
+              "what it named and commit (`bin/wiki-commit -m <message> --all`), then apply again: finished "
               "steps are skipped.", file=sys.stderr)
         return 1
     r = py(os.path.join(BIN, "wiki-vendor"), "--install", kb)
@@ -321,7 +321,8 @@ def check_frontmatter(kb, base, files):
 
 def check_gate(head_dir):
     """Edit one existing content page in a scratch clone (a new page would trip the wiki's own
-    orphan budget): a broken link must be refused, a plain sentence accepted."""
+    orphan budget) and commit it the way agents do, through wiki-commit: a broken link must be
+    refused, a plain sentence accepted."""
     sh("git", "config", "core.hooksPath", "hooks", cwd=head_dir)
     target = None
     for rel in pages(tracked(head_dir)):
@@ -339,8 +340,8 @@ def check_gate(head_dir):
     def attempt(extra, label):
         with open(path, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(original.rstrip("\n") + "\n\n" + extra + "\n")
-        sh("git", "add", target, cwd=head_dir)
-        return sh("git", "commit", "-q", "-m", f"wiki-migrate probe: {label}", cwd=head_dir)
+        return py(os.path.join(head_dir, "bin", "wiki-commit"), "--root", head_dir, "-m",
+                  f"wiki-migrate probe: {label}", target, cwd=head_dir)
 
     refused = attempt("See [nothing](no-such-page-anywhere.md).", "broken link").returncode != 0
     sh("git", "checkout", "-q", "HEAD", "--", target, cwd=head_dir)

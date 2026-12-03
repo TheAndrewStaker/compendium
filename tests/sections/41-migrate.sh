@@ -97,6 +97,8 @@ done
 echo "--- --worktree: the wiki's own checkout is left alone ---"
 w="$(mktemp -d)/wiki"; build pre-split "$w"
 git -C "$w" config core.hooksPath "$w/hooks"     # an absolute gate path, as some setups have
+python3 -c "import json,sys; p=sys.argv[1]; c=json.load(open(p)); c['agent_commit_guard']=True; json.dump(c,open(p,'w'),indent=2)" "$w/wiki.config.json"
+git -C "$w" commit -qam "agent commit guard on" --no-verify
 head0=$(git -C "$w" rev-parse HEAD)
 out=$(M start "$w" --worktree 2>&1)
 wt=$(printf '%s\n' "$out" | sed -n 's/.* dir=//p')
@@ -104,8 +106,8 @@ assert "start prints the worktree dir" "$(dirname "$w")/wiki-migrate-$(date +%F)
 WIKI_CORE_LIB="$CORE/hooks" python3 "$WTBIN" setup --stage --root "$wt" >/dev/null 2>&1
 python3 "$CORE/bin/wiki-vendor" --install "$wt" >/dev/null 2>&1
 python3 "$WTBIN" setup --finish --root "$wt" >/dev/null 2>&1
-out=$(M apply "$wt" 2>&1); rc=$?
-assert "apply succeeds in the worktree" "0" "$rc"
+out=$(CLAUDECODE=1 M apply "$wt" 2>&1); rc=$?
+assert "apply succeeds in the worktree, from an agent shell under the commit guard" "0" "$rc"
 [ "$rc" = 0 ] || printf '%s\n' "$out" | tail -15
 out=$(M verify "$wt" 2>&1); rc=$?
 assert "every verify check passes in the worktree" "0" "$rc"
