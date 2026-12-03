@@ -17,7 +17,8 @@ python3 - "$IW/wiki.config.json" <<'PY'
 import json, sys
 p = sys.argv[1]; c = json.load(open(p))
 c.setdefault("worktrack", {})["issue_sync"] = {"repo": "o/r", "legacy_markers": [["<!-- old:begin", "<!-- old:end -->"]],
-                                               "status": {"active": "In progress"}}
+                                               "status": {"active": "In progress"},
+                                               "links": ["https://chat\\.example/t/\\d+"]}
 json.dump(c, open(p, "w"), indent=2)
 PY
 mk() { # mk <slug> <status> [issues-yaml]
@@ -33,6 +34,7 @@ mk gone parked '[o/r#9]'; mk old done; mk team active '[o/r#4]'; mk kept active 
 printf -- '---\ntype: initiative\ntitle: elsewhere title\nassignment_kind: self\nassignment_status: active\nnext: x\nwaiting_on: none\nissue_repo: o/pub\n---\nB.\n' > "$IW/initiatives/elsewhere.md"
 printf -- '- [elsewhere](elsewhere.md)\n' >> "$IW/initiatives/index.md"
 sed -i.bak 's/^waiting_on: none$/waiting_on: none\nprs: [https:\/\/github.com\/o\/r\/pull\/40]/' "$IW/initiatives/live.md"; rm -f "$IW/initiatives/live.md.bak"
+printf 'Shipped https://github.com/o/r/pull/41 and https://github.com/o/r/issues/1; thread https://chat.example/t/9.\n' >> "$IW/initiatives/live.md"
 (cd "$IW" && python3 bin/wiki-commit -m fixtures --all >/dev/null 2>&1) || echo "fixture commit failed"
 
 # The stub keeps issues in $T/gh/db.json and logs every write to $T/gh/writes.
@@ -140,7 +142,11 @@ assert "and never written to" "team title" "$(db 4 title)"
 assert_contains "a hub in a public repo is left alone" "o/pub#6 is in a public repo; left alone" "$out"
 assert "untouched" "pub title" "$(db 6 title)"
 assert_contains "no issue is created in a public repo" "elsewhere: o/pub is public; no issue created" "$out"
-assert_contains "the block lists the page's pull requests" "**Pull requests:** o/r#40" "$(db 1 body)"
+assert_contains "the block lists the page's prs: as deliverables" "### Deliverables
+- o/r#40" "$(db 1 body)"
+assert_contains "and the GitHub PRs its body links" "- o/r#41" "$(db 1 body)"
+assert_contains "and links matching issue_sync.links" "- https://chat.example/t/9" "$(db 1 body)"
+assert "but not its own issue" "0" "$(db 1 body | grep -c '^- o/r#1$')"
 assert "the GitHub Status follows the mapping" "In progress" "$(db 1 status)"
 assert "another tool's block is replaced in place" "Intro.|1|0|Outro." \
   "$(b=$(db 5 body); printf '%s|%s|%s|%s' "$(printf '%s' "$b" | head -1)" "$(printf '%s' "$b" | grep -c worktrack:begin)" "$(printf '%s' "$b" | grep -c 'old:begin')" "$(printf '%s' "$b" | tail -1)")"

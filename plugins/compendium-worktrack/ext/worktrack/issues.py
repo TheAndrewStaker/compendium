@@ -25,7 +25,8 @@ Where a new issue goes: the page's `issue_repo: owner/repo`, else `issue_sync.re
 GitHub remote of the first `repos:` entry checked out under `repos_root`; with none, the sync
 reports the initiative and skips it. A public repo is never written unless the page says
 `issue_public: true`. `issue_sync.status` ({"active": "In progress", ...}) also sets the issue's
-GitHub Status where the repo defines it. The block lists the page's `prs:`.
+GitHub Status where the repo defines it. The block lists the page's `prs:` and the GitHub PRs and issues it links (Deliverables), and
+links matching the regexes in `issue_sync.links` (Links).
 
 The report names drift a sync would fix, issues GitHub cannot find, open issues assigned to you
 that no initiative lists, and the last background sync's failures.
@@ -34,7 +35,7 @@ committed config, so a copy of the wiki cannot write to GitHub on its own.
 Config (the "worktrack" block, all optional): "issue_sync": {"repo": "",
 "label": "initiative", "settled": ["done", "parked"], "live": ["active"],
 "unclaimed_query": "is:issue is:open assignee:@me", "legacy_markers": [["<begin>", "<end>"]],
-"status": {}}.
+"status": {}, "links": []}.
 legacy_markers name another tool's block in an existing issue, replaced in place by this one.
 An issue someone else opened is reported and never written to.
 Cache, stamp, lock and log live in the git dir (worktrack-issues.*), never in the wiki.
@@ -74,7 +75,8 @@ def settings(kb):
             "label": s.get("label", "initiative"), "repo": s.get("repo") or "",
             "repos_root": cfg.get("repos_root") or "",
             "legacy": [tuple(m) for m in s.get("legacy_markers") or [] if len(m) == 2],
-            "status": dict(s.get("status") or {})}
+            "status": dict(s.get("status") or {}),
+            "links": [p for p in s.get("links") or [] if isinstance(p, str)]}
 
 
 def state_file(kb, ext):
@@ -94,7 +96,8 @@ def initiative_pages(kb):
 
 def initiatives(kb):
     for f in initiative_pages(kb):
-        fm = wl.fm_block(wl.read(kb, f))
+        text = wl.read(kb, f)
+        fm = wl.fm_block(text)
         if wl.frontmatter_value(fm, "type") != "initiative" \
                 or wl.frontmatter_value(fm, "board") == "false":
             continue
@@ -105,6 +108,7 @@ def initiatives(kb):
                "issue_repo": val("issue_repo"), "repos": wl.fm_list(fm, "repos"),
                "public_ok": val("issue_public") == "true", "exempt": bool(val("issue_exempt")),
                "prs": [r for r in (norm(x.replace("/pull/", "/issues/")) for x in wl.fm_list(fm, "prs")) if r],
+               "text": text,
                "issues": [r for r in (norm(x) for x in wl.fm_list(fm, "issues")) if r]}
 
 
@@ -142,16 +146,37 @@ def read_issues(refs, fields="state"):
 
 # ---- the issue an initiative should have ----
 
-def block(i):
+GH_LINK = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/(?:pull|issues)/\d+")
+
+
+def links(i, patterns=()):
+    """(deliverables, other links): the page's prs: and every GitHub PR or issue it links,
+    minus its own issues; then links matching issue_sync.links patterns, in page order."""
+    seen = set(i["issues"])
+    gh_refs = []
+    for r in i["prs"] + [norm(u.replace("/pull/", "/issues/")) for u in GH_LINK.findall(i["text"])]:
+        if r and r not in seen:
+            seen.add(r)
+            gh_refs.append(r)
+    other = []
+    for pat in patterns:
+        for u in re.findall(pat, i["text"]):
+            if u not in other:
+                other.append(u)
+    return gh_refs, other
+
+
+def block(i, patterns=()):
     lines = [BEGIN, f"**Status:** {i['status'] or 'unknown'}"]
     for label, key in (("Next", "next"), ("Done when", "verify"), ("Waiting on", "waiting_on"),
                        ("Ask", "ask")):
         if i[key] and i[key] != "none":
             lines.append(f"**{label}:** {i[key]}")
-    if len(i["issues"]) > 1:
-        lines.append("**Related:** " + ", ".join(i["issues"][1:]))
-    if i["prs"]:
-        lines.append("**Pull requests:** " + ", ".join(i["prs"]))
+    deliverables, other = links(i, patterns)
+    for title, items in (("Related issues", i["issues"][1:]), ("Deliverables", deliverables),
+                         ("Links", other)):
+        if items:
+            lines += ["", f"### {title}"] + [f"- {x}" for x in items]
     lines += ["", f"_Mirrored from the wiki initiative `{i['slug']}`; edits here are overwritten._",
               END]
     return "\n".join(lines)
@@ -253,7 +278,7 @@ def sync(kb, slugs, apply, out=print):
                 ensure_label(repo)
                 args = ["issue", "create", "-R", repo, "--title", title_of(i), "--body-file", "-"]
                 url = gh(*args, *(["--label", s["label"]] if s["label"] else []),
-                         stdin=block(i) + "\n")
+                         stdin=block(i, s["links"]) + "\n")
                 ref = norm(url.strip().splitlines()[-1] if url.strip() else "")
                 if not ref:
                     raise RuntimeError(f"gh issue create printed no issue URL: {url.strip()!r}")
@@ -281,7 +306,7 @@ def sync(kb, slugs, apply, out=print):
                 out(f"{i['slug']}: {ref} is in a public repo; left alone (set issue_public: true "
                     "on the page to mirror it there)")
                 continue
-            body = splice(cur.get("body"), block(i), s["legacy"])
+            body = splice(cur.get("body"), block(i, s["links"]), s["legacy"])
             todo = []
             if (cur.get("title") or "") != title_of(i):
                 todo.append("title")
