@@ -2,17 +2,20 @@
 # Time the end-of-turn hook (auto-commit.sh, the Stop hook) on a copy of a real wiki, so the
 # per-turn cost of committing between turns can be compared across plugin versions.
 #
-# Usage: bench-stop-hook.sh WIKI [RUNS]     (RUNS default 5)
+# Usage: bench-stop-hook.sh [--refresh] WIKI [RUNS]     (RUNS default 5)
 #
 # Clones WIKI to a temp dir (WIKI itself is never touched), gives the clone a local bare
 # 'origin' with auto_push on, and runs this checkout's Stop hook RUNS times in each case:
 #   clean   nothing changed this turn
 #   edit    one content page gained a line (the hook commits it, then pushes)
 # Prints min / median / max wall milliseconds per case, and the plugin commit measured.
+# --refresh first brings the clone's vendored engine (and the work-tracking payload, when the
+# wiki has it) up to this checkout, so the gate measured is this checkout's, not the wiki's.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HOOK="$ROOT/plugins/compendium/hooks/auto-commit.sh"
-SRC="${1:?usage: bench-stop-hook.sh WIKI [RUNS]}"; RUNS="${2:-5}"
+REFRESH=0; [ "${1:-}" = --refresh ] && { REFRESH=1; shift; }
+SRC="${1:?usage: bench-stop-hook.sh [--refresh] WIKI [RUNS]}"; RUNS="${2:-5}"
 SRC="$(cd "$SRC" && pwd)"
 
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
@@ -32,6 +35,15 @@ json.dump(c, open(p, "w"), indent=2)
 PY
 WIKI_COMMIT=1 git -C "$W" commit -qam "bench: auto_push on" --no-verify
 git -C "$W" push -q
+if [ "$REFRESH" = 1 ]; then
+  ( cd "$W" && python3 "$ROOT/plugins/compendium/bin/wiki-vendor" --install "$W" >/dev/null \
+    && if [ -d .wiki/ext/worktrack ]; then
+         python3 "$ROOT/plugins/compendium-worktrack/bin/worktrack" setup --stage --root "$W" >/dev/null \
+         && env -u CLAUDECODE python3 "$ROOT/plugins/compendium-worktrack/bin/worktrack" setup --finish --root "$W" >/dev/null
+       else env -u CLAUDECODE python3 bin/wiki-commit -m "bench: refresh engine" --all >/dev/null; fi ) \
+    || { echo "refresh failed"; exit 1; }
+  git -C "$W" push -q
+fi
 
 PAGE=$(cd "$W" && git ls-files '*/*.md' | grep -vE '(^|/)index\.md$|^journal/' \
   | while read -r f; do grep -qm1 '^type:' "$f" 2>/dev/null && { echo "$f"; break; }; done)
