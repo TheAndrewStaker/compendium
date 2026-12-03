@@ -138,6 +138,26 @@ tcall "$SRT/l8.jsonl" Write "{\"file_path\":\"$SR/journal/2026-01-02.md\"}" "" "
 assert "a failed journal write is not a log" "" "$(ev l8)"
 tcall "$SRT/l5.jsonl" Edit "{\"file_path\":\"$SR/initiatives/index.md\"}"
 assert "an index edit is not a log" "" "$(ev l5)"
+rec q1 "$OUTS" $'cat > /tmp/msg <<\'EOF\'\ngit commit -m x\nEOF' '' ''
+assert "a commit line inside a heredoc body is not work" "" "$(ev q1)"
+rec q2 "$SR" $'cat > /tmp/notes <<EOF\nwiki-fm set initiatives/a.md next=x\nEOF' '' ''
+assert "a wiki-fm line inside a heredoc body is not a log" "" "$(ev q2)"
+rec q3 "$OUTS" 'echo "done; git commit -m x"' '' ''
+assert "a commit inside a quoted string is not work" "" "$(ev q3)"
+rec q4 "$SR" "printf '%s\\n' 'a | wiki-fm set initiatives/a.md next=x'" '' ''
+assert "a wiki-fm inside a quoted string is not a log" "" "$(ev q4)"
+rec q5 "$OUTS" $'cat > /tmp/m <<-\'EOF\'\n\tmsg; ok\n\tEOF\ngit commit -F /tmp/m' '' ''
+assert "a commit after a heredoc is still work" "work " "$(ev q5)"
+rec q6 "$SR" $'cat >> initiatives/a.md <<\'EOF\'\n- entry; with | marks\nEOF' '' ''
+assert "an append to a page through a heredoc is a log" "log " "$(ev q6)"
+rec q7 "$SR" $'python3 - <<\'EOF\'\np=\'initiatives/a.md\'; s=open(p).read()\nopen(p, \'w\').write(s + \'x\')\nEOF' '' ''
+assert "a python heredoc that rewrites a page is a log" "log " "$(ev q7)"
+rec q8 "$SR" $'wiki-commit -m "$(cat <<\'EOF\'\nnotes: mv a b; cp c d initiatives/a.md\nEOF\n)"' '' ''
+assert "a page named in a commit message heredoc is not a log" "" "$(ev q8)"
+rec q9 "$SR" $'python3 - <<\'EOF\'\np=\'analyses/index.md\'; s=open(p).read()\nopen(p, \'w\').write(s + \'- [B](../initiatives/a.md): x\')\nEOF' '' ''
+assert "a script that writes another page and links to one is not a log" "" "$(ev q9)"
+rec q10 "$SR" "sed -i '' 's/a/b/' initiatives/a.md" '' ''
+assert "sed -i on a page is a log" "log " "$(ev q10)"
 rm -rf "$(dirname "$SR")" "$OUTS"
 
 finish

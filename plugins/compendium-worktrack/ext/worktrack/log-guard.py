@@ -17,8 +17,11 @@ Events:
   log   a Write/Edit under log_guard.log_dirs other than an index page, a command from
         log_guard.log_commands that did not fail, or a visible Bash write to an initiatives/
         page
-A shell command is split into segments on &&, ||, ;, | and newlines and each segment is
-tokenized, so a commit string inside a grep is not a commit, `git -C <dir> commit` is judged
+A shell command is split into segments on unquoted &&, ||, ;, | and newlines, heredoc bodies
+kept apart from the command that reads them, and each segment is tokenized, so a commit
+string inside a grep, a quoted string or a heredoc is not a commit, a page write is one the
+segment's own command makes (a redirect, an in-place editor, or an interpreter whose script
+writes the page), `git -C <dir> commit` is judged
 by <dir>, and a `cd` earlier in the same command moves the directory later segments are
 judged in. A command whose output says "nothing to commit", or that was interrupted, is not
 work; a log command whose output carries its own error prefix is not a log.
@@ -37,7 +40,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import worktracklib as wikilib  # noqa: E402
 
 WRITE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
-SEGMENT = re.compile(r"\s*(?:&&|\|\||;|\||\n)\s*")
 GIT_VALUE_FLAGS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path"}
 NOT_WORK_MARKERS = ("nothing to commit", "nothing added to commit")
 INTERPRETERS = {"bash", "sh", "zsh", "python3", "python"}
@@ -54,19 +56,115 @@ def resolve(path, cur):
     return os.path.realpath(path if os.path.isabs(path) else os.path.join(cur, path))
 
 
-def segments(cmd):
-    for seg in SEGMENT.split(cmd):
-        seg = seg.strip()
-        if not seg:
+HEREDOC = re.compile(r"<<(-?)[ \t]*(?:'([^'\n]*)'|\"([^\"\n]*)\"|([^\s;&|<>()]+))")
+
+
+def split_shell(cmd):
+    """[(text, body)]: the command's segments split on unquoted &&, ||, ;, | and newlines,
+    with each heredoc's body taken out of the text and returned as body."""
+    out, cur, body, pending = [], [], [], []
+    quote, i, n = None, 0, len(cmd)
+
+    def flush():
+        text = "".join(cur).strip()
+        if text:
+            out.append((text, "\n".join(body)))
+        cur.clear()
+        body.clear()
+
+    while i < n:
+        ch = cmd[i]
+        if quote:
+            cur.append(ch)
+            if ch == "\\" and quote == '"' and i + 1 < n:
+                cur.append(cmd[i + 1])
+                i += 1
+            elif ch == quote:
+                quote = None
+            i += 1
             continue
+        if ch in "'\"":
+            quote = ch
+        elif ch == "\\" and i + 1 < n:
+            cur.append(ch + cmd[i + 1])
+            i += 2
+            continue
+        elif ch == "#" and (not cur or cur[-1][-1:].isspace()):
+            while i < n and cmd[i] != "\n":
+                i += 1
+            continue
+        elif cmd.startswith("<<", i) and not cmd.startswith("<<<", i):
+            m = HEREDOC.match(cmd, i)
+            if m:
+                pending.append((m.group(2) or m.group(3) or m.group(4), m.group(1) == "-"))
+                cur.append(m.group(0))
+                i = m.end()
+                continue
+        elif ch == "\n":
+            lines = cmd[i + 1:].split("\n")
+            used = 0
+            for delim, tabs in pending:
+                taken = []
+                while used < len(lines):
+                    line = lines[used]
+                    used += 1
+                    if (line.lstrip("\t") if tabs else line) == delim:
+                        break
+                    taken.append(line)
+                body.append("\n".join(taken))
+            if pending:
+                i += 1 + sum(len(x) + 1 for x in lines[:used])
+                pending.clear()
+                flush()
+                continue
+            flush()
+            i += 1
+            continue
+        elif ch in ";|&" and (ch != "&" or cmd.startswith("&&", i)):
+            if ch == "|" and i > 0 and cmd[i - 1] == ">":
+                cur.append(ch)
+                i += 1
+                continue
+            flush()
+            i += 2 if cmd.startswith(("&&", "||"), i) else 1
+            continue
+        cur.append(ch)
+        i += 1
+    flush()
+    return out
+
+
+def segments(cmd):
+    """(tokens, text, heredoc body) for each segment of a shell command."""
+    for text, body in split_shell(cmd):
         try:
-            toks = shlex.split(seg)
+            toks = shlex.split(text)
         except ValueError:
-            toks = seg.split()
+            toks = text.split()
         while toks and (ASSIGN.match(toks[0]) or toks[0] == "env" and len(toks) > 1):
             toks = toks[1:]          # VAR=value git commit, env VAR=value git commit
         if toks:
-            yield toks
+            yield toks, text, body
+
+
+SCRIPT_RUNNERS = INTERPRETERS | {"perl", "ruby", "node"}
+WRITERS = {"tee", "mv", "cp", "install", "dd"}
+
+
+def page_write(toks, text, body, rel):
+    """True when this segment's own command writes `rel`: a redirect to it, an in-place
+    editor or copy naming it, or an interpreter whose script (heredoc or argument) writes it
+    and names it as a whole string literal (a markdown link to it inside text is not a path)."""
+    if re.search(r">>?\s*['\"]?[^\s'\"]*" + re.escape(rel), text):
+        return True
+    name = os.path.splitext(os.path.basename(toks[0]))[0]
+    if name in WRITERS or name == "sed" and any(t == "-i" or t.startswith("-i") for t in toks[1:]):
+        return rel in text
+    if name in SCRIPT_RUNNERS:
+        script = body + "\n" + text
+        return bool(re.search(r"['\"][^'\"\s]*" + re.escape(rel) + r"['\"]", script)) \
+            and wikilib.bash_writes(script, rel)
+    return False
 
 
 def is_git(tok):
@@ -115,7 +213,7 @@ def matches(entry, toks):
 def classify_bash(cmd, cwd, kb_real, conf, text, interrupted):
     cur = os.path.realpath(cwd or os.getcwd())
     events = []
-    for toks in segments(cmd):
+    for toks, seg, body in segments(cmd):
         if toks[0] in ("cd", "pushd"):
             cur = resolve(toks[1], cur) if len(toks) > 1 else os.path.expanduser("~")
             continue
@@ -127,8 +225,8 @@ def classify_bash(cmd, cwd, kb_real, conf, text, interrupted):
                 continue
             events.append(("log", " ".join(toks)[:120]))
             continue
-        for tok in sorted(set(re.findall(r"[\w./~-]*initiatives/[\w.-]+\.md", " ".join(toks)))):
-            if os.path.basename(tok) != "index.md" and wikilib.bash_writes(" ".join(toks), tok):
+        for tok in sorted(set(re.findall(r"[\w./~-]*initiatives/[\w.-]+\.md", seg + "\n" + body))):
+            if os.path.basename(tok) != "index.md" and page_write(toks, seg, body, tok):
                 events.append(("log", tok))
                 break
         else:
