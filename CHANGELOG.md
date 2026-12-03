@@ -50,6 +50,19 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
   and after a gate refusal in the conversion it commits under the conversion's subject. Only
   the engine's own generated sections (closed) are exempt in STATE/AGENTS.md; a list setting may
   gain entries. `vendor-check` and `worktrack` hash CRLF as LF like `wiki-vendor`.
+- **Migration hardening, third review.** The conversion turned a structured `synthesized_from`
+  entry (a path with a note under it) into one `resource`, dropping the rest, and verify, which
+  compared against the conversion, could not see it. Such a page is now left for a person, and
+  verify separately requires every value under a renamed key to survive. apply's stopped-at-gate
+  marker names its step, base and branch, is written before each step and cleared when apply
+  finishes; `start` clears an abandoned run's marker, so it cannot let a foreign change in or
+  skip the engine refresh. Verify relinks only inside markdown links, fails a file it cannot
+  read, and reads the OKF actor from the committed config. Every git a script starts now runs
+  with `core.quotePath=false` (set once in `wikilib`), and `wiki-commit` decodes git output as
+  UTF-8, so a non-ASCII page is no longer left staged in reverse after a commit.
+- **Tests: `42-auto-commit-contract`** pins the Stop/SessionEnd hook's contract (another
+  session's staging untouched, Codex exits, `session-end.log`, stale-lock takeover, lock release
+  on a block, relative invocation).
 - **Fix: a stale `.push-failed` breadcrumb stayed after the owner pushed by hand;** it is cleared
   when nothing is ahead. `auto-commit.sh` invoked by a relative path silently did nothing.
 - **Fix: on Windows (`core.autocrlf`), a CRLF checkout of the engine looked locally edited.**
