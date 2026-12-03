@@ -143,4 +143,20 @@ assert "the archive is restored" "$a0" "$(cat "$EW/archive/$(date +%Y-%m).md")"
 assert "another session's journal line survives" "1" "$(grep -c 'other session line' "$EW/journal/$today.md")"
 assert "this run's journal line is gone" "1" "$(grep -c 'archived 1' "$EW/journal/$today.md")"
 
+echo "--- the board in a commit comes from what is committed, not another session's working tree ---"
+mki() { printf -- '---\ntype: initiative\ntitle: %s\nassignment_kind: self\nassignment_status: active\nnext: %s\nwaiting_on: none\n---\nBody.\n' "$1" "$2" > "$EW/initiatives/$1.md"; printf -- '- [%s](%s.md)\n' "$1" "$1" >> "$EW/initiatives/index.md"; }
+mki alpha "alpha committed step"; mki beta "beta committed step"
+(cd "$EW" && python3 bin/wiki-commit -m "two initiatives" --all >/dev/null 2>&1)
+sed -i.bak 's/alpha committed step/alpha DRAFT step/' "$EW/initiatives/alpha.md"; rm -f "$EW/initiatives/alpha.md.bak"
+printf '\nProse another session is writing.\n' >> "$EW/STATE.md"
+sed -i.bak 's/beta committed step/beta new step/' "$EW/initiatives/beta.md"; rm -f "$EW/initiatives/beta.md.bak"
+(cd "$EW" && python3 bin/wiki-commit -m "beta only" initiatives/beta.md >/dev/null 2>&1); rc=$?
+assert "a commit naming only beta succeeds" "0" "$rc"
+head_state=$(git -C "$EW" show HEAD:STATE.md)
+assert_contains "the committed board has beta's new step" "beta new step" "$head_state"
+assert "and not alpha's uncommitted draft" "0" "$(printf '%s\n' "$head_state" | grep -c 'alpha DRAFT')"
+assert "nor the other session's prose" "0" "$(printf '%s\n' "$head_state" | grep -c 'Prose another session')"
+assert "the other session's prose stays in the working tree" "1" "$(grep -c 'Prose another session' "$EW/STATE.md")"
+assert "alpha's draft stays uncommitted" " M initiatives/alpha.md" "$(git -C "$EW" status --porcelain -- initiatives/alpha.md)"
+
 finish

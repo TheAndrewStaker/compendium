@@ -26,7 +26,9 @@ Any step may carry "if_exists": "<wiki-relative path>" to run only when that pat
 
 Phases and what the runner does with each step:
   pre-commit-generate  stdout passes through; stderr dropped unless "stderr": "show";
-                       "stream": "stderr" sends stdout to stderr; "outputs" are staged
+                       "stream": "stderr" sends stdout to stderr; "outputs" are staged;
+                       "index": true runs it with WIKI_CHECK_INDEX=1 (read the index being
+                       committed) and leaves staging its outputs to the step
   check                stdout must end with "EXT <name> fail=<n> warn=<n> [counter=<n>...]";
                        detail lines and that line are printed; a crash, a missing line, an
                        unsupported api or a missing script FAILS CLOSED (exit 2)
@@ -361,13 +363,15 @@ def run_phase(phase, kb, repo="", stage=True):
                 continue
             if phase == "pre-commit-generate":
                 stream = sys.stderr if step.get("stream") == "stderr" else sys.stdout
-                r = subprocess.run(cmd, cwd=kb, env=env, capture_output=True, text=True,
-                                   encoding="utf-8", errors="replace")
+                # "index": the step reads the index being committed and stages its own outputs.
+                own = bool(step.get("index")) and stage
+                r = subprocess.run(cmd, cwd=kb, env=dict(env, WIKI_CHECK_INDEX="1") if own else env,
+                                   capture_output=True, text=True, encoding="utf-8", errors="replace")
                 if r.stdout:
                     stream.write(r.stdout)
                 if step.get("stderr") == "show" and r.stderr:
                     sys.stderr.write(r.stderr)
-                for o in (step.get("outputs") or []) if stage else []:
+                for o in (step.get("outputs") or []) if stage and not own else []:
                     rel = expand(o, ctx, cfg)
                     rel = posixpath.normpath(rel) if rel else ""
                     if rel and not rel.startswith(("/", "..")) and os.path.exists(os.path.join(kb, rel)):

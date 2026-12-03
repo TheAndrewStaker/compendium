@@ -23,6 +23,7 @@ import datetime
 import glob
 import os
 import re
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -413,21 +414,57 @@ def build(kb, repo=None):
     return board, pointer
 
 
+BLOCK = re.compile(r"<!-- board:begin[^\n]*-->.*?" + re.escape(END), re.S)
+STAMP = re.compile(r"\(generated \d{4}-\d\d-\d\d \d\d:\d\d")
+
+
+def with_board(text, board):
+    """text with its board block replaced (its own begin line kept), or None without markers."""
+    m = BLOCK.search(text)
+    if not m:
+        return None
+    first = m.group(0).split("\n", 1)[0]
+    block = first + board[len(BEGIN):] if board.startswith(BEGIN) else board
+    return text[:m.start()] + block + text[m.end():]
+
+
+def git(kb, *args, data=None):
+    return subprocess.run(["git", *args], cwd=kb, input=data, capture_output=True)
+
+
 def write_state(kb, board):
+    """Replace the board block in STATE.md. At the commit gate (WIKI_CHECK_INDEX=1) the block is
+    built from the index being committed and written into that index; the working tree gets the
+    same block, and nothing else in it (another session's edits there stay unstaged)."""
     path = os.path.join(kb, "STATE.md")
+    index_mode = os.environ.get("WIKI_CHECK_INDEX") == "1"
     text = wikilib.read(kb, "STATE.md")
     if not text:
         return False
-    pattern = re.compile(re.escape(BEGIN) + r".*?" + re.escape(END), re.S)
-    if not pattern.search(text):
+    new_text = with_board(text, board)
+    if new_text is None:
         print(f"board.py: no {BEGIN} .. {END} markers in STATE.md; nothing written", file=sys.stderr)
         return False
-    new_text = pattern.sub(lambda _: board.replace("\\", "\\\\"), text, count=1)
-    stamp = re.compile(r"\(generated \d{4}-\d\d-\d\d \d\d:\d\d")
-    if stamp.sub("", new_text) == stamp.sub("", text):
+    if STAMP.sub("", new_text) == STAMP.sub("", text):
         return False
-    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+    if index_mode:
+        sha = git(kb, "hash-object", "-w", "--stdin", data=new_text.encode("utf-8")).stdout.decode().strip()
+        if not sha or git(kb, "update-index", "--cacheinfo", f"100644,{sha},STATE.md").returncode != 0:
+            print("board.py: could not stage STATE.md", file=sys.stderr)
+            return False
+        try:
+            with open(path, encoding="utf-8", newline="") as fh:
+                tree = fh.read()
+        except OSError:
+            return True
+        tree_new = with_board(tree, board)
+        if tree_new is None or tree_new == tree:
+            return True
+        new_text = tree_new
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(new_text)
+    os.replace(tmp, path)
     return True
 
 

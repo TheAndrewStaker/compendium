@@ -7,7 +7,7 @@
   "fail_message": "initiative schema violations -- see INIT-FAIL lines above",
   "phases": {
     "pre-commit-generate": [
-      {"run": "board.py {root} --write", "outputs": ["STATE.md"]}
+      {"run": "board.py {root} --write", "outputs": ["STATE.md"], "index": true}
     ],
     "check": [
       {"run": "initiative-check.py {root}"}
