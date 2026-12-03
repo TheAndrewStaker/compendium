@@ -51,11 +51,11 @@ def version():
 
 
 def sha(path):
-    h = hashlib.sha256()
+    """Content hash with CRLF read as LF: a checkout under Windows core.autocrlf (a wiki
+    without the template's .gitattributes, or a fresh worktree of one) is not a local edit,
+    and judging it one keeps retired engine files the refresh should remove."""
     with open(path, "rb") as fh:
-        for chunk in iter(lambda: fh.read(65536), b""):
-            h.update(chunk)
-    return h.hexdigest()
+        return hashlib.sha256(fh.read().replace(b"\r\n", b"\n")).hexdigest()
 
 
 def vendored_set():
@@ -161,7 +161,10 @@ def main():
     for rel, p in new_set:
         dst = os.path.join(kb, rel)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
-        shutil.copy2(p, dst)
+        # Leave a file whose content already matches (line endings aside): rewriting it only
+        # churns its stat, and under core.autocrlf git then lists it as modified with no diff.
+        if not (os.path.isfile(dst) and sha(dst) == sha(p)):
+            shutil.copy2(p, dst)
     removed = cleanup(kb, old, {rel for rel, _ in new_set})
     with open(os.path.join(kb, "hooks", "VENDOR.manifest"), "w", encoding="utf-8",
               newline="\n") as fh:

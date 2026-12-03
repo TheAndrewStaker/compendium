@@ -1,32 +1,39 @@
 #!/usr/bin/env python3
-"""wiki-migrate — bring a wiki on any earlier engine up to this one, on a branch, and prove
-nothing was lost.
+"""wiki-migrate — bring a wiki on any earlier engine up to this one, on a branch, and check
+that nothing was lost.
 
     wiki-migrate check  WIKI   read-only: engine era, pages, legacy fields, unparseable YAML,
                                work-tracking use, and what `apply` will do (prints counts and
                                labels only: no titles, paths of pages, or page text)
     wiki-migrate start  WIKI [--worktree [DIR]]
-                               on a clean tree: create branch migrate/<date>, record the base.
-                               With --worktree, the branch is checked out in a new linked
-                               worktree (default: a sibling of WIKI) and WIKI's own checkout
-                               is left alone; run apply and verify on the DIR it prints
-    wiki-migrate apply  WIKI   refresh the engine (wiki-vendor --install), then convert the
-                               frontmatter to OKF v0.3 names; one commit each, through the gate
+                               on a clean tree: create branch migrate/<date>, record the base
+                               and the branch. With --worktree, the branch is checked out in a
+                               new linked worktree (default: a sibling of WIKI) and WIKI's own
+                               checkout is left alone; run apply and verify on the DIR it prints
+    wiki-migrate apply  WIKI   on that branch only: refresh the engine (wiki-vendor --install),
+                               then convert the frontmatter to OKF v0.3 names; one commit each,
+                               through the gate. After a gate refusal, fix what it names and
+                               run apply again (it commits the fix itself; do not commit by hand)
     wiki-migrate verify WIKI [--base REF]
                                compare the base with HEAD and write a report (exit 1 on a FAIL)
 
 `apply` exits 3 when the wiki uses a feature that moved to an add-on and is not set up yet
 (check names it and the fix): set it up on the same branch, then `apply` again.
-Nothing is merged: the owner reads the report and merges the branch (or deletes it).
+Nothing is merged: the owner reads the report and merges the branch (fast-forward, never a
+squash: the migration's commits are recognised by their subjects) or deletes it.
 
 verify checks, each PASS or FAIL:
-  bodies      every page's text below the frontmatter is byte-identical (landmark files the
-              setup steps edit, AGENTS.md and STATE.md, and a link repointed to an engine file
-              the upgrade moved, are listed, not judged)
-  frontmatter every key survives; only timestamp/reviewed/synthesized_from are renamed, to
-              generated/verified/sources, with the same dates and the same source list
-  pages       no page was added or removed outside hooks/, bin/ and .wiki/
-  lint        this engine's lint counters on the base and on HEAD, both read with HEAD's
+  bodies      every page's text below the frontmatter is identical (line endings aside),
+              except a link repointed to an engine file the upgrade moved (listed); the root
+              AGENTS.md and STATE.md, which setup edits, must keep every line they had outside
+              generated sections
+  frontmatter every key and every value survives; only timestamp/reviewed/synthesized_from
+              are renamed, to generated/verified/sources, with the same dates and sources
+  pages       no page was removed (added ones are listed)
+  files       every other tracked file outside hooks/, bin/ and .wiki/ is unchanged, except
+              wiki.config.json (each earlier setting keeps its value; new ones are listed)
+              and .gitignore / .gitattributes (each earlier line kept)
+  lint        this engine's full lint on the base and on HEAD, both read with HEAD's
               wiki.config.json: no counter rises (the rest are listed)
   gate        in a scratch clone of HEAD, a commit adding a broken link is refused and a
               clean commit goes through
@@ -34,6 +41,7 @@ verify checks, each PASS or FAIL:
   timing      full lint wall time on HEAD (reported; FAIL only past --max-lint-seconds)
 """
 import argparse
+import collections
 import datetime
 import importlib.util
 import json
@@ -52,10 +60,14 @@ import wikilib  # noqa: E402
 
 FM = re.compile(r"\A---\n(.*?)\n---\n?", re.S)
 ENGINE_DIRS = ("hooks/", "bin/", ".wiki/")
-LANDMARKS = {"AGENTS.md", "STATE.md"}          # setup inserts marked sections into these
+LANDMARKS = {"AGENTS.md", "STATE.md"}          # at the wiki root; setup inserts sections in them
+LINE_FILES = {".gitignore", ".gitattributes"}    # setup appends lines to these
 HARD = ("broken-links", "unresolved", "bad-yaml")  # lint summary counters that fail a commit
 NOT_COMPARED = ("vendor", "external")             # the engine itself changed; network-dependent
-RECORD = "compendium-migrate"                    # in the git dir: base sha, then the report
+RECORD = "compendium-migrate"                    # in the git dir: base sha and branch; the report
+RENAMED = set(wikilib.LEGACY_KEYS) | set(wikilib.LEGACY_KEYS.values())
+OKF_SUBJECT = "Migrate: frontmatter to OKF"      # both subjects match wikilib.MIGRATE_COMMIT_RE
+ENGINE_SUBJECT = "Migrate: refresh the vendored engine (wiki-migrate apply)"
 
 
 def sh(*cmd, cwd=None, check=False):
@@ -101,6 +113,57 @@ def keys(fm):
     return [k for k in re.findall(r"^([A-Za-z_][\w-]*):", fm, re.M)]
 
 
+def others(files):
+    return [f for f in files if not f.endswith(".md") and not f.startswith(ENGINE_DIRS)]
+
+
+def blob(kb, ref, rel):
+    r = sh("git", "rev-parse", "-q", "--verify", f"{ref}:{rel}", cwd=kb)
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def blocks(fm):
+    """{key: value} for each top-level key: a one-line value unquoted the way the wiki reads
+    it (so re-quoting the same string is no change), a block value as its indented lines."""
+    out, key, first, lines = {}, None, "", []
+    for line in fm.split("\n") + ["__end__:"]:
+        m = re.match(r"^([A-Za-z_][\w-]*):(.*)$", line)
+        if m:
+            if key is not None:
+                rest = tuple(ln.rstrip() for ln in lines if ln.strip())
+                out[key] = wikilib._unquote(first) if not rest else (first.strip(), rest)
+            key, first, lines = m.group(1), m.group(2), []
+        elif key is not None:
+            lines.append(line)
+    return out
+
+
+def record(kb):
+    """(base sha, branch) from start; a record from an earlier version holds only the base."""
+    p = os.path.join(git_dir(kb), RECORD)
+    if not os.path.isfile(p):
+        return None, None
+    parts = open(p, encoding="utf-8").read().split()
+    return (parts[0] if parts else None), (parts[1] if len(parts) > 1 else None)
+
+
+def branch(kb):
+    return sh("git", "rev-parse", "--abbrev-ref", "HEAD", cwd=kb).stdout.strip()
+
+
+def parses(text):
+    """False when PyYAML is installed and rejects the frontmatter; True otherwise."""
+    try:
+        import yaml
+    except ImportError:
+        return True
+    fm = split(text.replace("\r\n", "\n"))[0]
+    try:
+        return not fm or isinstance(yaml.safe_load(fm), dict)
+    except yaml.YAMLError:
+        return False
+
+
 # ---------------------------------------------------------------- check
 def engine_era(kb):
     man = os.path.join(kb, "hooks", "VENDOR.manifest")
@@ -134,22 +197,15 @@ def extensions_needed(kb):
 
 def yaml_failures(kb, files):
     try:
-        import yaml
+        import yaml  # noqa: F401
     except ImportError:
         return None
     bad = 0
     for rel in files:
         try:
-            fm, _ = split(open(os.path.join(kb, rel), encoding="utf-8").read().replace("\r\n", "\n"))
+            bad += not parses(open(os.path.join(kb, rel), encoding="utf-8").read())
         except OSError:
             continue
-        if not fm:
-            continue
-        try:
-            ok = isinstance(yaml.safe_load(fm), dict)
-        except yaml.YAMLError:
-            ok = False
-        bad += not ok
     return bad
 
 
@@ -183,7 +239,8 @@ def cmd_check(kb):
     print("plan: " + " -> ".join(steps))
     if bad:
         print(f"note: {bad} page(s) will be reported by lint as YAML-PARSE and skipped by the export "
-              "until fixed; editing one makes its commit fail until it parses")
+              "until fixed; if apply converts one the gate refuses it until it parses: apply names "
+              "it, you fix it, apply again")
     return 0
 
 
@@ -209,24 +266,26 @@ def cmd_start(kb, worktree=None):
         print("wiki-migrate: the working tree has uncommitted changes; commit them first", file=sys.stderr)
         return 1
     base = sh("git", "rev-parse", "HEAD", cwd=kb, check=True).stdout.strip()
-    name = branch = f"migrate/{datetime.date.today().isoformat()}"
+    name = br = f"migrate/{datetime.date.today().isoformat()}"
     n = 2
-    while sh("git", "rev-parse", "--verify", "-q", branch, cwd=kb).returncode == 0:
-        branch, n = f"{name}-{n}", n + 1
+    while sh("git", "rev-parse", "--verify", "-q", br, cwd=kb).returncode == 0:
+        br, n = f"{name}-{n}", n + 1
     if worktree is None:
-        sh("git", "checkout", "-q", "-b", branch, cwd=kb, check=True)
+        sh("git", "checkout", "-q", "-b", br, cwd=kb, check=True)
         where = kb
     else:
         where = os.path.abspath(os.path.expanduser(worktree or os.path.join(
-            os.path.dirname(kb), os.path.basename(kb) + "-" + branch.replace("/", "-"))))
+            os.path.dirname(kb), os.path.basename(kb) + "-" + br.replace("/", "-"))))
         if os.path.exists(where):
             print(f"wiki-migrate: {where} already exists; pass --worktree <new dir>", file=sys.stderr)
             return 1
-        sh("git", "worktree", "add", "-q", "-b", branch, where, "HEAD", cwd=kb, check=True)
+        sh("git", "worktree", "add", "-q", "-b", br, where, "HEAD", cwd=kb, check=True)
         use_own_hooks(where)
     with open(os.path.join(git_dir(where), RECORD), "w", encoding="utf-8") as fh:
-        fh.write(base + "\n")
-    print(f"MIGRATE branch={branch} base={base[:12]}" + (f" dir={where}" if where != kb else ""))
+        fh.write(f"{base}\n{br}\n")
+    # Forward slashes: the path is pasted into Git Bash commands, where C:\... needs quoting.
+    print(f"MIGRATE branch={br} base={base[:12]}"
+          + (f" dir={where.replace(os.sep, '/')}" if where != kb else ""))
     return 0
 
 
@@ -236,25 +295,33 @@ def commit(kb, message):
         return "nothing to commit"
     r = py(os.path.join(kb, "bin", "wiki-commit"), "--root", kb, "-m", message, "--all", cwd=kb)
     if r.returncode != 0:
-        raise RuntimeError("the commit gate refused the commit. The changes are left in place: fix "
-                           "what the gate names, commit (`bin/wiki-commit -m <message> --all`), "
-                           "then run apply again.\n" + (r.stdout + r.stderr).strip()[-3000:])
+        raise RuntimeError("the commit failed; the changes are left in place. If the output below "
+                           "is the commit gate, fix only what it names, then run apply again (it "
+                           "commits the fix itself under the migration's subject: do not commit by "
+                           "hand).\n" + (r.stdout + r.stderr).strip()[-3000:])
     return sh("git", "rev-parse", "--short", "HEAD", cwd=kb).stdout.strip()
 
 
 def cmd_apply(kb):
-    if not os.path.isfile(os.path.join(git_dir(kb), RECORD)):
+    base, br = record(kb)
+    if not base:
         print("wiki-migrate: run `wiki-migrate start` first (it records the base to verify against)",
               file=sys.stderr)
         return 1
-    dirty = sh("git", "status", "--porcelain", cwd=kb).stdout.strip()
-    if dirty:
-        # Each step is its own commit so verify (and a reader of the log) can tell them apart;
-        # leftovers from an earlier run would land in the wrong one.
-        print("wiki-migrate: uncommitted changes. If an earlier apply stopped at the gate, fix "
-              "what it named and commit (`bin/wiki-commit -m <message> --all`), then apply again: finished "
-              "steps are skipped.", file=sys.stderr)
+    if not br and branch(kb).startswith("migrate/"):
+        br = branch(kb)     # a record from an earlier wiki-migrate holds only the base
+    if not br or branch(kb) != br:
+        print(f"wiki-migrate: apply runs only on the migration branch "
+              f"({br or 'unknown: run start again'}); this checkout is on {branch(kb)}", file=sys.stderr)
         return 1
+    done = sh("git", "log", "--format=%s", f"{base}..HEAD", cwd=kb).stdout.splitlines()
+    if any(s.startswith(OKF_SUBJECT) for s in done):
+        print("wiki-migrate: already applied on this branch; run verify", file=sys.stderr)
+        return 1
+    # A dirty tree here is this migration's own: start required a clean one and apply has not
+    # finished, so it is an earlier apply stopped at the gate plus the owner's fix of what it
+    # named. It goes into the next commit under the migration's subject: a commit under any
+    # other subject would count as an edit to every converted page (drift, last-commit checks).
     r = py(os.path.join(BIN, "wiki-vendor"), "--install", kb)
     print(r.stdout.strip())
     if r.returncode == 3:
@@ -266,12 +333,16 @@ def cmd_apply(kb):
         print(r.stderr.strip(), file=sys.stderr)
         return 1
     use_own_hooks(kb)
-    print(f"COMMIT engine {commit(kb, 'Migrate: refresh the vendored engine (wiki-migrate apply)')}")
+    print(f"COMMIT engine {commit(kb, ENGINE_SUBJECT)}")
     spec = importlib.util.spec_from_file_location("lint_fix", os.path.join(HOOKS, "lint-fix.py"))
     lint_fix = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(lint_fix)
-    n = lint_fix.okf_migrate(kb, False)     # frontmatter only; never the index or stamp fixes
-    print(f"COMMIT okf {commit(kb, f'Migrate: frontmatter to OKF v0.3 field names ({n} pages)')}")
+    try:
+        n = lint_fix.okf_migrate(kb, False)     # frontmatter only; never the index or stamp fixes
+    except Exception as e:  # noqa: BLE001 -- name it; the conversion is idempotent
+        raise RuntimeError(f"the frontmatter conversion stopped partway ({type(e).__name__}: {e}); "
+                           "pages converted so far are left in place. Run apply again to finish.")
+    print(f"COMMIT okf {commit(kb, f'{OKF_SUBJECT} v0.3 field names ({n} pages)')}")
     return 0
 
 
@@ -285,9 +356,12 @@ def snapshot(kb, ref, dest):
 
 def counters(root):
     """Every counter on the full lint's summary line (core and advisory checks alike), so a
-    migration that moves any of them, drift included, shows in the report."""
+    migration that moves any of them, drift included, shows in the report. None when lint
+    printed no summary: a lint that did not run must not read as one that found nothing."""
     out = py(os.path.join(HOOKS, "lint.py"), root, cwd=root).stdout
     line = re.sub(r"\x1b\[[0-9;]*m", "", next((l for l in out.splitlines() if "== summary ==" in l), ""))
+    if not line:
+        return None
     return {k: int(v) for k, v in re.findall(r"([\w-]+):(\d+)(?![\d/])", line) if k not in NOT_COMPARED}
 
 
@@ -303,9 +377,23 @@ def moved_engine_files(kb, base):
             if f not in now and os.path.basename(f) in ext}
 
 
+def unmarked(body):
+    """Non-blank lines outside generated sections (<!-- x:begin ... --> to <!-- x:end -->)."""
+    out, inside = [], False
+    for line in body.split("\n"):
+        if re.match(r"\s*<!--\s*[\w-]+:begin\b", line):
+            inside = True
+        elif re.match(r"\s*<!--\s*[\w-]+:end\b", line):
+            inside = False
+        elif not inside and line.strip():
+            out.append(line)
+    return out
+
+
 def check_bodies(kb, base, files):
-    """Bodies must be byte-identical, except a reference to an engine file the upgrade moved,
-    repointed to its new path (listed as `relinked`, not judged)."""
+    """Bodies must be identical, except a reference to an engine file the upgrade moved,
+    repointed to its new path (listed as `relinked`), and the root landmarks, which setup edits:
+    those must keep every line they had outside generated sections."""
     bad, landmark, relinked = [], [], []
     moved = moved_engine_files(kb, base)
     for rel in files:
@@ -315,8 +403,12 @@ def check_bodies(kb, base, files):
         ba, bb = split(a)[1], split(b)[1]
         if ba == bb:
             continue
-        if os.path.basename(rel) in LANDMARKS:
-            landmark.append(rel)
+        if rel in LANDMARKS:
+            lost = collections.Counter(unmarked(ba)) - collections.Counter(unmarked(bb))
+            if lost:
+                bad.append(f"{rel}: {sum(lost.values())} line(s) removed")
+            else:
+                landmark.append(rel)
             continue
         for old, new in moved.items():
             ba = ba.replace(old, new)
@@ -334,12 +426,50 @@ def check_frontmatter(kb, base, files):
         want = {wikilib.LEGACY_KEYS.get(k, k) for k in keys(fa)}
         if want != set(keys(fb)):
             bad.append(f"{rel}: keys {sorted(want ^ set(keys(fb)))}")
+            continue
+        va, vb = blocks(fa), blocks(fb)
+        changed = sorted(k for k in va if k not in RENAMED and va[k] != vb.get(k))
+        if changed:
+            bad.append(f"{rel}: value of {', '.join(changed)} changed")
         elif wikilib.changed_on(fa) != wikilib.changed_on(fb) or \
                 wikilib.verified_on(fa) != wikilib.verified_on(fb):
             bad.append(f"{rel}: dates changed")
         elif wikilib.fm_sources(fa) != wikilib.fm_sources(fb):
             bad.append(f"{rel}: sources {len(wikilib.fm_sources(fa))} -> {len(wikilib.fm_sources(fb))}")
     return bad
+
+
+def check_files(kb, base):
+    """Tracked files that are not pages and not the engine: unchanged, with two exceptions setup
+    is allowed: settings added to wiki.config.json, and lines added to .gitignore/.gitattributes."""
+    bad, added = [], []
+    head = set(others(tracked(kb)))
+    before = others(tracked(kb, base))
+    for rel in before:
+        if rel not in head:
+            bad.append(f"removed {rel}")
+        elif blob(kb, base, rel) == blob(kb, "HEAD", rel):
+            continue
+        elif rel == "wiki.config.json":
+            try:
+                ca, cb = json.loads(show(kb, base, rel)), json.loads(show(kb, "HEAD", rel))
+            except (TypeError, ValueError):
+                bad.append(f"{rel}: not valid JSON on one side")
+                continue
+            for k in ca:
+                if k not in cb:
+                    bad.append(f"{rel}: setting {k} removed")
+                elif ca[k] != cb[k]:
+                    bad.append(f"{rel}: setting {k} changed")
+            added += [f"{rel}: setting {k} added" for k in cb if k not in ca]
+        elif rel in LINE_FILES:
+            lost = collections.Counter(show(kb, base, rel).split("\n")) - \
+                collections.Counter(show(kb, "HEAD", rel).split("\n"))
+            if any(l.strip() for l in lost):
+                bad.append(f"{rel}: {sum(lost.values())} line(s) removed")
+        else:
+            bad.append(f"changed {rel}")
+    return bad, added, len(before)
 
 
 def check_gate(head_dir):
@@ -349,10 +479,11 @@ def check_gate(head_dir):
     sh("git", "config", "core.hooksPath", "hooks", cwd=head_dir)
     target = None
     for rel in pages(tracked(head_dir)):
-        if os.path.basename(rel) in LANDMARKS | {"index.md", "KNOWLEDGE.md", "ROADMAP.md"}:
+        if rel in LANDMARKS or os.path.basename(rel) in {"index.md", "KNOWLEDGE.md", "ROADMAP.md"}:
             continue
         text = open(os.path.join(head_dir, rel), encoding="utf-8").read()
-        if re.search(r"^type:\s*\S", split(text.replace("\r\n", "\n"))[0], re.M):
+        # A page whose YAML does not parse would make the clean edit fail for its own reason.
+        if re.search(r"^type:\s*\S", split(text.replace("\r\n", "\n"))[0], re.M) and parses(text):
             target = rel
             break
     if not target:
@@ -373,12 +504,12 @@ def check_gate(head_dir):
 
 
 def cmd_verify(kb, base, max_lint):
-    record = os.path.join(git_dir(kb), RECORD)
+    rec = os.path.join(git_dir(kb), RECORD)
     if not base:
-        if not os.path.isfile(record):
+        base = record(kb)[0]
+        if not base:
             print("wiki-migrate: no recorded base; pass --base <ref>", file=sys.stderr)
             return 1
-        base = open(record, encoding="utf-8").read().split()[0]
     base_files, head_files = set(pages(tracked(kb, base))), set(pages(tracked(kb)))
     both = sorted(base_files & head_files)
     rows, details = [], []
@@ -391,17 +522,20 @@ def cmd_verify(kb, base, max_lint):
 
     bad, landmark, relinked = check_bodies(kb, base, both)
     row("bodies", not bad, f"{len(both) - len(bad) - len(landmark) - len(relinked)} of {len(both)} "
-        "pages byte-identical"
-        + (f"; {len(landmark)} landmark file(s) edited by setup: {', '.join(landmark)}" if landmark else "")
+        "pages identical"
+        + (f"; {', '.join(landmark)} gained setup's sections and kept every line" if landmark else "")
         + (f"; {len(relinked)} page(s) differ only by a link to a moved engine file: "
            f"{', '.join(relinked)}" if relinked else ""),
         bad)
     fmbad = check_frontmatter(kb, base, both)
     row("frontmatter", not fmbad, f"{len(both) - len(fmbad)} of {len(both)} pages keep every key, "
-        "date and source", fmbad)
+        "value, date and source", fmbad)
     gone, new = sorted(base_files - head_files), sorted(head_files - base_files)
     row("pages", not gone, f"{len(gone)} removed, {len(new)} added (setup may add index pages)",
         [f"removed {g}" for g in gone] + [f"added {n}" for n in new])
+    fbad, fadded, nfiles = check_files(kb, base)
+    row("files", not fbad, f"{nfiles - len(fbad)} of {nfiles} other files kept"
+        + (f"; {len(fadded)} setting(s) added" if fadded else ""), fbad + fadded)
     tmp = tempfile.mkdtemp(prefix="wiki-migrate-")
     try:
         bdir, hdir = os.path.join(tmp, "base"), os.path.join(tmp, "head")
@@ -414,15 +548,21 @@ def cmd_verify(kb, base, max_lint):
         t0 = time.time()
         cb, ch = counters(bdir), counters(hdir)
         lint_s = (time.time() - t0) / 2
-        # A migration changes no claim, so no counter may rise: advisory ones included (a rise
-        # in drift is how the migration commit once made 235 pages look edited). A counter the
-        # old engine did not report has no baseline and is only listed.
-        rising = [k for k in sorted(set(ch)) if (k in cb or k in HARD) and ch[k] > cb.get(k, 0)]
-        rose = [f"{k}: {cb.get(k, 0)} -> {ch[k]}" for k in rising]
-        moved = [f"{k}: {cb.get(k, '-')} -> {ch.get(k, '-')}" for k in sorted(set(cb) | set(ch))
-                 if cb.get(k) != ch.get(k) and k not in rising]
-        row("lint", not rose, "no lint counter rose" + (f"; changed: {', '.join(moved)}" if moved
-                                                                 else "; every counter equal"), rose)
+        if cb is None or ch is None:
+            row("lint", False, "lint printed no summary on "
+                + " and ".join(n for n, c in (("the base", cb), ("HEAD", ch)) if c is None))
+        else:
+            # A migration changes no claim, so no counter may rise: advisory ones included (a
+            # rise in drift is how the migration commit once made 235 pages look edited). A
+            # counter the old engine did not report has no baseline and is only listed.
+            rising = [k for k in sorted(ch) if (k in cb or k in HARD) and ch[k] > cb.get(k, 0)]
+            rose = [f"{k}: {cb.get(k, 0)} -> {ch[k]}" for k in rising]
+            moved = [f"{k}: {cb.get(k, '-')} -> {ch.get(k, '-')}" for k in sorted(set(cb) | set(ch))
+                     if cb.get(k) != ch.get(k) and k not in rising]
+            row("lint", not rose, (f"{len(rose)} counter(s) rose: {', '.join(rose)}" if rose
+                                   else "no lint counter rose")
+                + (f"; changed: {', '.join(moved)}" if moved
+                   else "; every other counter equal" if rose else "; every counter equal"), rose)
         refused, accepted, log = check_gate(hdir)
         row("gate", refused and accepted, f"broken link refused: {'yes' if refused else 'NO'}; "
             f"clean commit accepted: {'yes' if accepted else 'NO'}", [] if accepted else [log])
@@ -440,11 +580,11 @@ def cmd_verify(kb, base, max_lint):
     report = [f"# Migration report: {base[:12]} -> {head}", "", "| check | result | detail |",
               "|---|---|---|"] + [f"| {n} | {r} | {s} |" for n, r, s in rows] + [""] + details
     text = "\n".join(report) + "\n"
-    with open(record + "-report.md", "w", encoding="utf-8", newline="\n") as fh:
+    with open(rec + "-report.md", "w", encoding="utf-8", newline="\n") as fh:
         fh.write(text)
     print(text)
     fails = sum(r == "FAIL" for _, r, _ in rows)
-    print(f"VERIFY checks={len(rows)} fail={fails} report={record}-report.md")
+    print(f"VERIFY checks={len(rows)} fail={fails} report={rec}-report.md")
     return 1 if fails else 0
 
 

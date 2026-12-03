@@ -25,8 +25,8 @@ What that means in practice, and what to protect:
   pinned in `tests/vendor/okf` as an oracle: an export must pass it with 0 errors. When OKF changes,
   update the pin and let the tests show the gap; do not fork the spec.
 - **Upgrades prove themselves.** A wiki on any earlier engine upgrades on a branch and `wiki-migrate
-  verify` shows nothing was lost (page text byte-identical, every key, date and source kept, no lint
-  counter rises). A change that would make an existing wiki fail that is a breaking change.
+  verify` checks nothing was lost (page text identical apart from line endings and repointed
+  engine links; every frontmatter key and value kept; other files kept; no lint counter rises). A change that would make an existing wiki fail that is a breaking change.
 - **No agent required in the loop.** Everything deterministic runs from a shell or CI.
 
 **The work-tracking add-on applies the same idea to work: work state is data, checked like pages.**

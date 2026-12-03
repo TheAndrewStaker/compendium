@@ -29,7 +29,7 @@ items or settings such as `initiative_schema`, `log_guard` or `aims`. Until you 
 
 After steps 1–7 below (install, configure, remove the old plugin), say "migrate my wiki". The
 `migrate` skill runs `wiki-migrate check`, `start`, the work-tracking setup if needed, `apply`
-and `verify` on a branch, then shows a PASS/FAIL report: page text byte-identical, every key,
+and `verify` on a branch, then shows a PASS/FAIL report: page text identical, every key, value,
 date and source kept, lint counters, the commit gate, the OKF export, lint time. You merge the
 branch. It works from every earlier engine, including wikis set up before `VENDOR.manifest`
 existed. Steps 8–10 below are what it automates.

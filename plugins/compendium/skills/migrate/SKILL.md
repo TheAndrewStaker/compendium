@@ -2,7 +2,7 @@
 name: migrate
 description: >-
   Bring an existing wiki on an older engine (any earlier llm-wiki-plugin or compendium version)
-  up to this one on a git branch, then prove nothing was lost with a verification report the
+  up to this one on a git branch, then check nothing was lost with a verification report the
   user reads before merging. Use when session start or wiki-vendor says the engine is old,
   when work tracking "is not running", when the user says "migrate my wiki", "upgrade the
   wiki", "move my work wiki to compendium", or after installing compendium over an old wiki.
@@ -47,8 +47,10 @@ skip this step: `apply` will refuse, and the user decides on
 `M apply <dir>`: refreshes the engine, then converts frontmatter to OKF v0.3 names
 (`timestamp` → `generated`, `reviewed` → `verified`, `synthesized_from` → `sources`), one commit
 each, through the wiki's own commit gate. If the gate refuses, show the user what it named. Fix
-only what it names, commit, and run apply again; finished steps are skipped. Never use
-`--no-verify`.
+only what it names, then run apply again: it commits the fix itself under the migration's
+subject. Do not commit by hand: a commit under any other subject counts as an edit to every
+converted page, and verify's lint check then fails. Never use `--no-verify`. Apply runs only on
+the migration branch.
 
 ## 5. Verify
 `M verify <dir>` (add `--max-lint-seconds N` on a large wiki if the user wants a bound). Show
@@ -60,7 +62,8 @@ to make a check pass.
 Say: "All checks passed on branch `migrate/<date>`. To keep it:
 `git -C <wiki> merge --ff-only migrate/<date> && git -C <wiki> worktree remove <dir>`. To drop
 it: `git -C <wiki> worktree remove --force <dir> && git -C <wiki> branch -D migrate/<date>`."
-Run neither yourself. If the merge refuses because the wiki gained commits since start, drop
+Run neither yourself. Merge fast-forward only: a squash merge rewrites the migration's commits
+under a new subject, and every converted page then looks edited. If the merge refuses because the wiki gained commits since start, drop
 the branch and migrate again from step 1: the steps are deterministic and take minutes. (With
 an in-place start, `<dir>` is `<wiki>`: keep it by checking out the previous branch, then the
 same `merge --ff-only`.) The report is also saved in the worktree's git directory as

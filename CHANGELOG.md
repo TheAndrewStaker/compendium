@@ -23,13 +23,25 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ### Changed
 
-- **`migrate` skill and `wiki-migrate`: upgrade a wiki from any earlier engine and prove it.**
-  `check` (read-only, counts only), `start` (a `migrate/<date>` branch), `apply` (engine refresh,
-  then OKF field names, each committed through the gate), `verify` (page text byte-identical;
-  every key, date and source kept; lint counters; the gate refuses a broken link and accepts a
-  clean edit; the OKF export; lint time) with a PASS/FAIL report. Section 41 migrates a wiki
-  built on each of five engine eras, back to July 2026, and checks a tampered migration fails.
-  `verify` compares every counter on the full lint summary and fails if any rises.
+- **`migrate` skill and `wiki-migrate`: upgrade a wiki from any earlier engine and check it.**
+  `check` (read-only, counts only), `start` (a `migrate/<date>` branch, or `--worktree` to leave
+  the wiki's own checkout alone), `apply` (engine refresh, then OKF field names, each committed
+  through the gate), `verify` (page text identical; every frontmatter key and value kept; other
+  files kept; no lint counter rises; the gate refuses a broken link and accepts a clean edit;
+  the OKF export; lint time) with a PASS/FAIL report. Section 41 migrates a wiki built on each
+  of five engine eras, back to July 2026, and checks that a lost value, a lost STATE line, a
+  lost raw file and changed page text each fail verify.
+- **Migration hardening from review.** `verify` compared only key names, dates and sources,
+  exempted any `STATE.md`/`AGENTS.md` wholesale and ignored non-page files, so it could pass
+  after a loss; it now compares every frontmatter value, requires the root landmarks to keep
+  every line outside generated sections, adds a `files` check, and fails when lint prints no
+  summary. `apply` committed on whatever branch was checked out; it now runs only on the
+  migration branch. Recovering from a gate refusal by committing by hand made verify fail (the
+  commit was not recognised as the migration's); apply now commits the fix itself.
+- **Fix: on Windows (`core.autocrlf`), a CRLF checkout of the engine looked locally edited.**
+  `wiki-vendor` kept retired engine files it should remove and rewrote identical ones (git then
+  listed them as modified with no diff). Hashes now read CRLF as LF, and unchanged files are left
+  alone. Found running the `--worktree` test on Windows.
 - **Fix: `auto_push` pushed on every turn, even with nothing to send.** The Stop hook ran
   `git push` after each turn whenever a remote was configured: a network round trip (1.5 s
   measured) per turn for nothing. It now pushes only when HEAD is ahead of its upstream, so a

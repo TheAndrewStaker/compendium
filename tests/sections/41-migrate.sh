@@ -142,10 +142,86 @@ out=$(M verify "$w" 2>&1); rc=$?
 assert "verify exits 1" "1" "$rc"
 assert_contains "naming the bodies check" "| bodies | FAIL |" "$out"
 assert_contains "and the page" "- concepts/b.md" "$out"
-out=$(M apply "$w" 2>&1 </dev/null); printf 'x\n' >> "$w/concepts/b.md"
 out=$(M apply "$w" 2>&1); rc=$?
-assert "apply refuses a dirty tree" "1" "$rc"
-assert_contains "saying how to continue" "then apply again" "$out"
+assert "apply on a finished migration refuses" "1" "$rc"
+assert_contains "and points at verify" "already applied" "$out"
+rm -rf "$(dirname "$w")"
+
+# Helpers for the cases below: the skill's work-tracking step, and folding a change into the
+# migration's own commit (so drift, which skips that commit, cannot be what notices it).
+setup_wt() {
+  WIKI_CORE_LIB="$CORE/hooks" python3 "$WTBIN" setup --stage --root "$1" >/dev/null 2>&1
+  python3 "$CORE/bin/wiki-vendor" --install "$1" >/dev/null 2>&1
+  python3 "$WTBIN" setup --finish --root "$1" >/dev/null 2>&1
+}
+amend() { git -C "$1" commit -qa --amend --no-edit --no-verify; }
+edit() { python3 -c "import sys; p=sys.argv[1]; t=open(p,encoding='utf-8').read(); assert sys.argv[2] in t, sys.argv[2]; open(p,'w',encoding='utf-8',newline='\n').write(t.replace(sys.argv[2], sys.argv[3]))" "$@"; }
+
+echo "--- verify catches a lost value, a lost STATE line and a lost non-page file ---"
+w="$(mktemp -d)/wiki"; build pre-split "$w"
+printf 'raw text\n' > "$w/sources/t.txt"; printf '\nKeep this line.\n' >> "$w/STATE.md"
+git -C "$w" add -A; git -C "$w" commit -qm "more" --no-verify
+M start "$w" >/dev/null 2>&1; setup_wt "$w"; M apply "$w" >/dev/null 2>&1
+edit "$w/concepts/b.md" "a title strict YAML rejects" "a changed title"
+edit "$w/STATE.md" "Keep this line." ""
+git -C "$w" rm -q sources/t.txt; amend "$w"
+out=$(M verify "$w" 2>&1); rc=$?
+assert "verify exits 1" "1" "$rc"
+assert_contains "a changed title fails frontmatter" "concepts/b.md: value of title changed" "$out"
+assert_contains "a removed STATE line fails bodies" "STATE.md: 1 line(s) removed" "$out"
+assert_contains "a removed raw source fails files" "removed sources/t.txt" "$out"
+rm -rf "$(dirname "$w")"
+
+echo "--- apply runs only on the migration branch ---"
+w="$(mktemp -d)/wiki"; build pre-split "$w"; main=$(git -C "$w" rev-parse --abbrev-ref HEAD)
+M start "$w" >/dev/null 2>&1; setup_wt "$w"; git -C "$w" checkout -q "$main"
+before=$(git -C "$w" rev-parse HEAD)
+out=$(M apply "$w" 2>&1); rc=$?
+assert "apply on another branch exits 1" "1" "$rc"
+assert_contains "and names the migration branch" "only on the migration branch (migrate/" "$out"
+assert "and commits nothing there" "$before" "$(git -C "$w" rev-parse HEAD)"
+rm -rf "$(dirname "$w")"
+
+echo "--- a gate refusal: fix what it names, apply again, verify passes ---"
+if python3 -c "import yaml" 2>/dev/null; then
+  w="$(mktemp -d)/wiki"; build pre-split "$w"
+  # A title that starts with a quoted phrase is not valid YAML and the conversion's quoting
+  # (for ': ') does not cover it; once apply converts the page, the gate refuses it.
+  printf -- '---\ntype: concept\ntitle: "Last" theory standing\ntimestamp: 2026-02-01\n---\nSee [a](a.md).\n' > "$w/concepts/c.md"
+  printf 'See [c](concepts/c.md).\n' >> "$w/KNOWLEDGE.md"
+  git -C "$w" add -A; GIT_COMMITTER_DATE=2026-02-05T12:00:00 git -C "$w" commit -qm "c" --no-verify
+  drift0=$(drift "$w")
+  M start "$w" >/dev/null 2>&1; setup_wt "$w"
+  out=$(M apply "$w" 2>&1); rc=$?
+  assert "apply stops at the gate" "1" "$rc"
+  assert_contains "naming the page" "concepts/c.md" "$out"
+  assert_contains "and saying to apply again, not commit by hand" "do not commit by hand" "$out"
+  edit "$w/concepts/c.md" 'title: "Last" theory standing' "title: '\"Last\" theory standing'"
+  out=$(M apply "$w" 2>&1); rc=$?
+  assert "apply after the fix succeeds" "0" "$rc"
+  [ "$rc" = 0 ] || printf '%s\n' "$out" | tail -8
+  out=$(M verify "$w" 2>&1); rc=$?
+  assert "and verify passes (the fix changed the quoting, not the value)" "0" "$rc"
+  [ "$rc" = 0 ] || printf '%s\n' "$out" | grep -E '^\| |^- ' | head -12
+  base=$(head -1 "$(git -C "$w" rev-parse --absolute-git-dir)/compendium-migrate")
+  assert "every commit on the branch is the migration's or setup's" "" \
+    "$(git -C "$w" log --format=%s "$base..HEAD" | grep -vE '^(Migrate: |Set up work tracking)')"
+  assert "and drift is unchanged" "$drift0" "$(drift "$w")"
+  rm -rf "$(dirname "$w")"
+else
+  echo "SKIP  gate-refusal recovery: PyYAML is not installed"
+fi
+
+echo "--- in place, under the agent commit guard: apply and verify both commit ---"
+w="$(mktemp -d)/wiki"; build pre-split "$w"
+python3 -c "import json,sys; p=sys.argv[1]; c=json.load(open(p)); c['agent_commit_guard']=True; json.dump(c,open(p,'w'),indent=2)" "$w/wiki.config.json"
+git -C "$w" commit -qam guard --no-verify
+M start "$w" >/dev/null 2>&1; setup_wt "$w"
+out=$(CLAUDECODE=1 M apply "$w" 2>&1); rc=$?
+assert "apply in an agent shell with the guard on" "0" "$rc"
+out=$(CLAUDECODE=1 M verify "$w" 2>&1); rc=$?
+assert "verify too (its gate probe commits)" "0" "$rc"
+[ "$rc" = 0 ] || printf '%s\n' "$out" | grep -E '^\| |^- ' | head -12
 rm -rf "$(dirname "$w")"
 
 finish
