@@ -17,7 +17,9 @@ One marketplace, two plugins:
 - **`compendium-worktrack`** (optional add-on): work tracking on top of the wiki. It covers
   initiatives with a validated schema, a generated board in `STATE.md`, an owner queue, a
   journal, a log guard and the `brief` skill. It registers no hooks of its own: core runs it as an
-  extension, so a wiki without it pays nothing.
+  extension, so a wiki without it runs none of its code. Until one release after 0.2, core's
+  migration check still looks at `initiatives/`, `journal/` and `open-asks/` at each Stop for
+  signs of the old built-in version (`extensions_declined` turns it off).
 
 The model-neutral entry point is `bin/wiki`: `status`, `query`, `health`, `eval`, `lint` (`--fix`), `fm`, `stage`, `pointer`, and
 `okf` expose the deterministic substrate without requiring either agent harness.

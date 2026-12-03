@@ -26,6 +26,6 @@ sessions, agents and machines, not in chat history.
   background, from any client;
   session start reports drift and failures from a cache, with no network.
 
-It registers no hooks: core runs it as an extension, so a wiki without it pays nothing. Install
+It registers no hooks: core runs it as an extension, so a wiki without it runs none of its code. Install
 `compendium-worktrack@compendium`, then say "set up work tracking" (the `worktrack-setup` skill).
 The design intent is in the repository's [AGENTS.md](../../AGENTS.md#project-intent).

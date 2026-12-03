@@ -46,8 +46,10 @@ the wiki and survives sessions, agents and machines.
 - **Work must leave a trace.** The log guard notices a session that committed elsewhere without
   writing anything to the wiki; `brief` starts a session from recorded facts plus a read-only check
   of what changed on its own.
-- **Optional and hookless.** Core runs it as an extension; a wiki without it pays nothing, and core
-  never names it.
+- **Optional and hookless.** Core runs it as an extension; a wiki without it runs none of its code.
+  Core names it only in transition data (`hooks/ext.py` LEGACY, `bin/wiki-fm` MOVED), removed one
+  release after 0.2; until then that check reads `initiatives/`, `journal/` and `open-asks/` at
+  each Stop in a wiki that has not declined it.
 
 Claims in docs and talks must be ones the tests show. Use "checked by OKF's own validator: 0 errors",
 not "superset of OKF at the MUST level" (any Markdown file with `type:` qualifies) or "we only add
