@@ -29,6 +29,26 @@ What that means in practice, and what to protect:
   counter rises). A change that would make an existing wiki fail that is a breaking change.
 - **No agent required in the loop.** Everything deterministic runs from a shell or CI.
 
+**The work-tracking add-on applies the same idea to work: work state is data, checked like pages.**
+Most agent work tracking lives in chat history and is lost when the session ends; here it lives in
+the wiki and survives sessions, agents and machines.
+
+- **An initiative is an outcome you own** whose end state spans sessions and carries state (a next
+  step, a wait, a verification). Research is an `analysis` linked from it; a one-session fix is a
+  journal line. Its state is frontmatter (`assignment_status`, `next`, `waiting_on`, `priority`),
+  validated at commit like any other gate, and changed with `wiki-fm`, which refuses what the gate
+  would reject.
+- **Derived views are generated, never hand-edited:** the `STATE.md` board ranks initiatives from
+  their frontmatter, so it cannot disagree with them.
+- **The owner decides; agents record.** Priority changes only on the owner's explicit statement,
+  dated; the owner queue holds what needs the owner and expires what no longer does, visibly and
+  reversibly.
+- **Work must leave a trace.** The log guard notices a session that committed elsewhere without
+  writing anything to the wiki; `brief` starts a session from recorded facts plus a read-only check
+  of what changed on its own.
+- **Optional and hookless.** Core runs it as an extension; a wiki without it pays nothing, and core
+  never names it.
+
 Claims in docs and talks must be ones the tests show. Use "checked by OKF's own validator: 0 errors",
 not "superset of OKF at the MUST level" (any Markdown file with `type:` qualifies) or "we only add
 aliases" (wrong, and counting fields is the wrong measure). State scale honestly: what has been
