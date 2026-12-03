@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # worktrack issues: the wiki mirrored to GitHub issues through a stub `gh` (create, title, body,
-# label, close, reopen, ref written back), the background Stop sync, and the cached report.
+# label, close, reopen, ref written back), the post-commit background sync, the cached report,
+# and the guards against duplicates and data loss.
 # Sourced setup (tests/lib.sh) gives CORE, WT, assert helpers.
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib.sh"
 WTC() { python3 "$WT/bin/worktrack" "$@" 2>&1; }
@@ -57,27 +58,29 @@ def log(): open(f"{d}/writes", "a").write(" ".join(a[:3]) + "\n")
 def opt(k): return a[a.index(k) + 1] if k in a else None
 if a[:2] == ["api", "graphql"]:
     q = a[a.index("-f") + 1]
+    v = dict(x.split("=", 1) for k, x in zip(a, a[1:]) if k == "-f" and not x.startswith("query="))
     if "setIssueStatus" in q:
-        log_ = open(f"{d}/writes", "a"); log_.write("status " + re.search(r'statusId:"([^"]+)"', q).group(1) + "\n")
-        n = re.search(r'issueId:"I(\d+)"', q).group(1); db[n]["status"] = re.search(r'statusId:"S([^"]+)"', q).group(1); save()
+        open(f"{d}/writes", "a").write("status " + v["s"] + "\n")
+        db[v["i"][1:]]["status"] = v["s"][1:]; save()
         print(json.dumps({"data": {}}))
     elif "planningStatuses" in q:
-        n = re.search(r"issue\(number:(\d+)\)", q).group(1)
-        print(json.dumps({"data": {"repository": {"planningStatuses": {"nodes": [{"id": "STodo", "name": "Todo"}, {"id": "SIn progress", "name": "In progress"}]},
-              "issue": {"id": f"I{n}", "status": {"name": db[n].get("status")} if db[n].get("status") else None}}}}))
+        print(json.dumps({"data": {"repository": {"planningStatuses": {"nodes": [{"id": "STodo", "name": "Todo"}, {"id": "SIn progress", "name": "In progress"}]}}}}))
     elif "isPrivate } }" in q and "resource(" not in q:
-        print(json.dumps({"data": {"repository": {"isPrivate": 'name:"pub"' not in q}}}))
+        print(json.dumps({"data": {"repository": {"isPrivate": v.get("n") != "pub"}}}))
     elif "viewer" in q:
         print(json.dumps({"data": {"viewer": {"login": "me"}}}))
     elif "search(" in q:
-        nodes = [{"url": f"https://github.com/o/r/issues/{n}", "title": i["title"]} for n, i in db.items() if i["state"] == "OPEN"]
+        open_only = "is:open" in v["q"]
+        nodes = [{"url": f"https://github.com/o/r/issues/{n}", "title": i["title"], "body": i["body"],
+                  "author": {"login": i.get("author", "me")}}
+                 for n, i in db.items() if i["state"] == "OPEN" or not open_only]
         print(json.dumps({"data": {"search": {"nodes": nodes}}}))
     else:
         out = {}
         for key, n in re.findall(r'(i\d+): resource\(url:"[^"]*/issues/(\d+)"\)', q):
             i = db.get(n)
-            out[key] = None if i is None else {"state": i["state"], "title": i["title"], "body": i["body"],
-                                               "author": {"login": i.get("author", "me")},
+            out[key] = None if i is None else {"id": f"I{n}", "state": i["state"], "title": i["title"], "body": i["body"],
+                                               "author": {"login": i.get("author", "me")} if i.get("author", "me") else None,
                                                "repository": {"isPrivate": not i.get("public")},
                                                "status": {"name": i["status"]} if i.get("status") else None,
                                                "labels": {"nodes": [{"name": x} for x in i["labels"]]}}
@@ -89,7 +92,8 @@ elif a[:2] == ["issue", "create"]:
     db[n] = {"state": "OPEN", "title": opt("--title"), "body": sys.stdin.read(), "labels": [x for x in [opt("--label")] if x]}
     save(); print(f"https://github.com/o/r/issues/{n}")
 elif a[:2] == ["issue", "edit"]:
-    log(); i = db[a[2]]; i["title"] = opt("--title") or i["title"]; i["body"] = sys.stdin.read()
+    log(); i = db[a[2]]; i["title"] = opt("--title") or i["title"]
+    if "--body-file" in a: i["body"] = sys.stdin.read()
     if opt("--add-label"): i["labels"].append(opt("--add-label"))
     save()
 elif a[:2] in (["issue", "close"], ["issue", "reopen"]):
@@ -153,6 +157,7 @@ assert "the GitHub Status follows the mapping" "In progress" "$(db 1 status)"
 assert "another tool's block is replaced in place" "Intro.|1|0|Outro." \
   "$(b=$(db 5 body); printf '%s|%s|%s|%s' "$(printf '%s' "$b" | head -1)" "$(printf '%s' "$b" | grep -c worktrack:begin)" "$(printf '%s' "$b" | grep -c 'old:begin')" "$(printf '%s' "$b" | tail -1)")"
 sed -i.bak 's/ship the live step/ship the second step/' "$IW/initiatives/live.md"; rm -f "$IW/initiatives/live.md.bak"
+(cd "$IW" && python3 bin/wiki-commit -m "second step" --all >/dev/null 2>&1)
 GHR issues --push --apply --root "$IW" >/dev/null
 assert "a second sync replaces the block, never stacks it" "1" "$(db 1 body | grep -c 'worktrack:begin')"
 assert_contains "with the new state" "ship the second step" "$(db 1 body)"
@@ -175,7 +180,10 @@ CM "add later"
 for _ in $(seq 1 50); do grep -q 'later' "$T/gh/db.json" 2>/dev/null && [ ! -e "$GD/worktrack-issues.lock" ] && break; sleep 0.2; done
 assert_contains "the commit's post-commit hook created the new initiative's issue" "later title" "$(cat "$T/gh/db.json")"
 assert_contains "and recorded it on the page" "issues: [o/r#" "$(cat "$IW/initiatives/later.md")"
+CM "record later"
+for _ in $(seq 1 50); do [ "$(grep -c -- '^---' "$GD/worktrack-issues.log")" = 2 ] && [ ! -e "$GD/worktrack-issues.lock" ] && break; sleep 0.2; done
 n0=$(grep -c -- '^---' "$GD/worktrack-issues.log")
+assert "committing the write-back syncs once more, creating nothing" "1" "$(grep -c 'later title' "$T/gh/db.json")"
 printf 'notes\n' >> "$IW/notes/index.md" 2>/dev/null || printf 'x\n' > "$IW/notes/x.txt"
 CM "unrelated"; sleep 0.5
 assert "a commit that changes no initiative starts no sync" "$n0" "$(grep -c -- '^---' "$GD/worktrack-issues.log")"
@@ -185,6 +193,78 @@ WTC issues --disable --root "$IW" >/dev/null
 sed -i.bak 's/ship the later step/ship it now/' "$IW/initiatives/later.md"; rm -f "$IW/initiatives/later.md.bak"
 CM "after disable"; sleep 0.5
 assert "--disable stops it" "$n0" "$(grep -c -- '^---' "$GD/worktrack-issues.log")"
+
+echo "--- hardening: HEAD only, markers, receipts, guards ---"
+U() { WIKI_ROOT="$IW" python3 - "$WT/ext/worktrack" "$@" <<'UPY'
+import sys; sys.path.insert(0, sys.argv[1]); import issues as I
+B, E = I.BEGIN, I.END
+def sk(body, legacy=()):
+    try: return I.splice(body, "NEW", legacy)
+    except I.Skip: return "SKIP"
+t = sys.argv[2]
+if t == "splice":
+    print("|".join([
+        sk(f"a\n{B}\nold\n{E}\nz"),
+        sk(f"see the <!-- worktrack:begin marker\n{B}\nold\n{E}\nkeep"),
+        sk(f"a\n{B}\nnotes I wrote"),
+        sk(f"{B}\nx\n{E}\n{B}\ny\n{E}"),
+        sk("a\n<!-- old:begin -->s\nb -->\nc -->", [("<!-- old:begin", "-->")]),
+        sk("a\r\nb")]).replace("\n", "/"))
+elif t == "refs":
+    print(I.ref_list("issues:\n  # hub first\n  - o/r#1 # mine\n  - https://github.com/o/r/issues/2\n", "issues"),
+          I.ref_list("issues:\n  - TBD\n", "issues"), I.ref_list("issues: [https://github.com/o/r/pull/5]", "issues"),
+          I.ref_list("issues: []", "issues"), I.norm("https://github.example.com/o/r/issues/77"),
+          I.norm("https://gitlab.com/g/p/issues/3"))
+elif t == "safe":
+    i = {"slug": "s", "status": "active", "next": "end <!-- worktrack:end --> ping @alice", "verify": "",
+         "waiting_on": "", "ask": "", "issues": [], "prs": [], "text": ""}
+    b = I.block(i); print(I.splice(I.splice("x", b), b) == I.splice("x", b), "@alice" in b, b.count(E))
+UPY
+}
+NDB() { python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$T/gh/db.json"; }
+assert "splice: the block is replaced, a mid-line mention kept; an orphan begin, two blocks, a loose legacy end refused" \
+  "a/NEW/z|see the <!-- worktrack:begin marker/NEW/keep|SKIP|SKIP|SKIP|a/b//NEW" "$(U splice)"
+assert "issues: comments are read, anything not an issue ref is flagged, URLs are anchored" \
+  "(['o/r#1', 'o/r#2'], True) ([], False) ([], False) ([], True) None None" "$(U refs)"
+assert "page text cannot close the block or mention anyone, and the block converges" "True False 1" "$(U safe)"
+
+WTC issues --disable --root "$IW" >/dev/null
+printf -- '---\ntype: initiative\ntitle: draft title\nassignment_kind: self\nassignment_status: active\nnext: x\nwaiting_on: none\n---\nB.\n' > "$IW/initiatives/draft.md"
+out=$(GHR issues --push --root "$IW" draft)
+assert "an uncommitted page is not synced" "0" "$(printf '%s' "$out" | grep -c 'would create')"
+rm -f "$IW/initiatives/draft.md"
+mk tbd active
+python3 - "$IW/initiatives/tbd.md" <<'P2'
+import sys; p = sys.argv[1]; s = open(p).read(); open(p, "w").write(s.replace("waiting_on: none\n", "waiting_on: none\nissues:\n  - TBD\n", 1))
+P2
+mk twin1 active '[o/r#7]'; mk twin2 active '[o/r#7]'; mk ghost active '[o/r#11]'; mk badrepo active
+sed -i.bak 's/^waiting_on: none$/waiting_on: none\nissue_repo: noslash/' "$IW/initiatives/badrepo.md"; rm -f "$IW"/initiatives/*.bak
+python3 - "$T/gh/db.json" <<'P2'
+import json, sys; p = sys.argv[1]; d = json.load(open(p)); d["11"] = {"state": "OPEN", "title": "t", "body": "", "labels": [], "author": ""}; json.dump(d, open(p, "w"))
+P2
+mk wb active
+CM "hardening fixtures"
+n=$(NDB)
+mv "$IW/bin/wiki-fm" "$IW/bin/wiki-fm.real"; printf '#!/bin/sh\necho refused >&2; exit 1\n' > "$IW/bin/wiki-fm"
+out=$(GHR issues --push --apply --root "$IW")
+assert_contains "an unparseable issues: field is skipped, not created" "tbd: issues: holds something" "$out"
+assert_contains "two pages sharing a hub are both skipped" "o/r#7 is the hub of twin1, twin2" "$out"
+assert_contains "an issue with no known author is left alone" "o/r#11 was opened by an unknown account" "$out"
+assert_contains "a bad issue_repo skips that page only" "badrepo: 'noslash' is not owner/repo" "$out"
+assert_contains "a failed write-back is reported" "wb: FAILED" "$out"
+assert "one issue created (for wb)" "$((n+1))" "$(NDB)"
+GHR issues --push --apply --root "$IW" >/dev/null
+assert "a retry after a failed write-back creates no second issue" "$((n+1))" "$(NDB)"
+mv "$IW/bin/wiki-fm.real" "$IW/bin/wiki-fm"
+rm -f "$GD/worktrack-issues.receipts"
+out=$(GHR issues --push --apply --root "$IW" wb)
+assert_contains "with the receipt gone, a search finds the issue made before" "wb: found its issue o/r#" "$out"
+assert_contains "and records it" "issues: [o/r#" "$(cat "$IW/initiatives/wb.md")"
+assert "still one issue" "$((n+1))" "$(NDB)"
+git -C "$IW" worktree add -q "$T/wt" HEAD 2>/dev/null
+out=$(GHR issues --push --apply --root "$T/wt" 2>&1); rc=$?
+assert_contains "--apply is refused in a linked worktree" "1:worktrack issues: run --apply in the wiki's main checkout" "$rc:$out"
+git -C "$IW" worktree remove --force "$T/wt"
 
 echo "--- without gh nothing changes and the last cache is kept ---"
 out=$(PATH="/usr/bin:/bin" WTC issues --root "$IW"); rc=$?
