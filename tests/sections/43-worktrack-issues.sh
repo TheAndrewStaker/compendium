@@ -79,6 +79,7 @@ if a[:2] == ["api", "graphql"]:
             out[key] = None if i is None else {"state": i["state"], "title": i["title"], "body": i["body"],
                                                "author": {"login": i.get("author", "me")},
                                                "repository": {"isPrivate": not i.get("public")},
+                                               "status": {"name": i["status"]} if i.get("status") else None,
                                                "labels": {"nodes": [{"name": x} for x in i["labels"]]}}
         print(json.dumps({"data": out}))
 elif a[:2] == ["label", "create"]:
@@ -129,6 +130,7 @@ assert "a sync with an unfindable issue exits 1" "1" "$rc"
 assert_contains "it creates the missing issue" "fresh: created o/r#8" "$out"
 assert_contains "and records it on the page" "issues: [o/r#8]" "$(cat "$IW/initiatives/fresh.md")"
 assert "the new issue carries the label" "['initiative']" "$(db 8 labels)"
+assert "and gets its GitHub Status at once" "In progress" "$(db 8 status)"
 assert "the title follows the page" "live title" "$(db 1 title)"
 assert_contains "the body keeps its own text" "Opening text." "$(db 1 body)"
 assert_contains "and gains the page's state" "**Next:** ship the live step" "$(db 1 body)"

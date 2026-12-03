@@ -246,7 +246,8 @@ def sync(kb, slugs, apply, out=print):
     inits = [i for i in initiatives(kb) if not slugs or i["slug"] in slugs]
     have = read_issues([i["issues"][0] for i in inits if i["issues"]],
                        "state title body author{ login } repository{ isPrivate } "
-                       "labels(first:50){ nodes{ name } }")
+                       "labels(first:50){ nodes{ name } }"
+                       + (" status{ name }" if s["status"] else ""))
     me = graphql("query{ viewer{ login } }")["viewer"]["login"] if have else ""
     labelled, failed, changes = set(), [], 0
 
@@ -288,7 +289,11 @@ def sync(kb, slugs, apply, out=print):
                 if r.returncode:
                     raise RuntimeError(f"created {ref} but could not record it: "
                                        f"{(r.stderr or r.stdout).strip()}")
-                out(f"{i['slug']}: created {ref}")
+                status = issue_status(*ref.split("#"), s["status"].get(i["status"]))
+                if status:
+                    graphql('mutation{ setIssueStatus(input:{issueId:"%s", statusId:"%s"})'
+                            '{ clientMutationId } }' % (status[0], status[2]))
+                out(f"{i['slug']}: created {ref}" + (f", status {status[1]}" if status else ""))
                 continue
             ref = i["issues"][0]
             repo, n = ref.split("#")
@@ -318,7 +323,9 @@ def sync(kb, slugs, apply, out=print):
             want = "CLOSED" if settled else "OPEN"
             if cur.get("state") != want:
                 todo.append("close" if settled else "reopen")
-            status = issue_status(repo, n, s["status"].get(i["status"]))
+            want_status = s["status"].get(i["status"])
+            have_status = (cur.get("status") or {}).get("name")
+            status = issue_status(repo, n, want_status) if want_status != have_status else None
             if status:
                 todo.append(f"status {status[1]}")
             if not todo:
