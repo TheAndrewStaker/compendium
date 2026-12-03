@@ -151,8 +151,8 @@ elif a[:1] == ["api"] and a[1] == "repos/o/q/issues/3":
 else:
     sys.exit(1)
 PY
-chmod +x "$SF/bin/gh"
-out=$(PATH="$SF/bin:$PATH" python3 "$WT/bin/wiki-brief-facts" --root "$SW" s 2>&1)
+exe_stub "$SF/bin/gh"
+out=$(PATH="$(pathdir "$SF/bin"):$PATH" python3 "$WT/bin/wiki-brief-facts" --root "$SW" s 2>&1)
 assert_contains "every listed PR and issue gets a source id" "S4 github: o/r#9" "$out"
 assert_contains "a chat link with its thread root is marked" "S5 chat: https://chat.example/C1/p200  [ROOT UNKNOWN" "$out"
 assert_contains "and one without it" "thread_ts=99.000001  [thread root known]" "$out"
@@ -164,7 +164,7 @@ assert_contains "a transferred issue is MOVED, not missing" "o/q#3: MOVED -> o/n
 assert_contains "a commit verify names that no PR heads is flagged" "verify/next name def5678: not the head" "$out"
 assert "one that is a PR head is not" "0" "$(printf '%s' "$out" | grep -c 'name abc1234')"
 assert_contains "a recorded deadline says when it was recorded" "2027-01-06 launch (recorded $(date +%Y-%m-%d))" "$out"
-out=$(PATH="$SF/bin:$PATH" python3 "$WT/bin/wiki-brief-facts" --root "$SW" --offline s 2>&1)
+out=$(PATH="$(pathdir "$SF/bin"):$PATH" python3 "$WT/bin/wiki-brief-facts" --root "$SW" --offline s 2>&1)
 assert "--offline reads no GitHub state" "0" "$(printf '%s' "$out" | grep -c 'GitHub state')"
 rm -rf "$SF"
 

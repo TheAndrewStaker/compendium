@@ -59,6 +59,28 @@ if command -v cygpath >/dev/null 2>&1; then
 fi
 # A directory for PATH: the C:/... form's colon would split it, so use the /c/... form there.
 pathdir() { if command -v cygpath >/dev/null 2>&1; then cygpath -u "$1"; else printf '%s' "$1"; fi; }
+# exe_stub <file>: make a Python stub command (a script written to <file>, e.g. $T/bin/gh) runnable
+# by a product that starts it with subprocess.run(["gh", ...]). POSIX runs the script by its
+# shebang. Windows CreateProcess runs only .exe files, so build <file>.exe beside it the way pip
+# builds console scripts: distlib's launcher, a shebang naming this Python, then the script
+# zipped as __main__.py. Fails loudly when pip's launcher is missing.
+exe_stub() {
+  chmod +x "$1"
+  command -v cygpath >/dev/null 2>&1 || return 0
+  python3 - "$(cygpath -m "$1")" <<'PY' || { echo "exe_stub: cannot build $1.exe" >&2; return 1; }
+import io, os, platform, sys, zipfile
+import pip._vendor.distlib as d
+src = sys.argv[1]
+arm = platform.machine().lower().startswith(("arm", "aarch"))
+with open(os.path.join(os.path.dirname(d.__file__), "t64-arm.exe" if arm else "t64.exe"), "rb") as fh:
+    launcher = fh.read()
+buf = io.BytesIO()
+with zipfile.ZipFile(buf, "w") as z, open(src, encoding="utf-8") as fh:
+    z.writestr("__main__.py", fh.read())
+with open(src + ".exe", "wb") as fh:
+    fh.write(launcher + ('#!"%s"\n' % sys.executable).encode("utf-8") + buf.getvalue())
+PY
+}
 # A literal CR for patterns: Git Bash's bash drops $'\r' inside a $(...) body.
 CR="$(printf '\r')"
 

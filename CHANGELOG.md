@@ -70,6 +70,11 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
   writes the `end` line to `session-end.log`. The lock judges a holder by its age (and, on
   POSIX, its pid): `os.kill(pid, 0)` would terminate a process on Windows. `auto-commit.py`
   runs from the plugin like the launcher, so `wiki-vendor` does not vendor it.
+- **Tests: sections 30 and 43 run on Windows.** Their `gh` stub was an extensionless Python
+  script, which Windows cannot start (`subprocess.run(["gh", ...])` finds only `.exe`); the new
+  `exe_stub` helper in `tests/lib.sh` also builds `gh.exe` there, as pip builds console
+  scripts. The issue-sync lock checks use the sync's own `acquire` (no `fcntl` on Windows), the
+  stub dir goes on PATH in its `/c/...` form, and the no-`gh` case keeps Python and git on PATH.
 - **Tests: `42-auto-commit-contract`** pins the Stop/SessionEnd hook's contract (another
   session's staging untouched, Codex exits, `session-end.log`, stale-lock takeover, lock release
   on a block, relative invocation).

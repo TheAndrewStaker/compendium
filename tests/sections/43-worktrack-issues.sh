@@ -121,9 +121,9 @@ elif a[:2] in (["issue", "close"], ["issue", "reopen"]):
 else:
     sys.exit(f"stub gh: unexpected {a}")
 PY
-chmod +x "$T/bin/gh"
+exe_stub "$T/bin/gh"
 export GH_STUB="$T/gh"
-GHR() { PATH="$T/bin:$PATH" WTC "$@"; }
+GHR() { PATH="$(pathdir "$T/bin"):$PATH" WTC "$@"; }
 db() { python3 -c 'import json,sys; i=json.load(open(sys.argv[1]))[sys.argv[2]]; print(i[sys.argv[3]])' "$T/gh/db.json" "$@"; }
 cm() { python3 -c 'import json,sys; i=json.load(open(sys.argv[1]))[sys.argv[2]]; print("".join(c["body"] for c in i.get("comments", []) if c["pinned"]))' "$T/gh/db.json" "$1"; }
 ncm() { python3 -c 'import json,sys; i=json.load(open(sys.argv[1]))[sys.argv[2]]; print(sum(c["body"].startswith("<!-- worktrack:begin") for c in i.get("comments", [])))' "$T/gh/db.json" "$1"; }
@@ -194,8 +194,14 @@ assert "and writes nothing" "" "$(cat "$T/gh/writes")"
 
 echo "--- after a commit, the sync runs in the background, only when on here and an initiative changed ---"
 GD="$(git -C "$IW" rev-parse --absolute-git-dir)"
-idle() { python3 -c 'import fcntl,sys; f=open(sys.argv[1],"a"); fcntl.flock(f, fcntl.LOCK_EX|fcntl.LOCK_NB)' "$GD/worktrack-issues.lock" 2>/dev/null; }
-CM() { (cd "$IW" && PATH="$T/bin:$PATH" python3 bin/wiki-commit -m "$1" --all >/dev/null 2>&1); }
+# The sync's own lock (fcntl on POSIX, msvcrt on Windows): free means no sync is running.
+LOCKPY='import sys; sys.path.insert(0, sys.argv[1]); import issues as I
+f = I.acquire(sys.argv[2], 0)
+print("held" if f else "busy", flush=True)
+f and sys.argv[3:] and __import__("time").sleep(float(sys.argv[3]))
+sys.exit(0 if f else 1)'
+idle() { WIKI_ROOT="$IW" python3 -c "$LOCKPY" "$WT/ext/worktrack" "$IW" >/dev/null 2>&1; }
+CM() { (cd "$IW" && PATH="$(pathdir "$T/bin"):$PATH" python3 bin/wiki-commit -m "$1" --all >/dev/null 2>&1); }
 CM "sync refs"
 assert "off by default: a commit starts no sync" "no" "$([ -e "$GD/worktrack-issues.log" ] && echo yes || echo no)"
 assert_contains "--enable turns it on for this clone" "automatic sync on" "$(WTC issues --enable --root "$IW")"
@@ -316,7 +322,7 @@ P2
 printf -- '---\ntype: initiative\ntitle: x\nassignment_kind: self\nassignment_status: active\nnext: y\nwaiting_on: none\nissues: [o/r#3]\n---\n' > "$IW/initiatives/p.md"
 out=$(cd "$IW" && python3 bin/wiki-fm set "$IW/initiatives/p.md" "issues=[o/r#4]" --if-unset issues --root "$IW" 2>&1); rc=$?
 assert "wiki-fm --if-unset leaves a set field alone" "3:issues: [o/r#3]" "$rc:$(grep "^issues" "$IW/initiatives/p.md")"
-L=$(python3 -c 'import fcntl,sys,time; f=open(sys.argv[1],"a"); fcntl.flock(f, fcntl.LOCK_EX); print("held", flush=True); time.sleep(3)' "$GD/worktrack-issues.lock" & sleep 0.5; WIKI_ROOT="$IW" python3 - "$WT/ext/worktrack" "$IW" <<'UPY'
+L=$(WIKI_ROOT="$IW" python3 -c "$LOCKPY" "$WT/ext/worktrack" "$IW" 3 & sleep 1; WIKI_ROOT="$IW" python3 - "$WT/ext/worktrack" "$IW" <<'UPY'
 import sys; sys.path.insert(0, sys.argv[1]); import issues as I
 print("taken" if I.acquire(sys.argv[2], 0) else "busy")
 UPY
@@ -324,7 +330,12 @@ wait)
 assert_contains "the lock is held by the OS: a second taker is refused" "busy" "$L"
 
 echo "--- without gh nothing changes and the last cache is kept ---"
-out=$(PATH="/usr/bin:/bin" WTC issues --root "$IW"); rc=$?
+# No gh on PATH. Git Bash keeps python3 and git outside /usr/bin, so keep their dirs there
+# (neither holds gh on Windows; on macOS Homebrew's dir would, so only there).
+nogh="/usr/bin:/bin"
+command -v cygpath >/dev/null 2>&1 \
+  && nogh="$(dirname "$(command -v python3)"):$(dirname "$(command -v git)"):$nogh"
+out=$(PATH="$nogh" WTC issues --root "$IW"); rc=$?
 assert "the fetch fails and says why" "1" "$rc"
 assert "the last cache is kept" "1" "$(WTC issues --report --root "$IW" | grep -c 'o/r#7')"
 rm -rf "$T"
