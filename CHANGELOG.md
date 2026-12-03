@@ -60,6 +60,16 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
   read, and reads the OKF actor from the committed config. Every git a script starts now runs
   with `core.quotePath=false` (set once in `wikilib`), and `wiki-commit` decodes git output as
   UTF-8, so a non-ASCII page is no longer left staged in reverse after a commit.
+- **The Stop/SessionEnd hook runs in one interpreter (`hooks/auto-commit.py`).** The bash
+  version started Python seven times per turn through the launcher (~180 ms each on Windows)
+  plus a dozen git calls; the lint gate, attribution, extension phases and `wiki-commit` now
+  run in-process, and one `git status --porcelain=v2 --branch` answers dirty, upstream and
+  ahead. `auto-commit.sh` is a thin launcher (no `uname`, no pipe, `exec`; the Windows
+  interpreter probe is cached). SessionEnd, which Claude Code cuts off after 1.5 s (a plugin's
+  `timeout` does not raise it), hands a dirty tree to a detached worker and returns; the worker
+  writes the `end` line to `session-end.log`. The lock judges a holder by its age (and, on
+  POSIX, its pid): `os.kill(pid, 0)` would terminate a process on Windows. `auto-commit.py`
+  runs from the plugin like the launcher, so `wiki-vendor` does not vendor it.
 - **Tests: `42-auto-commit-contract`** pins the Stop/SessionEnd hook's contract (another
   session's staging untouched, Codex exits, `session-end.log`, stale-lock takeover, lock release
   on a block, relative invocation).
