@@ -239,6 +239,12 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ### Fixed
 
+- Log guard: shell commands are split only on unquoted separators and heredoc bodies are kept
+  apart, so a commit or `wiki-fm` mentioned inside a quoted string, a commit message or a
+  heredoc is no longer work or a log; a commit after a heredoc or with a multi-line message is
+  now work; a page write counts only when the segment's own command makes it (redirect, `sed -i`,
+  copy, or a script that opens the page by name), so a python heredoc rewriting a page is a log
+  and one that only links to a page is not.
 - `lint.sh` fails closed with exit 2 when the advisory-budget check itself cannot run, instead
   of reporting the wiki over budget.
 
