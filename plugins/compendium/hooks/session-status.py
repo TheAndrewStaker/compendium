@@ -152,7 +152,9 @@ def main():
             names = "".join(re.match(r"  VENDOR-AHEAD ([^ ]*)", ln).group(1) + " " for ln in ahead)
             warns.append(f"wiki engine has {len(ahead)} local edit(s) not in the plugin -- upstream "
                          f"them: {names}")
-    if git("config", "core.hooksPath")[1] != "hooks":
+    hp = git("config", "core.hooksPath")[1]
+    if not hp or os.path.realpath(os.path.join(KB, os.path.expanduser(hp))) \
+            != os.path.realpath(os.path.join(KB, "hooks")):
         warns.append(f"wiki lint gate not installed -- run: git -C {KB} config core.hooksPath hooks")
     # Contract check: a wiki no user instruction file points at is inert (no session knows to consult
     # it). Warn if the always-loaded user CLAUDE.md doesn't reference the wiki (its root path,
