@@ -118,8 +118,18 @@ def strip_yaml_comment(line):
 
 
 def _present(fm, key):
-    v = core.frontmatter_value(fm, key)
-    return None if v is None or v.strip() in NULLISH else v
+    """A scalar field as YAML reads it: comment dropped, one pair of quotes removed, a block
+    scalar (|, >) or a plain scalar continued on indented lines joined into one string."""
+    m = re.search(r"^" + re.escape(key) + r":[ \t]*(.*)\n?((?:[ \t]+\S.*\n?)*)", fm + "\n", re.M)
+    if not m:
+        return None
+    head, more = strip_yaml_comment(m.group(1)).strip(), m.group(2)
+    if re.fullmatch(r"[|>][+-]?", head):
+        head = ""
+    v = " ".join([head] + [l.strip() for l in more.splitlines() if l.strip()]).strip()
+    if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+        v = v[1:-1]
+    return None if v in NULLISH or v == "" else v
 
 
 # ---- log guard ----
@@ -167,7 +177,8 @@ def active_count(kb, index=False, extra=None):
             continue
         fm = extra.pop(f, None)
         if fm is None:
-            fm = core.fm_block(core.git_text(kb, f, "") if index else core.read(kb, f))
+            from_index = index and os.environ.get("WIKI_CHECK_INDEX") != "1"   # else read() has it
+            fm = core.fm_block(core.git_text(kb, f, "") if from_index else core.read(kb, f))
         if _board_initiative(fm) and core.frontmatter_value(fm, "assignment_status") == "active":
             n += 1
     for f, fm in extra.items():
@@ -201,8 +212,14 @@ def initiative_issues(schema, fm, prev_fm=None, active_count=None):
         out.append(("assignment_kind", f"missing or not in {sorted(kinds)}"))
     if statuses and status not in statuses:
         out.append(("assignment_status", f"missing or not in {sorted(statuses)}"))
-    if get("priority") is not None and not get("priority_set"):
-        out.append(("priority_set", "required because priority is set"))
+    prio, prio_set = get("priority"), get("priority_set")
+    if prio is not None:
+        if not re.fullmatch(r"[1-9]", prio):
+            out.append(("priority", f"'{prio}' is not a rank from 1 to 9"))
+        if not prio_set:
+            out.append(("priority_set", "required because priority is set"))
+    if prio_set and not re.fullmatch(r"\d{4}-\d\d-\d\d", prio_set):
+        out.append(("priority_set", f"'{prio_set}' is not a date (YYYY-MM-DD)"))
     if kind == "pitch" and not get("cycle"):
         out.append(("cycle", "required because assignment_kind is pitch"))
     if waiting and wo not in waiting:
@@ -227,7 +244,11 @@ def initiative_issues(schema, fm, prev_fm=None, active_count=None):
             out.append((field, f"must be a list such as [\"{val.strip(chr(34))}\"], not a bare value"))
     if prev_fm is None:
         return out
-    prev_status = core.frontmatter_value(prev_fm, "assignment_status") if prev_fm else None
+    prev_status = _present(prev_fm, "assignment_status") if prev_fm else None
+    if prev_fm and prio != _present(prev_fm, "priority") \
+            and prio_set == _present(prev_fm, "priority_set"):
+        out.append(("priority_set", "a priority change needs the date the owner stated it "
+                    "(set priority_set in the same edit)"))
     for at_status, fields in (schema.get("required_at_status") or {}).items():
         if status != at_status:
             continue
@@ -249,6 +270,27 @@ def initiative_issues(schema, fm, prev_fm=None, active_count=None):
 
 
 # ---- owner queue ----
+
+def queue_count(kb, owner, extra=None):
+    """Items in the owner's queue: board initiatives waiting on the owner plus the bullets of
+    open-asks/<owner>.md. `extra` ({rel: fm}) overrides pages not on disk yet. Read through
+    core.read, so the commit gate counts the index being committed."""
+    extra = dict(extra or {})
+    n = 0
+    for f in core.git_files(kb):
+        if not f.startswith("initiatives/") or os.path.basename(f) == "index.md":
+            continue
+        fm = extra.pop(f, None)
+        if fm is None:
+            fm = core.fm_block(core.read(kb, f))
+        if _board_initiative(fm) and (core.frontmatter_value(fm, "waiting_on") or "none") == owner:
+            n += 1
+    for f, fm in extra.items():
+        if f.startswith("initiatives/") and _board_initiative(fm) \
+                and (core.frontmatter_value(fm, "waiting_on") or "none") == owner:
+            n += 1
+    return n + len(re.findall(r"(?m)^- ", core.read(kb, f"open-asks/{owner}.md")))
+
 
 def queue_owner(schema):
     """(waiting_on key, display label) for the wiki owner's personal queue; the owner's

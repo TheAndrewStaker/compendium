@@ -159,4 +159,45 @@ assert "nor the other session's prose" "0" "$(printf '%s\n' "$head_state" | grep
 assert "the other session's prose stays in the working tree" "1" "$(grep -c 'Prose another session' "$EW/STATE.md")"
 assert "alpha's draft stays uncommitted" " M initiatives/alpha.md" "$(git -C "$EW" status --porcelain -- initiatives/alpha.md)"
 
+echo "--- wiki-fm and the gate agree: priority, queue cap, board entry; the gate reads the staged config ---"
+python3 - "$EW/wiki.config.json" <<'PY'
+import json, sys
+p = sys.argv[1]; c = json.load(open(p)); s = c["initiative_schema"]
+s.update({"queue_max": 4, "active_max": 3, "next_max_words": 6,
+          "assignment_kind": ["self"], "assignment_status": ["planning", "active", "parked", "done"]})
+json.dump(c, open(p, "w"), indent=2)
+PY
+(cd "$EW" && python3 bin/wiki-commit -m "caps" wiki.config.json >/dev/null 2>&1)
+FM() { (cd "$EW" && python3 bin/wiki-fm set "$@" 2>&1); }
+out=$(FM initiatives/alpha.md priority=--1 priority_set=2026-01-01); rc=$?
+assert "wiki-fm refuses a priority that is not 1-9" "1" "$([ "$rc" != 0 ] && echo 1)"
+FM initiatives/alpha.md priority=3 priority_set=2026-01-01 >/dev/null
+out=$(FM initiatives/alpha.md priority=1); rc=$?
+assert_contains "a priority change without a new priority_set is refused" "priority_set" "$out"
+out=$(FM initiatives/alpha.md priority=1 priority_set=2026-01-02); rc=$?
+assert "with the date of the owner's statement it is accepted" "0" "$rc"
+printf -- '- [ ] %s · self · one\n- [ ] %s · self · two\n' "$today" "$today" >> "$EW/open-asks/owner.md"
+(cd "$EW" && python3 bin/wiki-commit -m "fill queue" --all >/dev/null 2>&1)
+assert "the queue is full and committed" "" "$(git -C "$EW" status --porcelain)"
+out=$(FM initiatives/beta.md waiting_on=owner "ask=needs a call"); rc=$?
+assert_contains "wiki-fm refuses an ask that overfills the owner queue" "queue_max" "$out"
+mki gamma "g"; mki delta "d"
+printf -- '---\ntype: initiative\ntitle: delta\nassignment_kind: self\nassignment_status: active\nboard: false\nnext: d\nwaiting_on: none\n---\nBody.\n' > "$EW/initiatives/delta.md"
+(cd "$EW" && python3 bin/wiki-commit -m "gamma, delta off board" --all >/dev/null 2>&1)
+out=$(FM initiatives/delta.md board=true); rc=$?
+assert_contains "putting an active page on a full board is refused, as the gate would" "active_max" "$out"
+out=$(FM initiatives/gamma.md 'next=one two three four five six seven eight'); rc=$?
+assert_contains "the word cap holds" "cap" "$out"
+cp "$EW/wiki.config.json" "$EW/cfg.keep"; cp "$EW/initiatives/gamma.md" "$EW/gamma.keep"
+python3 -c "import json,sys; p=sys.argv[1]; c=json.load(open(p)); c.pop('initiative_schema'); json.dump(c,open(p,'w'))" "$EW/wiki.config.json"
+sed -i.bak 's/^assignment_status: active/assignment_status: nonsense/' "$EW/initiatives/gamma.md"; rm -f "$EW/initiatives/gamma.md.bak"
+out=$(cd "$EW" && python3 bin/wiki-commit -m "bad status" initiatives/gamma.md 2>&1); rc=$?
+assert "an unstaged config edit cannot switch the gate off for a commit" "1" "$rc"
+mv "$EW/cfg.keep" "$EW/wiki.config.json"; mv "$EW/gamma.keep" "$EW/initiatives/gamma.md"
+printf -- '---\ntype: initiative\ntitle: q\nassignment_kind: self\nassignment_status: "parked" # quoted\nnext: >-\n  folded next\nwaiting_on: none\n---\nB.\n' > "$EW/initiatives/quoted.md"
+printf -- '- [quoted](quoted.md)\n' >> "$EW/initiatives/index.md"
+out=$(cd "$EW" && python3 bin/wiki-commit -m "quoted" initiatives/quoted.md initiatives/index.md 2>&1); rc=$?
+assert "a quoted status with a comment and a folded next pass" "0" "$rc"
+[ "$rc" = 0 ] || printf '%s\n' "$out" | grep -E "INIT|FAIL" | head -5
+
 finish

@@ -246,16 +246,26 @@ def load_config(kb):
 
 
 def _load_config(kb):
+    """Defaults overlaid with wiki.config.json. At the commit gate (WIKI_CHECK_INDEX=1) the
+    staged config is read, so an uncommitted edit cannot change the rules a commit is judged by."""
     cfg = dict(DEFAULTS)
     path = os.path.join(kb, "wiki.config.json")
     try:
-        with open(path, encoding="utf-8") as fh:
-            user = json.load(fh)
+        staged = None
+        if os.environ.get("WIKI_CHECK_INDEX") == "1":
+            r = subprocess.run(["git", "show", ":wiki.config.json"], cwd=kb, capture_output=True)
+            if r.returncode == 0:
+                staged = r.stdout.decode("utf-8")
+        if staged is not None:
+            user = json.loads(staged)
+        else:
+            with open(path, encoding="utf-8") as fh:
+                user = json.load(fh)
         if isinstance(user, dict):
             cfg.update(user)
     except FileNotFoundError:
         pass
-    except (ValueError, OSError) as exc:
+    except (ValueError, OSError, UnicodeDecodeError) as exc:
         print(f"# wiki.config.json ignored ({exc})", file=sys.stderr)
     return cfg
 

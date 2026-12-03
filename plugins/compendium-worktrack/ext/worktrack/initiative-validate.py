@@ -39,9 +39,20 @@ def main():
             and wikilib.frontmatter_value(new, "type") == "initiative" \
             and wikilib.frontmatter_value(new, "board") != "false":
         n_active = wikilib.active_count(kb, extra={rel: new}) if schema.get("active_max") else None
+        # As the gate sees it: a page that was not a board initiative is entering the board.
+        prev = pre if wikilib.frontmatter_value(pre, "type") == "initiative" \
+            and wikilib.frontmatter_value(pre, "board") != "false" else ""
         before = set(wikilib.initiative_issues(schema, pre))
-        bad = [i for i in wikilib.initiative_issues(schema, new, pre, n_active)
+        bad = [i for i in wikilib.initiative_issues(schema, new, prev, n_active)
                if i not in before or i[0] in upd]
+        cap = schema.get("queue_max") or 0
+        owner, _ = wikilib.queue_owner(schema)
+        if cap and (wikilib.frontmatter_value(new, "waiting_on") or "none") == owner \
+                and (wikilib.frontmatter_value(pre, "waiting_on") or "none") != owner:
+            total = wikilib.queue_count(kb, owner, extra={rel: new})
+            if total > cap:
+                bad.append(("waiting_on", f"makes the {owner} queue {total} items > {cap} cap "
+                            "(queue_max); clear one first"))
         if bad:
             out["block"] = "\n".join([f"  {field}: {msg}" for field, msg in bad] + [
                 "Shorten or correct and rerun. Depth belongs in the page body as a dated log entry."])

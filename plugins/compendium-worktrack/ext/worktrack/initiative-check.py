@@ -32,10 +32,23 @@ INDEX = os.environ.get("WIKI_CHECK_INDEX") == "1"
 
 
 def src(rel):
-    if not INDEX:
-        return wikilib.read(KB, rel)
-    r = subprocess.run(["git", "show", ":" + rel], cwd=KB, capture_output=True, text=True)
-    return r.stdout if r.returncode == 0 else ""
+    return wikilib.read(KB, rel)    # the index at the gate (one batched read), else the tree
+
+
+def changed_paths():
+    """Pages that differ from HEAD: staged at the gate, else in the tree (untracked included)."""
+    if INDEX:
+        args = [["git", "diff", "--cached", "--name-only", "-z", "HEAD"]]
+    else:
+        args = [["git", "diff", "--name-only", "-z", "HEAD"],
+                ["git", "ls-files", "--others", "--exclude-standard", "-z"]]
+    out = set()
+    for a in args:
+        r = subprocess.run(a, cwd=KB, capture_output=True)
+        if r.returncode != 0:
+            return None
+        out.update(p for p in r.stdout.decode("utf-8", "replace").split("\0") if p)
+    return out
 
 
 if schema:
@@ -47,6 +60,7 @@ if schema:
     # Transition rules compare each page with HEAD (following a staged rename), so a page
     # already in a state is grandfathered and only the change into it is judged.
     renames = wikilib.renamed_from(KB, index=INDEX)
+    changed = changed_paths()
     n_active = wikilib.active_count(KB, index=INDEX) if schema.get("active_max") else None
     for f in wikilib.git_files(KB):
         if not f.startswith("initiatives/") or os.path.basename(f) == "index.md":
@@ -60,7 +74,10 @@ if schema:
             continue
         if wikilib.frontmatter_value(fm, "board") == "false":
             continue
-        prev = wikilib.previous_frontmatter(KB, f, renames=renames)
+        if changed is not None and f not in changed and f not in renames:
+            prev = fm    # unchanged since HEAD: HEAD's frontmatter is this one
+        else:
+            prev = wikilib.previous_frontmatter(KB, f, renames=renames)
         for field, msg in wikilib.initiative_issues(schema, fm, prev, n_active):
             issues.append(f"  INIT-FAIL {f} {field}: {msg}")
         if (wikilib.frontmatter_value(fm, "waiting_on") or "none") == owner:
