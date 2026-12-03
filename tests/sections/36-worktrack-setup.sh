@@ -33,6 +33,16 @@ assert "finish commits" "0" "$rc"
 assert "the tree is clean after finish" "" "$(git -C "$SW" status --porcelain)"
 assert "lint is green after setup" "0" "$(bash "$SW/hooks/lint.sh" "$SW" >/dev/null 2>&1; echo $?)"
 assert "status: current" "WORKTRACK current" "$(WTC status --root "$SW" | tail -1)"
+
+echo "--- a retried finish carries pages an earlier, refused finish relinked ---"
+printf -- '---\ntype: concept\ntitle: Notes\n---\nSee [board](../hooks/board.py).\n' > "$SW/concepts/relinked.md"
+printf -- '- [relinked](relinked.md)\n' >> "$SW/concepts/index.md"
+git -C "$SW" add -A; git -C "$SW" commit -qm "old link" --no-verify
+sed -i.bak 's#(../hooks/board.py)#(../.wiki/ext/worktrack/board.py)#' "$SW/concepts/relinked.md"; rm -f "$SW/concepts/relinked.md.bak"
+out=$(WTC setup --finish --root "$SW"); rc=$?
+assert "the retry commits" "0" "$rc"
+[ "$rc" = 0 ] || printf '%s\n' "$out" | tail -5
+assert "the relinked page is in the commit" "" "$(git -C "$SW" status --porcelain concepts/relinked.md)"
 printf '# local edit\n' >> "$SW/.wiki/ext/worktrack/board.py"
 assert "status names a payload edited in the wiki" "WORKTRACK ahead" "$(WTC status --root "$SW" | tail -1)"
 assert_contains "vendor-check reports it" "EXT-MODIFIED .wiki/ext/worktrack/board.py" "$(python3 "$SW/hooks/vendor-check.py" "$SW")"

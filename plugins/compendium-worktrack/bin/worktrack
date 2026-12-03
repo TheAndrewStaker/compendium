@@ -343,6 +343,13 @@ def cmd_finish(kb, migrate, commit):
     if moved:
         print(f"worktrack: moved {', '.join(moved)} under \"{NAME}\" in wiki.config.json")
     relinked = relink_moved(kb)
+    # A retry after a refused commit finds nothing left to rewrite: carry the pages an earlier
+    # run relinked, which still differ from HEAD and point into the payload.
+    pending = subprocess.run(["git", "-C", kb, "-c", "core.quotePath=false", "diff", "--name-only",
+                              "HEAD", "--", "*.md"], capture_output=True, text=True,
+                             encoding="utf-8", errors="replace").stdout.split("\n")
+    relinked += [p for p in pending if p and p not in relinked
+                 and f".wiki/ext/{NAME}/" in read(os.path.join(kb, p))]
     for page in relinked:
         print(f"worktrack: RELINKED {page} (a link to a moved engine file now points at .wiki/ext/{NAME}/)")
     hits = stale_text(kb)
@@ -354,6 +361,7 @@ def cmd_finish(kb, migrate, commit):
         return 0
     paths = ["wiki.config.json", ".wiki", ".gitignore", "AGENTS.md", "STATE.md", "hooks", "bin"] \
         + [d.rstrip("/") for d in DIRS] + relinked
+    paths = list(dict.fromkeys(paths))
     paths = [p for p in paths if os.path.exists(os.path.join(kb, p))
              or subprocess.run(["git", "-C", kb, "ls-files", "--error-unmatch", p],
                                capture_output=True).returncode == 0]
