@@ -41,6 +41,7 @@ SEGMENT = re.compile(r"\s*(?:&&|\|\||;|\||\n)\s*")
 GIT_VALUE_FLAGS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path"}
 NOT_WORK_MARKERS = ("nothing to commit", "nothing added to commit")
 INTERPRETERS = {"bash", "sh", "zsh", "python3", "python"}
+ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 
 
 def inside(path, root):
@@ -62,6 +63,8 @@ def segments(cmd):
             toks = shlex.split(seg)
         except ValueError:
             toks = seg.split()
+        while toks and (ASSIGN.match(toks[0]) or toks[0] == "env" and len(toks) > 1):
+            toks = toks[1:]          # VAR=value git commit, env VAR=value git commit
         if toks:
             yield toks
 
@@ -119,7 +122,8 @@ def classify_bash(cmd, cwd, kb_real, conf, text, interrupted):
         name = next((n for n in (matches(e, toks) for e in conf["log_commands"]) if n), None)
         if name:
             # the tool's own error prefix on a line of its output means it did not log
-            if re.search(r"(?m)^" + re.escape(name) + r":", text):
+            # (a note such as "validation skipped" is not a failure: the write happened)
+            if re.search(r"(?m)^" + re.escape(name) + r":(?! validation skipped)", text):
                 continue
             events.append(("log", " ".join(toks)[:120]))
             continue

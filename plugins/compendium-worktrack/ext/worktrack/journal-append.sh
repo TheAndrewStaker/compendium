@@ -26,7 +26,9 @@ DIR="$KB/journal"
 mkdir -p "$DIR"
 DATE="$(date +%Y-%m-%d)"
 FILE="$DIR/$DATE.md"
-LOCK="$DIR/.append.lock"
+# The lock lives in the git dir, so an auto-commit never sees it as an untracked file.
+GD=$(git -C "$KB" rev-parse --absolute-git-dir 2>/dev/null || true)
+if [ -n "$GD" ]; then LOCK="$GD/journal-append.lock"; else LOCK="$DIR/.append.lock"; fi
 
 acquired=0
 for _ in $(seq 1 100); do

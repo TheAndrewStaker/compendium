@@ -118,6 +118,10 @@ rec g5 "$OUTS" "jaspr submit" '' ''
 assert "a configured tool is work" "work " "$(ev g5)"
 rec g6 "$OUTS" "/usr/bin/git -c core.hooksPath=/dev/null commit -m w" '' ''
 assert "a path to git with a -c flag is work" "work " "$(ev g6)"
+rec g7 "$OUTS" "GIT_AUTHOR_DATE=now git commit -m v" '' ''
+assert "a commit behind an environment assignment is work" "work " "$(ev g7)"
+rec l9 "$SR" "wiki-fm set initiatives/a.md next=x" 'set initiatives/a.md: next (1w)' 'wiki-fm: validation skipped (extension x failed: y)'
+assert "a wiki-fm write with a skipped-validation note is still a log" "log " "$(ev l9)"
 rec l1 "$SR" "cat hooks/journal-append.sh" '' ''
 assert "reading the journal script is not a log" "" "$(ev l1)"
 rec l2 "$SR" "bash hooks/journal-append.sh \"10:00 · x · y\"" '' ''

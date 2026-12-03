@@ -84,6 +84,9 @@ def read_json(path):
             return json.load(fh)
     except FileNotFoundError:
         return {}
+    except ValueError as e:
+        raise SystemExit(f"worktrack: {path} is not valid JSON ({e}); fix it, then rerun. "
+                         "Nothing was changed.")
 
 
 def write_json(path, data):
@@ -225,9 +228,9 @@ def cmd_stage(kb):
     if not os.path.isfile(os.path.join(kb, "hooks", "ext.py")) \
             and not os.path.isfile(os.path.join(kb, "KNOWLEDGE.md")):
         raise SystemExit(f"worktrack: {kb} is not a wiki (no KNOWLEDGE.md); run the core setup first")
-    n = install_payload(kb)
     cfgp = os.path.join(kb, "wiki.config.json")
-    cfg = read_json(cfgp)
+    cfg = read_json(cfgp)               # a malformed config stops here, before any copy
+    n = install_payload(kb)
     ext = cfg.get("extensions") if isinstance(cfg.get("extensions"), list) else []
     if NAME not in ext:
         ext.append(NAME)

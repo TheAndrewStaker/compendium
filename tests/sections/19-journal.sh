@@ -27,13 +27,16 @@ assert "a missing root is refused" "yes" "$([ "$miss_rc" -ne 0 ] && echo yes || 
 rm -rf "$RW"
 
 echo "--- journal-append.sh: 20 concurrent writers, no line lost, lock released ---"
-CW="$(mktemp -d)/wiki"; mkdir -p "$CW"
+CW="$(mktemp -d)/wiki"; mkdir -p "$CW"; git -C "$CW" init -q
+CGD="$(git -C "$CW" rev-parse --absolute-git-dir)"
+mkdir "$CGD/journal-append.lock"; printf '999999\n' > "$CGD/journal-append.lock/pid"   # a dead owner's lock
 for i in $(seq 1 20); do
   "$X/journal-append.sh" "$CW" "12:00 · concurrent · line $i" &
 done
 wait
 assert "all 20 concurrent appends landed" "20" "$(grep -c '^- ' "$CW/journal/$today.md" 2>/dev/null)"
-assert "the lock directory is cleaned up" "0" "$([ -d "$CW/journal/.append.lock" ] && echo 1 || echo 0)"
+assert "the lock lives in the git dir and is cleaned up, a dead owner's included" "0" "$([ -d "$CGD/journal-append.lock" ] && echo 1 || echo 0)"
+assert "so the wiki never shows it as untracked" "" "$(git -C "$CW" status --porcelain --untracked-files=all | grep -v "journal/$today.md\|journal/index.md")"
 rm -rf "$(dirname "$JW")" "$(dirname "$CW")"
 
 echo "--- lint-core.py: journal/ is exempt from STALE and ORPHAN, other dirs are not ---"

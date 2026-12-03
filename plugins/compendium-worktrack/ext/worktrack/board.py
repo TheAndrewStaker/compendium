@@ -365,7 +365,8 @@ def build(kb, repo=None):
     if remaining > 0:
         lines.append(f"+{remaining} more")
 
-    days = schema.get("planning_active_days", 7)
+    # a worktrack-level key (where migrate-config puts it); inside the schema is the old spot
+    days = cfg.get("planning_active_days", schema.get("planning_active_days", 7))
     if days:
         counts = journal_counts(kb, today, days)
         worked = [f"{i['slug']} ({counts[i['slug']]})" for i in ranked

@@ -34,6 +34,14 @@ assert "the tree is clean after finish" "" "$(git -C "$SW" status --porcelain)"
 assert "lint is green after setup" "0" "$(bash "$SW/hooks/lint.sh" "$SW" >/dev/null 2>&1; echo $?)"
 assert "status: current" "WORKTRACK current" "$(WTC status --root "$SW" | tail -1)"
 
+echo "--- a malformed config stops setup before it changes anything ---"
+BW="$(mktemp -d)/wiki"; new_wiki "$BW"; printf '{"broken": \n' > "$BW/wiki.config.json"
+out=$(WTC setup --stage --root "$BW"); rc=$?
+assert "stage refuses" "1" "$rc"
+assert_contains "and says which file" "wiki.config.json is not valid JSON" "$out"
+assert "no payload was copied" "no" "$([ -d "$BW/.wiki/ext/worktrack" ] && echo yes || echo no)"
+rm -rf "$(dirname "$BW")"
+
 echo "--- a retried finish carries pages an earlier, refused finish relinked ---"
 printf -- '---\ntype: concept\ntitle: Notes\n---\nSee [board](../hooks/board.py).\n' > "$SW/concepts/relinked.md"
 printf -- '- [relinked](relinked.md)\n' >> "$SW/concepts/index.md"
