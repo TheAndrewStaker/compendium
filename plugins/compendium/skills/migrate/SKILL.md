@@ -27,32 +27,41 @@ user commits or discards first. Ask: "Migrate on a branch now? Nothing is merged
 read the report."
 
 ## 2. Start
-`M start <wiki>` creates `migrate/<date>` and records the base commit.
+`M start <wiki> --worktree` creates `migrate/<date>` in a new linked worktree beside the wiki
+and records the base commit. It prints `dir=<path>`: from here on, run every command (setup,
+apply, verify) on that path, written `<dir>` below. The wiki's own checkout keeps its branch,
+files and gate, so an editor, Obsidian or another agent session using it is not disturbed.
+Use plain `M start <wiki>` (branch switched in place, `<dir>` is `<wiki>`) only if the user
+asks for it.
 
 ## 3. Add-ons, only if check lists "extensions used but not set up"
 A feature that moved out of core into an add-on is still in use here. Follow the fix `check`
-printed for it (install the add-on if needed, then run its setup skill) on this same branch,
+printed for it (install the add-on if needed, then run its setup skill with `<dir>` as the wiki
+root: it otherwise takes the root session start printed, which is the wiki's own checkout),
 with `WIKI_CORE_LIB="${CLAUDE_PLUGIN_ROOT}/hooks"` set so its setup reads this core's defaults
 even when the wiki's engine is too old to carry them. If the user does not want that feature,
 skip this step: `apply` will refuse, and the user decides on
-`wiki-vendor --install <wiki> --force-core-only`, which drops it on purpose.
+`wiki-vendor --install <dir> --force-core-only`, which drops it on purpose.
 
 ## 4. Apply
-`M apply <wiki>`: refreshes the engine, then converts frontmatter to OKF v0.3 names
+`M apply <dir>`: refreshes the engine, then converts frontmatter to OKF v0.3 names
 (`timestamp` → `generated`, `reviewed` → `verified`, `synthesized_from` → `sources`), one commit
 each, through the wiki's own commit gate. If the gate refuses, show the user what it named. Fix
 only what it names, commit, and run apply again; finished steps are skipped. Never use
 `--no-verify`.
 
 ## 5. Verify
-`M verify <wiki>` (add `--max-lint-seconds N` on a large wiki if the user wants a bound). Show
+`M verify <dir>` (add `--max-lint-seconds N` on a large wiki if the user wants a bound). Show
 the report table exactly as printed. Every row must be PASS. A FAIL is a finding, not something
 to fix quietly: show its detail lines, explain it, and stop. Do not merge, and do not edit pages
 to make a check pass.
 
 ## 6. Hand over
 Say: "All checks passed on branch `migrate/<date>`. To keep it:
-`git -C <wiki> checkout <previous branch> && git -C <wiki> merge --ff-only migrate/<date>`. To
-drop it: `git -C <wiki> checkout <previous branch> && git -C <wiki> branch -D migrate/<date>`."
-Run neither yourself. The report is also saved in the wiki's git directory as
+`git -C <wiki> merge --ff-only migrate/<date> && git -C <wiki> worktree remove <dir>`. To drop
+it: `git -C <wiki> worktree remove --force <dir> && git -C <wiki> branch -D migrate/<date>`."
+Run neither yourself. If the merge refuses because the wiki gained commits since start, drop
+the branch and migrate again from step 1: the steps are deterministic and take minutes. (With
+an in-place start, `<dir>` is `<wiki>`: keep it by checking out the previous branch, then the
+same `merge --ff-only`.) The report is also saved in the worktree's git directory as
 `compendium-migrate-report.md`.

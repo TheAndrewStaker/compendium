@@ -5,7 +5,11 @@ nothing was lost.
     wiki-migrate check  WIKI   read-only: engine era, pages, legacy fields, unparseable YAML,
                                work-tracking use, and what `apply` will do (prints counts and
                                labels only: no titles, paths of pages, or page text)
-    wiki-migrate start  WIKI   on a clean tree: create branch migrate/<date>, record the base
+    wiki-migrate start  WIKI [--worktree [DIR]]
+                               on a clean tree: create branch migrate/<date>, record the base.
+                               With --worktree, the branch is checked out in a new linked
+                               worktree (default: a sibling of WIKI) and WIKI's own checkout
+                               is left alone; run apply and verify on the DIR it prints
     wiki-migrate apply  WIKI   refresh the engine (wiki-vendor --install), then convert the
                                frontmatter to OKF v0.3 names; one commit each, through the gate
     wiki-migrate verify WIKI [--base REF]
@@ -183,7 +187,23 @@ def cmd_check(kb):
 
 
 # ---------------------------------------------------------------- start / apply
-def cmd_start(kb):
+def linked_worktree(kb):
+    common = sh("git", "rev-parse", "--git-common-dir", cwd=kb, check=True).stdout.strip()
+    common = common if os.path.isabs(common) else os.path.join(kb, common)
+    return os.path.realpath(common) != os.path.realpath(git_dir(kb))
+
+
+def use_own_hooks(kb):
+    """Point the gate at this checkout's hooks/. In a linked worktree the setting is scoped to
+    the worktree, so the main checkout's gate is not touched."""
+    if linked_worktree(kb):
+        sh("git", "config", "extensions.worktreeConfig", "true", cwd=kb, check=True)
+        sh("git", "config", "--worktree", "core.hooksPath", "hooks", cwd=kb, check=True)
+    else:
+        sh("git", "config", "core.hooksPath", "hooks", cwd=kb, check=True)
+
+
+def cmd_start(kb, worktree=None):
     if sh("git", "status", "--porcelain", cwd=kb).stdout.strip():
         print("wiki-migrate: the working tree has uncommitted changes; commit them first", file=sys.stderr)
         return 1
@@ -192,10 +212,20 @@ def cmd_start(kb):
     n = 2
     while sh("git", "rev-parse", "--verify", "-q", branch, cwd=kb).returncode == 0:
         branch, n = f"{name}-{n}", n + 1
-    sh("git", "checkout", "-q", "-b", branch, cwd=kb, check=True)
-    with open(os.path.join(git_dir(kb), RECORD), "w", encoding="utf-8") as fh:
+    if worktree is None:
+        sh("git", "checkout", "-q", "-b", branch, cwd=kb, check=True)
+        where = kb
+    else:
+        where = os.path.abspath(os.path.expanduser(worktree or os.path.join(
+            os.path.dirname(kb), os.path.basename(kb) + "-" + branch.replace("/", "-"))))
+        if os.path.exists(where):
+            print(f"wiki-migrate: {where} already exists; pass --worktree <new dir>", file=sys.stderr)
+            return 1
+        sh("git", "worktree", "add", "-q", "-b", branch, where, "HEAD", cwd=kb, check=True)
+        use_own_hooks(where)
+    with open(os.path.join(git_dir(where), RECORD), "w", encoding="utf-8") as fh:
         fh.write(base + "\n")
-    print(f"MIGRATE branch={branch} base={base[:12]}")
+    print(f"MIGRATE branch={branch} base={base[:12]}" + (f" dir={where}" if where != kb else ""))
     return 0
 
 
@@ -234,7 +264,7 @@ def cmd_apply(kb):
     if r.returncode != 0:
         print(r.stderr.strip(), file=sys.stderr)
         return 1
-    sh("git", "config", "core.hooksPath", "hooks", cwd=kb, check=True)
+    use_own_hooks(kb)
     print(f"COMMIT engine {commit(kb, 'Migrate: refresh the vendored engine (wiki-migrate apply)')}")
     spec = importlib.util.spec_from_file_location("lint_fix", os.path.join(HOOKS, "lint-fix.py"))
     lint_fix = importlib.util.module_from_spec(spec)
@@ -393,6 +423,8 @@ def main():
     ap.add_argument("wiki")
     ap.add_argument("--base", help="verify: the ref to compare against (default: what start recorded)")
     ap.add_argument("--max-lint-seconds", type=float, default=0)
+    ap.add_argument("--worktree", nargs="?", const="", default=None, metavar="DIR",
+                    help="start: check the branch out in a new linked worktree, not in WIKI")
     a = ap.parse_args()
     kb = os.path.abspath(os.path.expanduser(a.wiki))
     if sh("git", "rev-parse", "--show-toplevel", cwd=kb).returncode != 0:
@@ -402,7 +434,7 @@ def main():
         if a.command == "check":
             return cmd_check(kb)
         if a.command == "start":
-            return cmd_start(kb)
+            return cmd_start(kb, a.worktree)
         if a.command == "apply":
             return cmd_apply(kb)
         return cmd_verify(kb, a.base, a.max_lint_seconds)
