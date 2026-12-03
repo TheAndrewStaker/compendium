@@ -15,11 +15,12 @@ sessions, agents and machines, not in chat history.
   did work elsewhere without leaving a trace in the wiki.
 - **`brief`**: start a session on one initiative from its recorded facts plus a read-only check of
   what changed on its own.
-- **GitHub issues** (`worktrack issues`, needs `gh`): list an initiative's issues in its
-  `issues:` frontmatter, and session start names where the wiki and GitHub disagree (a done
-  initiative with an open issue, an active one whose issues are all closed) and your open issues
-  no initiative claims. `--push --apply` writes each live initiative's state into its first
-  issue's body between markers, so the issue mirrors the page; nothing is opened or closed.
+- **GitHub issues** (`worktrack issues`, needs `gh`): every initiative mirrored to a GitHub
+  issue, the wiki the source of truth. A sync creates the issue an initiative lacks (its ref is
+  written back to `issues:`), keeps its title, a generated body block, an `initiative` label and
+  its open/closed state matching the page, and never writes GitHub content into the wiki. With
+  `issue_sync.auto` on it runs in the background after any turn that changed an initiative;
+  session start reports drift and failures from a cache, with no network.
 
 It registers no hooks: core runs it as an extension, so a wiki without it pays nothing. Install
 `compendium-worktrack@compendium`, then say "set up work tracking" (the `worktrack-setup` skill).
