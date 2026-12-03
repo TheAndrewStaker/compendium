@@ -6,7 +6,7 @@
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib.sh"
 
 REF="$ROOT/tests/vendor/okf/validate.py"
-if ! python3 -c "import yaml" 2>/dev/null; then
+if ! python3 -E -c "import yaml" 2>/dev/null; then
   echo "SKIP  no PyYAML: the reference validator cannot run"
   finish; exit 0
 fi
@@ -58,7 +58,7 @@ printf '{"okf": {"title": "Test bundle", "description": "A bundle for conformanc
 O="$(mktemp -d)/okf"
 python3 "$CORE/bin/wiki-okf" export "$W" "$O" >/dev/null 2>&1; rc=$?
 assert "the export succeeds" "0" "$rc"
-ref=$(python3 -I "$REF" "$O" 2>&1); rc=$?
+ref=$(python3 -E "$REF" "$O" 2>&1); rc=$?
 assert "the reference validator accepts it" "0" "$rc"
 assert_contains "with zero errors" " 0 errors" "$ref"
 assert "and no warnings" "0" "$(printf '%s\n' "$ref" | grep -c ' warning ')"
@@ -72,7 +72,7 @@ agree() { # agree <label> <file content>
   printf -- '---\nokf_version: "0.3"\n---\n\n# Contents\n\n* [concepts](concepts/) - group\n' > "$B/index.md"
   printf -- '# concepts\n\n* [X](x.md) - x\n' > "$B/concepts/index.md"
   printf -- '%s\n' "$2" > "$B/concepts/x.md"
-  python3 -I "$REF" "$B" >/dev/null 2>&1; r1=$?
+  python3 -E "$REF" "$B" >/dev/null 2>&1; r1=$?
   python3 "$CORE/bin/wiki-okf" validate "$B" >/dev/null 2>&1; r2=$?
   assert "both validators agree: $1" "$r1" "$r2"
   rm -rf "$(dirname "$B")"
