@@ -27,6 +27,8 @@ mk() { # mk <slug> <status> [issues-yaml]
   printf -- '- [%s](%s.md)\n' "$1" "$1" >> "$IW/initiatives/index.md"
 }
 mk fresh active; mk live active '[o/r#1]'; mk shut done '[o/r#2]'; mk back active '[https://github.com/o/r/issues/3]'
+mk offboard active; sed -i.bak 's/^waiting_on: none$/waiting_on: none\nboard: false/' "$IW/initiatives/offboard.md"
+mk exempt active; sed -i.bak 's/^waiting_on: none$/waiting_on: none\nissue_exempt: no code/' "$IW/initiatives/exempt.md"; rm -f "$IW"/initiatives/*.bak
 mk gone parked '[o/r#9]'; mk old done; mk team active '[o/r#4]'; mk kept active '[o/r#5]'; mk pubhub active '[o/pub#6]'
 printf -- '---\ntype: initiative\ntitle: elsewhere title\nassignment_kind: self\nassignment_status: active\nnext: x\nwaiting_on: none\nissue_repo: o/pub\n---\nB.\n' > "$IW/initiatives/elsewhere.md"
 printf -- '- [elsewhere](elsewhere.md)\n' >> "$IW/initiatives/index.md"
@@ -108,6 +110,8 @@ assert_contains "an active one with a closed issue is drift" "back (active, issu
 assert_contains "an issue GitHub cannot find is named" "gone (o/r#9 not found)" "$out"
 assert_contains "an open issue no initiative lists is unclaimed" "o/r#7" "$out"
 assert "a settled initiative with no issue is not drift" "0" "$(printf '%s' "$out" | grep -c 'old (')"
+assert "an off-board page is not mirrored" "0" "$(printf '%s' "$out" | grep -c 'offboard')"
+assert "an exempt initiative is not drift" "0" "$(printf '%s' "$out" | grep -c 'exempt (')"
 assert "the cache is in the git dir, not the wiki" "" "$(git -C "$IW" status --porcelain)"
 assert "the report reads it with no network" "$out" "$(WTC issues --report --root "$IW")"
 assert_contains "session start shows it" "fresh (no issue yet)" \
@@ -129,6 +133,7 @@ assert_contains "and gains the page's state" "**Next:** ship the live step" "$(d
 assert "a done initiative's issue is closed" "CLOSED" "$(db 2 state)"
 assert "an active initiative's closed issue is reopened" "OPEN" "$(db 3 state)"
 assert "no issue is created for a settled initiative" "0" "$(grep -c 'old title' "$T/gh/db.json")"
+assert "nor for an off-board or exempt one" "0" "$(grep -c 'offboard title\|exempt title' "$T/gh/db.json")"
 assert_contains "the unfindable issue is reported" "gone: o/r#9 not found on GitHub" "$out"
 assert_contains "an issue someone else opened is reported" "o/r#4 was opened by teammate; left alone" "$out"
 assert "and never written to" "team title" "$(db 4 title)"

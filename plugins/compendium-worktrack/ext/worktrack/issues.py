@@ -11,9 +11,10 @@
     issues.py ROOT --report                  the report from the cache (session start; no network)
 
 Each initiative's hub is the first entry of its `issues:` frontmatter (owner/repo#12 or a full
-URL). A sync makes the hub match the page and changes nothing else on GitHub:
-  - an initiative with no issue, not done or parked, gets one, and its ref is written back
-    to `issues:` with wiki-fm;
+URL). Board initiatives only (not `board: false`). A sync makes the hub match the page and changes
+nothing else on GitHub:
+  - an initiative with no issue, not done or parked and not `issue_exempt:`, gets one, and its
+    ref is written back to `issues:` with wiki-fm;
   - title = the page title; the body block between the worktrack markers = status, next,
     done-when, waiting on, ask (text outside the markers is kept);
   - open while the initiative is not done or parked, closed once it is, reopened if it comes back;
@@ -94,14 +95,15 @@ def initiative_pages(kb):
 def initiatives(kb):
     for f in initiative_pages(kb):
         fm = wl.fm_block(wl.read(kb, f))
-        if wl.frontmatter_value(fm, "type") != "initiative":
+        if wl.frontmatter_value(fm, "type") != "initiative" \
+                or wl.frontmatter_value(fm, "board") == "false":
             continue
         val = lambda k: (wl.frontmatter_value(fm, k) or "").strip().strip("'\"")
         yield {"page": f, "slug": os.path.basename(f)[:-3], "status": val("assignment_status"),
                "title": val("title"), "next": val("next"), "verify": val("verify"),
                "waiting_on": val("waiting_on"), "ask": val("ask"),
                "issue_repo": val("issue_repo"), "repos": wl.fm_list(fm, "repos"),
-               "public_ok": val("issue_public") == "true",
+               "public_ok": val("issue_public") == "true", "exempt": bool(val("issue_exempt")),
                "prs": [r for r in (norm(x.replace("/pull/", "/issues/")) for x in wl.fm_list(fm, "prs")) if r],
                "issues": [r for r in (norm(x) for x in wl.fm_list(fm, "issues")) if r]}
 
@@ -233,7 +235,7 @@ def sync(kb, slugs, apply, out=print):
         settled = i["status"] in s["settled"]
         try:
             if not i["issues"]:
-                if settled:
+                if settled or i["exempt"] or not i["status"]:
                     continue
                 repo = home_repo(kb, s, i)
                 if not repo:
@@ -412,7 +414,7 @@ def fetch(kb):
     for i in inits:
         hub = i["issues"][0] if i["issues"] else None
         if not hub:
-            if i["status"] not in s["settled"]:
+            if i["status"] and i["status"] not in s["settled"] and not i["exempt"]:
                 drift.append(f"{i['slug']} (no issue yet)")
             continue
         if states.get(hub) == "MISSING":
