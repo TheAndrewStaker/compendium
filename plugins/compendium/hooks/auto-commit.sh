@@ -280,9 +280,13 @@ if [ -n "$held" ]; then
   fi
 fi
 
-# Push if origin + an upstream are configured. Never blocks the turn; failure is a breadcrumb only.
+# Push if origin + an upstream are configured and there is something to push: the ahead count is
+# local, while a push with nothing to send still costs a network round trip (1.5 s measured) on
+# every turn. Commits a failed push left behind still count as ahead, so they go on the next turn.
+# Never blocks the turn; failure is a breadcrumb only.
 if [ "$auto_push" = "true" ] && git remote get-url origin >/dev/null 2>&1 \
-   && git rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 2>&1; then
+   && git rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 2>&1 \
+   && [ "$(git rev-list --count '@{u}..HEAD' 2>/dev/null || echo 1)" != "0" ]; then
   perr=$(mktemp "${TMPDIR:-/tmp}/wiki-push.XXXXXX")
   if ! git push -q 2>"$perr"; then
     {

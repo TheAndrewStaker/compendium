@@ -111,4 +111,30 @@ assert "so no commit carries it" "no" \
 assert "and the tree is clean afterwards" "" "$(git -C "$PC_TMP" status --porcelain)"
 rm -rf "$PC_TMP"
 
+echo "--- auto_push pushes only what is ahead of the upstream ---"
+# A push with nothing to send is a network round trip on every turn (1.5 s measured), so the
+# hook pushes only when HEAD is ahead; a commit a failed push left behind goes on the next turn.
+PUSH_TMP="$(mktemp -d)"; git init -q --bare "$PUSH_TMP/remote.git"
+git -C "$PUSH_TMP" init -q w; PW="$PUSH_TMP/w"
+git -C "$PW" config user.name test; git -C "$PW" config user.email test@example.invalid
+printf '{"auto_commit": true, "auto_push": true}\n' > "$PW/wiki.config.json"
+printf 'one\n' > "$PW/page.md"; git -C "$PW" add -A; git -C "$PW" commit -qm one
+git -C "$PW" remote add origin "$PUSH_TMP/remote.git"; git -C "$PW" push -qu origin HEAD 2>/dev/null
+turn() { printf '{}\n' | WIKI_ROOT="$PW" bash "$H/auto-commit.sh" >/dev/null 2>&1; }
+printf 'two\n' >> "$PW/page.md"; turn
+assert "a new commit is pushed" "$(git -C "$PW" rev-parse HEAD)" "$(git -C "$PUSH_TMP/remote.git" rev-parse HEAD)"
+git -C "$PW" remote set-url origin "$PUSH_TMP/missing.git"
+turn
+assert "a turn with nothing ahead does not push (an unreachable remote is never tried)" "no" \
+  "$([ -e "$PW/.push-failed" ] && echo yes || echo no)"
+printf 'three\n' >> "$PW/page.md"; turn
+assert "a commit ahead is pushed, and a failure leaves the breadcrumb" "yes" \
+  "$([ -e "$PW/.push-failed" ] && echo yes || echo no)"
+git -C "$PW" remote set-url origin "$PUSH_TMP/remote.git"
+turn
+assert "the left-behind commit goes on the next clean turn" "$(git -C "$PW" rev-parse HEAD)" \
+  "$(git -C "$PUSH_TMP/remote.git" rev-parse HEAD)"
+assert "and the breadcrumb clears" "no" "$([ -e "$PW/.push-failed" ] && echo yes || echo no)"
+rm -rf "$PUSH_TMP"
+
 finish

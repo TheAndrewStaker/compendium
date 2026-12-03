@@ -30,6 +30,11 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
   clean edit; the OKF export; lint time) with a PASS/FAIL report. Section 41 migrates a wiki
   built on each of five engine eras, back to July 2026, and checks a tampered migration fails.
   `verify` compares every counter on the full lint summary and fails if any rises.
+- **Fix: `auto_push` pushed on every turn, even with nothing to send.** The Stop hook ran
+  `git push` after each turn whenever a remote was configured: a network round trip (1.5 s
+  measured) per turn for nothing. It now pushes only when HEAD is ahead of its upstream, so a
+  commit a failed push left behind still goes on the next turn. Stop with nothing to commit:
+  3.7 s → 2.4–2.9 s on Windows; the rest is interpreter starts (section 13 covers push).
 - **Fix: the migration's own commits counted as edits.** On the first real migration (269
   pages), drift rose from 11 to 246 and the first lint took 38 s, because drift, neighbor-scope
   and rubber-stamp read "last commit" as the 257-page key rename. wiki-migrate's commits are
