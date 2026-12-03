@@ -27,9 +27,19 @@ thing to take; they may want to discuss the briefing first.
    (found under `repos_root` in `wiki.config.json`).
 2. **The page.** Read the initiative page it names: open scopes and the dated log entries since the
    position was written.
-3. **What can change on its own.** Check, read-only, each external thing the position points at:
-   threads, pull requests under `prs:`, CI runs, deploys. Measure the current state; do not infer it
-   from the page.
+3. **What can change on its own.** The facts end with `Sources to check` (ids S1, S2, ...),
+   `GitHub state` and `Deadline signals`. Check the outside world read-only, in one parallel batch,
+   in about 15 seconds; measure, never infer from the page:
+   - **GitHub:** the facts already read each listed PR and issue. Look further only at what they
+     flag (MOVED, READY NOT QUEUED, a commit `verify:` names that is no PR's head, failing checks).
+   - **Chat**, when a chat tool is available and the facts print a `chat search` line (its `how:`
+     names the calls): one search for messages mentioning the user since the lookback date, newest
+     first, and, for each person the page names as waiting on or asking, one search for messages
+     with them; read each listed thread from its root, since the lookback date; resolve a link
+     marked ROOT UNKNOWN to its root first (reading a reply as if it were a thread returns
+     nothing). Keep what is about this initiative; a new requirement or a date someone gave is
+     news even when no registered thread carries it. Read a `watch:` channel only when listed.
+   - Nothing beyond the budget: list it as skipped (budget) instead.
 4. **A stale position.** When the facts mark the position STALE, treat `next` as a claim to verify,
    not as the state. Say in the first line of the briefing what no longer holds.
 
@@ -39,9 +49,14 @@ Short, in this order, with a confidence marker on each claim (confirmed, reporte
 unconfirmed):
 
 - Where it stands.
-- What changed since the position was written.
+- What changed since the position was written (messages included).
 - Decisions waiting on the user.
-- The one step you recommend.
+- The one step you recommend, with the deadline it serves: the newest dated statement from a
+  person (a message, the log) outranks a recorded `deadlines:` entry or a cycle date; give the
+  source and its date, and say when no deadline is known. A blocker on a later deadline is not
+  this week's step.
+- **Checked:** one line per source id: checked (what was new, or nothing new), skipped (why), failed
+  (the error), or no tool. A source never read is never reported as quiet.
 
 Then wait.
 
