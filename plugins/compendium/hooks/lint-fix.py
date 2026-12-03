@@ -16,6 +16,7 @@ and touches nothing else; nothing is staged or committed (review with `git diff`
 
 Usage: lint-fix.py [--dry-run] [WIKI_ROOT]       Exit 0 (fixing is best-effort; lint judges).
 """
+import json
 import os
 import posixpath
 import re
@@ -97,7 +98,8 @@ def okf_migrate_text(text, actor):
     """A page with its pre-OKF keys rewritten to OKF v0.3 (or None when nothing changes):
     timestamp -> generated {by, at}, reviewed -> verified {by, at}, synthesized_from -> sources
     (one `- resource:` per entry; free text stays as a scope descriptor). A key whose OKF name is
-    already present is left for a human to reconcile."""
+    already present is left for a human to reconcile. A title or description strict YAML
+    rejects (an unquoted ': ') is quoted."""
     m = re.match(r"^---\n(.*?)\n---", text, re.S)
     if not m:
         return None
@@ -121,6 +123,12 @@ def okf_migrate_text(text, actor):
         changed = True
     if not changed:
         return None
+    # A page this rewrites must pass the gate it is committed through: quote a title or
+    # description that strict YAML reads as a nested mapping (same string, now parseable).
+    for i, line in enumerate(lines):
+        q = re.match(r"^(title|description): (.+)$", line)
+        if q and ": " in q.group(2) and " #" not in q.group(2) and q.group(2)[0] not in "'\"[{|>":
+            lines[i] = f"{q.group(1)}: {json.dumps(q.group(2).rstrip(), ensure_ascii=False)}"
     return "---\n" + "\n".join(lines) + "\n---" + text[m.end():]
 
 

@@ -42,7 +42,7 @@ synthesized_from:
 ---
 See [b](b.md).
 EOF
-  printf -- '---\ntype: concept\ntitle: B\ntimestamp: 2026-02-02\nsynthesized_from: [a.md, https://example.com/b]\n---\nSee [a](a.md).\n' > "$w/concepts/b.md"
+  printf -- '---\ntype: concept\ntitle: B: a title strict YAML rejects\ntimestamp: 2026-02-02\nsynthesized_from: [a.md, https://example.com/b]\n---\nSee [a](a.md).\n' > "$w/concepts/b.md"
   printf -- '- [A](a.md)\n' > "$w/initiatives/index.md"
   printf -- '---\ntype: initiative\ntitle: A\ntimestamp: 2026-01-01\nassignment_kind: self\nassignment_status: active\nnext: ship it\nwaiting_on: none\n---\nbody [i](index.md), for Zedcorp\n' > "$w/initiatives/a.md"
   printf '/.auto-commit-failed\n/.push-failed\n__pycache__/\n' > "$w/.gitignore"
@@ -80,6 +80,7 @@ migrate() { # migrate <label> <ref>
   assert "[$label] the migration commits are not edits: drift unchanged" "$drift0" "$(drift "$w")"
   assert "[$label] the last-commit checks skip a migration commit" "NEIGHBORS=0 RUBBER-STAMP=0" \
     "$(python3 "$CORE/hooks/neighbor-scope.py" "$w" | tail -1) $(python3 "$CORE/hooks/rubber-stamp.py" "$w" | tail -1)"
+  assert_contains "[$label] the colon title is quoted, so the page parses" 'title: "B: a title strict YAML rejects"' "$(cat "$w/concepts/b.md")"
   assert "[$label] no legacy key is left" "0" "$(grep -rlE '^(timestamp|reviewed|synthesized_from):' "$w/concepts" "$w/entities" | wc -l | tr -d ' ')"
   rm -rf "$(dirname "$w")"
 }
@@ -101,7 +102,7 @@ echo "--- --worktree: the wiki's own checkout is left alone ---"
 w="$(mktemp -d)/wiki"; build pre-split "$w"
 git -C "$w" config core.hooksPath "$w/hooks"     # an absolute gate path, as some setups have
 python3 -c "import json,sys; p=sys.argv[1]; c=json.load(open(p)); c['agent_commit_guard']=True; json.dump(c,open(p,'w'),indent=2)" "$w/wiki.config.json"
-printf '\nThe board comes from [hooks/board.py](../hooks/board.py).\n' >> "$w/concepts/b.md"
+printf '\nThe board comes from [hooks/board.py](../hooks/board.py).\n' >> "$w/entities/zed.md"
 git -C "$w" commit -qam "agent commit guard on; a page links an engine file" --no-verify
 head0=$(git -C "$w" rev-parse HEAD)
 out=$(M start "$w" --worktree 2>&1)
@@ -110,9 +111,9 @@ assert "start prints the worktree dir" "$(dirname "$w")/wiki-migrate-$(date +%F)
 WIKI_CORE_LIB="$CORE/hooks" python3 "$WTBIN" setup --stage --root "$wt" >/dev/null 2>&1
 python3 "$CORE/bin/wiki-vendor" --install "$wt" >/dev/null 2>&1
 out=$(CLAUDECODE=1 python3 "$WTBIN" setup --finish --root "$wt" 2>&1)
-assert_contains "finish repoints a link to a moved engine file" "RELINKED concepts/b.md" "$out"
+assert_contains "finish repoints a link to a moved engine file" "RELINKED entities/zed.md" "$out"
 assert_contains "to the file's new place" "[.wiki/ext/worktrack/board.py](../.wiki/ext/worktrack/board.py)" \
-  "$(cat "$wt/concepts/b.md")"
+  "$(cat "$wt/entities/zed.md")"
 assert "and commits it with the setup" "" "$(git -C "$wt" status --porcelain)"
 out=$(CLAUDECODE=1 M apply "$wt" 2>&1); rc=$?
 assert "apply succeeds in the worktree, from an agent shell under the commit guard" "0" "$rc"
@@ -120,7 +121,7 @@ assert "apply succeeds in the worktree, from an agent shell under the commit gua
 out=$(M verify "$wt" 2>&1); rc=$?
 assert "every verify check passes in the worktree" "0" "$rc"
 [ "$rc" = 0 ] || printf '%s\n' "$out" | grep -E '^\| |^- ' | head -20
-assert_contains "the repointed link is listed, not judged" "link to a moved engine file: concepts/b.md" "$out"
+assert_contains "the repointed link is listed, not judged" "link to a moved engine file: entities/zed.md" "$out"
 assert "the wiki's branch did not move" "$(git -C "$w" symbolic-ref --short HEAD 2>/dev/null) $head0" \
   "$(git -C "$w" symbolic-ref --short HEAD) $(git -C "$w" rev-parse HEAD)"
 assert "the wiki's gate path is untouched" "$w/hooks" "$(git -C "$w" config core.hooksPath)"
