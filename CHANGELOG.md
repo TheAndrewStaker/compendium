@@ -214,8 +214,10 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
   title, generated body block, `initiative` label and open/closed state match the page;
   `worktrack issues --enable` (per clone) runs it in the background after every commit that
   changes an initiative, through a new core `post-commit` extension phase (`hooks/post-commit`).
-  Issues someone else opened are reported, never written; `legacy_markers` replaces another
-  tool's block in place.
+  It reads HEAD only and runs only in the main checkout; a receipt and a search guard against a
+  second issue for one initiative. Issues someone else opened, a shared hub, an unreadable
+  `issues:` and a body whose markers are not one clean pair are reported, never written;
+  `legacy_markers` replaces another tool's block in place.
   A fetch caches drift, missing and unclaimed issues in the git dir for session start.
 - `wiki lint --fix` (with `--dry-run`): adds the missing `index.md` row for an `UNINDEXED` page
   and stamps pages whose body changed. `wiki fm stamp <page>...` (and `wiki-fm stamp`) bumps
