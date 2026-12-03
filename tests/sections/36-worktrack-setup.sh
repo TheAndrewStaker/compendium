@@ -110,4 +110,37 @@ assert "the warning stops once declined" "" "$(python3 "$H/ext.py" legacy "$LW")
 out=$(python3 "$CORE/bin/wiki-vendor" --install "$LW" 2>&1); rc=$?
 assert "and later refreshes need no flag" "0" "$rc"
 
+echo "--- installed queue expiry commits; a refused commit undoes only its own writes ---"
+EW="$(mktemp -d)/wiki"; new_wiki "$EW"
+WTC setup --stage --root "$EW" >/dev/null; python3 "$CORE/bin/wiki-vendor" --install "$EW" >/dev/null 2>&1
+WTC setup --finish --root "$EW" >/dev/null
+python3 - "$EW/wiki.config.json" <<'PY'
+import json, sys
+p = sys.argv[1]; c = json.load(open(p)); s = c.setdefault("initiative_schema", {})
+s.update({"owner": "owner", "queue_dated": True, "queue_self_label": "self", "queue_self_expire_days": 60})
+s["waiting_on"] = sorted(set(s.get("waiting_on", ["none"])) | {"none", "owner"})
+json.dump(c, open(p, "w"), indent=2)
+PY
+today=$(date +%F)
+printf -- '---\ntype: open-asks\ntitle: q\n---\n\n- [x] %s · self · done item\n- [ ] %s · self · open item\n' "$today" "$today" > "$EW/open-asks/owner.md"
+printf -- '- [Owner](owner.md)\n' >> "$EW/open-asks/index.md"
+git -C "$EW" add -A; git -C "$EW" commit -qm "queue" --no-verify
+EX="$EW/.wiki/ext/worktrack/queue-expire.py"
+python3 "$EX" "$EW" --commit >/dev/null 2>&1; rc=$?
+assert "installed expiry commits" "0" "$rc"
+assert "the checked item left the queue" "0" "$(grep -c 'done item' "$EW/open-asks/owner.md")"
+assert "and the tree is clean (archive, journal and its index committed)" "" "$(git -C "$EW" status --porcelain)"
+printf -- '- [x] %s · self · second done\n' "$today" >> "$EW/open-asks/owner.md"
+git -C "$EW" add -A; git -C "$EW" commit -qm "queue 2" --no-verify
+cp "$EW/bin/wiki-commit" "$EW/wiki-commit.real"
+printf '#!/usr/bin/env python3\nimport sys\nopen(sys.argv[2] + "/journal/%s.md", "a").write("- other session line\\n")\nsys.exit(1)\n' "$today" > "$EW/bin/wiki-commit"
+q0=$(cat "$EW/open-asks/owner.md"); a0=$(cat "$EW/archive/$(date +%Y-%m).md")
+python3 "$EX" "$EW" --commit >/dev/null 2>&1; rc=$?
+mv "$EW/wiki-commit.real" "$EW/bin/wiki-commit"
+assert "a refused expiry exits 1" "1" "$rc"
+assert "the queue is restored" "$q0" "$(cat "$EW/open-asks/owner.md")"
+assert "the archive is restored" "$a0" "$(cat "$EW/archive/$(date +%Y-%m).md")"
+assert "another session's journal line survives" "1" "$(grep -c 'other session line' "$EW/journal/$today.md")"
+assert "this run's journal line is gone" "1" "$(grep -c 'archived 1' "$EW/journal/$today.md")"
+
 finish

@@ -61,6 +61,42 @@ def decide(kb, rel, it, schema, today):
     return None
 
 
+def raw(kb, rel):
+    path = os.path.join(kb, rel)
+    if not os.path.isfile(path):
+        return None
+    with open(path, "rb") as fh:
+        return fh.read()
+
+
+def put(kb, rel, data):
+    path = os.path.join(kb, rel)
+    if data is None:
+        if os.path.isfile(path):
+            os.remove(path)
+        return
+    with open(path, "wb") as fh:
+        fh.write(data)
+
+
+def rollback(kb, before, rel, arel, jrel, irel, note):
+    """Undo only this run's writes. The journal may have gained other sessions' lines since, so
+    its own line is removed rather than the file restored."""
+    put(kb, rel, before[rel])
+    put(kb, arel, before[arel])
+    now = raw(kb, jrel)
+    if now is not None:
+        mine = f"- {note}\n".encode("utf-8")
+        i = now.rfind(mine)
+        if i >= 0:
+            now = now[:i] + now[i + len(mine):]
+        if before[jrel] is None and b"\n- " not in now:
+            put(kb, jrel, None)
+            put(kb, irel, before[irel])
+        else:
+            put(kb, jrel, now)
+
+
 def wikilib_date(v):
     try:
         return datetime.date.fromisoformat(v)
@@ -87,8 +123,9 @@ def main():
     today = datetime.date.today()
     arel = f"archive/{today:%Y-%m}.md"
     jrel = f"journal/{today}.md"
+    irel = "journal/index.md"
     if args.commit:
-        r = git(kb, "status", "--porcelain", "--", rel, arel, jrel)
+        r = git(kb, "status", "--porcelain", "--", rel, arel, jrel, irel)
         if r.returncode != 0 or r.stdout.strip():
             return 3
     text = wikilib.read(kb, rel)
@@ -104,6 +141,7 @@ def main():
     if args.dry_run:
         return 0
 
+    before = {p: raw(kb, p) for p in (rel, arel, jrel, irel)}
     lines = text.split("\n")
     drop = set()
     for it, _ in expired:
@@ -133,20 +171,15 @@ def main():
         print(f"queue-expire: journal entry not written: {(jr.stderr or '').strip()[:200]}", file=sys.stderr)
 
     if args.commit:
-        paths = [rel, arel] + ([jrel] if os.path.isfile(os.path.join(kb, jrel)) else [])
-        wc = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bin", "wiki-commit")
+        paths = [p for p in (rel, arel, jrel, irel) if raw(kb, p) != before[p]]
+        wc = os.path.join(kb, "bin", "wiki-commit")
         r = subprocess.run([sys.executable, wc, "--root", kb, "-m",
                             f"Archive {len(expired)} expired queue item(s)", *paths],
                            capture_output=True, text=True)
         if r.returncode != 0:
             print(f"queue-expire: commit refused, rolled back: {(r.stderr or r.stdout).strip()[:300]}",
                   file=sys.stderr)
-            tracked = [p for p in paths if git(kb, "cat-file", "-e", f"HEAD:{p}").returncode == 0]
-            if tracked:
-                git(kb, "checkout", "HEAD", "--", *tracked)
-            for p in paths:
-                if p not in tracked and os.path.isfile(os.path.join(kb, p)):
-                    os.remove(os.path.join(kb, p))
+            rollback(kb, before, rel, arel, jrel, irel, note)
             return 1
     return 0
 
