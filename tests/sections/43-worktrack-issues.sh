@@ -16,7 +16,8 @@ WTC setup --finish --root "$IW" >/dev/null
 python3 - "$IW/wiki.config.json" <<'PY'
 import json, sys
 p = sys.argv[1]; c = json.load(open(p))
-c.setdefault("worktrack", {})["issue_sync"] = {"repo": "o/r", "legacy_markers": [["<!-- old:begin", "<!-- old:end -->"]]}
+c.setdefault("worktrack", {})["issue_sync"] = {"repo": "o/r", "legacy_markers": [["<!-- old:begin", "<!-- old:end -->"]],
+                                               "status": {"active": "In progress"}}
 json.dump(c, open(p, "w"), indent=2)
 PY
 mk() { # mk <slug> <status> [issues-yaml]
@@ -26,7 +27,10 @@ mk() { # mk <slug> <status> [issues-yaml]
   printf -- '- [%s](%s.md)\n' "$1" "$1" >> "$IW/initiatives/index.md"
 }
 mk fresh active; mk live active '[o/r#1]'; mk shut done '[o/r#2]'; mk back active '[https://github.com/o/r/issues/3]'
-mk gone parked '[o/r#9]'; mk old done; mk team active '[o/r#4]'; mk kept active '[o/r#5]'
+mk gone parked '[o/r#9]'; mk old done; mk team active '[o/r#4]'; mk kept active '[o/r#5]'; mk pubhub active '[o/pub#6]'
+printf -- '---\ntype: initiative\ntitle: elsewhere title\nassignment_kind: self\nassignment_status: active\nnext: x\nwaiting_on: none\nissue_repo: o/pub\n---\nB.\n' > "$IW/initiatives/elsewhere.md"
+printf -- '- [elsewhere](elsewhere.md)\n' >> "$IW/initiatives/index.md"
+sed -i.bak 's/^waiting_on: none$/waiting_on: none\nprs: [https:\/\/github.com\/o\/r\/pull\/40]/' "$IW/initiatives/live.md"; rm -f "$IW/initiatives/live.md.bak"
 (cd "$IW" && python3 bin/wiki-commit -m fixtures --all >/dev/null 2>&1) || echo "fixture commit failed"
 
 # The stub keeps issues in $T/gh/db.json and logs every write to $T/gh/writes.
@@ -37,6 +41,7 @@ cat > "$T/gh/db.json" <<'J'
  "3": {"state": "CLOSED", "title": "back title", "body": "", "labels": ["initiative"]},
  "4": {"state": "OPEN", "title": "team title", "body": "", "labels": [], "author": "teammate"},
  "5": {"state": "OPEN", "title": "kept title", "body": "Intro.\n<!-- old:begin -->stale<!-- old:end -->\nOutro.", "labels": []},
+ "6": {"state": "OPEN", "title": "pub title", "body": "", "labels": [], "public": true},
  "7": {"state": "OPEN", "title": "stray", "body": "", "labels": []}}
 J
 cat > "$T/bin/gh" <<'PY'
@@ -48,7 +53,17 @@ def log(): open(f"{d}/writes", "a").write(" ".join(a[:3]) + "\n")
 def opt(k): return a[a.index(k) + 1] if k in a else None
 if a[:2] == ["api", "graphql"]:
     q = a[a.index("-f") + 1]
-    if "viewer" in q:
+    if "setIssueStatus" in q:
+        log_ = open(f"{d}/writes", "a"); log_.write("status " + re.search(r'statusId:"([^"]+)"', q).group(1) + "\n")
+        n = re.search(r'issueId:"I(\d+)"', q).group(1); db[n]["status"] = re.search(r'statusId:"S([^"]+)"', q).group(1); save()
+        print(json.dumps({"data": {}}))
+    elif "planningStatuses" in q:
+        n = re.search(r"issue\(number:(\d+)\)", q).group(1)
+        print(json.dumps({"data": {"repository": {"planningStatuses": {"nodes": [{"id": "STodo", "name": "Todo"}, {"id": "SIn progress", "name": "In progress"}]},
+              "issue": {"id": f"I{n}", "status": {"name": db[n].get("status")} if db[n].get("status") else None}}}}))
+    elif "isPrivate } }" in q and "resource(" not in q:
+        print(json.dumps({"data": {"repository": {"isPrivate": 'name:"pub"' not in q}}}))
+    elif "viewer" in q:
         print(json.dumps({"data": {"viewer": {"login": "me"}}}))
     elif "search(" in q:
         nodes = [{"url": f"https://github.com/o/r/issues/{n}", "title": i["title"]} for n, i in db.items() if i["state"] == "OPEN"]
@@ -59,6 +74,7 @@ if a[:2] == ["api", "graphql"]:
             i = db.get(n)
             out[key] = None if i is None else {"state": i["state"], "title": i["title"], "body": i["body"],
                                                "author": {"login": i.get("author", "me")},
+                                               "repository": {"isPrivate": not i.get("public")},
                                                "labels": {"nodes": [{"name": x} for x in i["labels"]]}}
         print(json.dumps({"data": out}))
 elif a[:2] == ["label", "create"]:
@@ -116,6 +132,11 @@ assert "no issue is created for a settled initiative" "0" "$(grep -c 'old title'
 assert_contains "the unfindable issue is reported" "gone: o/r#9 not found on GitHub" "$out"
 assert_contains "an issue someone else opened is reported" "o/r#4 was opened by teammate; left alone" "$out"
 assert "and never written to" "team title" "$(db 4 title)"
+assert_contains "a hub in a public repo is left alone" "o/pub#6 is in a public repo; left alone" "$out"
+assert "untouched" "pub title" "$(db 6 title)"
+assert_contains "no issue is created in a public repo" "elsewhere: o/pub is public; no issue created" "$out"
+assert_contains "the block lists the page's pull requests" "**Pull requests:** o/r#40" "$(db 1 body)"
+assert "the GitHub Status follows the mapping" "In progress" "$(db 1 status)"
 assert "another tool's block is replaced in place" "Intro.|1|0|Outro." \
   "$(b=$(db 5 body); printf '%s|%s|%s|%s' "$(printf '%s' "$b" | head -1)" "$(printf '%s' "$b" | grep -c worktrack:begin)" "$(printf '%s' "$b" | grep -c 'old:begin')" "$(printf '%s' "$b" | tail -1)")"
 sed -i.bak 's/ship the live step/ship the second step/' "$IW/initiatives/live.md"; rm -f "$IW/initiatives/live.md.bak"

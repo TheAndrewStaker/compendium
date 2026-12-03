@@ -20,9 +20,11 @@ URL). A sync makes the hub match the page and changes nothing else on GitHub:
   - labelled `initiative`, so every initiative is one GitHub search away.
 GitHub never writes to the wiki: an edit made there inside the block is overwritten.
 
-Where a new issue goes: the page's `issue_repo: owner/repo`, else the GitHub remote of the
-first `repos:` entry checked out under `repos_root`, else `issue_sync.repo`; with none, the
-sync reports the initiative and skips it.
+Where a new issue goes: the page's `issue_repo: owner/repo`, else `issue_sync.repo`, else the
+GitHub remote of the first `repos:` entry checked out under `repos_root`; with none, the sync
+reports the initiative and skips it. A public repo is never written unless the page says
+`issue_public: true`. `issue_sync.status` ({"active": "In progress", ...}) also sets the issue's
+GitHub Status where the repo defines it. The block lists the page's `prs:`.
 
 The report names drift a sync would fix, issues GitHub cannot find, open issues assigned to you
 that no initiative lists, and the last background sync's failures.
@@ -30,7 +32,8 @@ The automatic sync is switched per clone (git config worktrack.issueSync), never
 committed config, so a copy of the wiki cannot write to GitHub on its own.
 Config (the "worktrack" block, all optional): "issue_sync": {"repo": "",
 "label": "initiative", "settled": ["done", "parked"], "live": ["active"],
-"unclaimed_query": "is:issue is:open assignee:@me", "legacy_markers": [["<begin>", "<end>"]]}.
+"unclaimed_query": "is:issue is:open assignee:@me", "legacy_markers": [["<begin>", "<end>"]],
+"status": {}}.
 legacy_markers name another tool's block in an existing issue, replaced in place by this one.
 An issue someone else opened is reported and never written to.
 Cache, stamp, lock and log live in the git dir (worktrack-issues.*), never in the wiki.
@@ -69,7 +72,8 @@ def settings(kb):
             "query": s.get("unclaimed_query") or "is:issue is:open assignee:@me",
             "label": s.get("label", "initiative"), "repo": s.get("repo") or "",
             "repos_root": cfg.get("repos_root") or "",
-            "legacy": [tuple(m) for m in s.get("legacy_markers") or [] if len(m) == 2]}
+            "legacy": [tuple(m) for m in s.get("legacy_markers") or [] if len(m) == 2],
+            "status": dict(s.get("status") or {})}
 
 
 def state_file(kb, ext):
@@ -97,6 +101,8 @@ def initiatives(kb):
                "title": val("title"), "next": val("next"), "verify": val("verify"),
                "waiting_on": val("waiting_on"), "ask": val("ask"),
                "issue_repo": val("issue_repo"), "repos": wl.fm_list(fm, "repos"),
+               "public_ok": val("issue_public") == "true",
+               "prs": [r for r in (norm(x.replace("/pull/", "/issues/")) for x in wl.fm_list(fm, "prs")) if r],
                "issues": [r for r in (norm(x) for x in wl.fm_list(fm, "issues")) if r]}
 
 
@@ -142,6 +148,8 @@ def block(i):
             lines.append(f"**{label}:** {i[key]}")
     if len(i["issues"]) > 1:
         lines.append("**Related:** " + ", ".join(i["issues"][1:]))
+    if i["prs"]:
+        lines.append("**Pull requests:** " + ", ".join(i["prs"]))
     lines += ["", f"_Mirrored from the wiki initiative `{i['slug']}`; edits here are overwritten._",
               END]
     return "\n".join(lines)
@@ -163,8 +171,8 @@ def title_of(i):
 
 
 def home_repo(kb, s, i):
-    if i["issue_repo"]:
-        return i["issue_repo"]
+    if i["issue_repo"] or s["repo"]:
+        return i["issue_repo"] or s["repo"]
     if s["repos_root"]:
         for name in i["repos"]:
             d = os.path.join(os.path.expanduser(s["repos_root"]), name)
@@ -174,7 +182,34 @@ def home_repo(kb, s, i):
             m = REMOTE.search(url)
             if m:
                 return m.group(1)
-    return s["repo"]
+    return ""
+
+
+_PRIVATE = {}
+
+
+def private(repo):
+    if repo in _PRIVATE:
+        return _PRIVATE[repo]
+    owner, name = repo.split("/", 1)
+    d = graphql('query{ repository(owner:"%s", name:"%s"){ isPrivate } }' % (owner, name))
+    _PRIVATE[repo] = bool((d.get("repository") or {}).get("isPrivate"))
+    return _PRIVATE[repo]
+
+
+def issue_status(repo, n, want):
+    """(issue id, wanted name, status id) when the issue's GitHub Status should change."""
+    if not want:
+        return None
+    owner, name = repo.split("/", 1)
+    d = graphql('query{ repository(owner:"%s", name:"%s"){ planningStatuses(first:20)'
+                '{ nodes{ id name } } issue(number:%s){ id status{ name } } } }'
+                % (owner, name, n))["repository"] or {}
+    have = ((d.get("issue") or {}).get("status") or {}).get("name")
+    ids = {x["name"]: x["id"] for x in (d.get("planningStatuses") or {}).get("nodes") or []}
+    if have == want or want not in ids:
+        return None
+    return (d["issue"]["id"], want, ids[want])
 
 
 # ---- sync ----
@@ -183,7 +218,8 @@ def sync(kb, slugs, apply, out=print):
     s = settings(kb)
     inits = [i for i in initiatives(kb) if not slugs or i["slug"] in slugs]
     have = read_issues([i["issues"][0] for i in inits if i["issues"]],
-                       "state title body author{ login } labels(first:50){ nodes{ name } }")
+                       "state title body author{ login } repository{ isPrivate } "
+                       "labels(first:50){ nodes{ name } }")
     me = graphql("query{ viewer{ login } }")["viewer"]["login"] if have else ""
     labelled, failed, changes = set(), [], 0
 
@@ -203,6 +239,10 @@ def sync(kb, slugs, apply, out=print):
                 if not repo:
                     out(f"{i['slug']}: no repo for a new issue (set issue_repo: on the page, "
                         "or issue_sync.repo)")
+                    continue
+                if not i["public_ok"] and not private(repo):
+                    out(f"{i['slug']}: {repo} is public; no issue created (set issue_public: true "
+                        "on the page to mirror it there)")
                     continue
                 changes += 1
                 if not apply:
@@ -235,6 +275,10 @@ def sync(kb, slugs, apply, out=print):
                 out(f"{i['slug']}: {ref} was opened by {author}; left alone (list an issue "
                     "of yours first in issues: to mirror this initiative)")
                 continue
+            if not i["public_ok"] and not (cur.get("repository") or {}).get("isPrivate", True):
+                out(f"{i['slug']}: {ref} is in a public repo; left alone (set issue_public: true "
+                    "on the page to mirror it there)")
+                continue
             body = splice(cur.get("body"), block(i), s["legacy"])
             todo = []
             if (cur.get("title") or "") != title_of(i):
@@ -247,6 +291,9 @@ def sync(kb, slugs, apply, out=print):
             want = "CLOSED" if settled else "OPEN"
             if cur.get("state") != want:
                 todo.append("close" if settled else "reopen")
+            status = issue_status(repo, n, s["status"].get(i["status"]))
+            if status:
+                todo.append(f"status {status[1]}")
             if not todo:
                 continue
             changes += 1
@@ -263,6 +310,9 @@ def sync(kb, slugs, apply, out=print):
                    if i["status"] == "done" else "not planned")
             if "reopen" in todo:
                 gh("issue", "reopen", n, "-R", repo)
+            if status:
+                graphql('mutation{ setIssueStatus(input:{issueId:"%s", statusId:"%s"})'
+                        '{ clientMutationId } }' % (status[0], status[2]))
             out(f"{i['slug']}: {ref} updated {', '.join(todo)}")
         except RuntimeError as e:
             out(f"{i['slug']}: FAILED: {e}")
