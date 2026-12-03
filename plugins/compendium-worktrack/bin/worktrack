@@ -296,6 +296,45 @@ def core_refreshed(kb):
     return "hooks/board.py" not in man
 
 
+def relink_moved(kb):
+    """Repoint Markdown links to the old engine's copies of the payload (hooks/<file>) at
+    .wiki/ext/worktrack/<file>, where the refresh moved them. Returns the pages changed."""
+    moved = {f"hooks/{n}": f".wiki/ext/{NAME}/{n}" for n in payload_files()
+             if not os.path.exists(os.path.join(kb, "hooks", n))
+             and os.path.isfile(os.path.join(kb, ".wiki", "ext", NAME, n))}
+    if not moved:
+        return []
+    pages = subprocess.run(["git", "-C", kb, "ls-files", "*.md"], capture_output=True,
+                           text=True).stdout.split()
+    link = re.compile(r"\[([^\]]*)\]\(([^)\s#]+)(#[^)\s]*)?\)")
+    changed = []
+    for page in pages:
+        path = os.path.join(kb, page)
+        try:
+            with open(path, encoding="utf-8", newline="") as fh:
+                text = fh.read()
+        except (OSError, UnicodeDecodeError):
+            continue
+        if "hooks/" not in text:
+            continue
+        here = os.path.dirname(page)
+
+        def fix(m):
+            label, target, frag = m.group(1), m.group(2), m.group(3) or ""
+            resolved = os.path.normpath(os.path.join(here, target)).replace(os.sep, "/")
+            if resolved not in moved:
+                return m.group(0)
+            new = os.path.relpath(moved[resolved], here or ".").replace(os.sep, "/")
+            return f"[{moved[resolved] if label == resolved else label}]({new}{frag})"
+
+        new_text = link.sub(fix, text)
+        if new_text != text:
+            with open(path, "w", encoding="utf-8", newline="") as fh:
+                fh.write(new_text)
+            changed.append(page)
+    return changed
+
+
 def cmd_finish(kb, migrate, commit):
     if not core_refreshed(kb):
         print("worktrack: the wiki's core engine has not been refreshed yet (its hooks/ still has "
@@ -305,6 +344,9 @@ def cmd_finish(kb, migrate, commit):
     moved = migrate_config(kb) if migrate else []
     if moved:
         print(f"worktrack: moved {', '.join(moved)} under \"{NAME}\" in wiki.config.json")
+    relinked = relink_moved(kb)
+    for page in relinked:
+        print(f"worktrack: RELINKED {page} (a link to a moved engine file now points at .wiki/ext/{NAME}/)")
     hits = stale_text(kb)
     if hits:
         print("worktrack: these lines still name an old path or command; update them:")
@@ -313,7 +355,7 @@ def cmd_finish(kb, migrate, commit):
     if not commit:
         return 0
     paths = ["wiki.config.json", ".wiki", ".gitignore", "AGENTS.md", "STATE.md", "hooks", "bin"] \
-        + [d.rstrip("/") for d in DIRS]
+        + [d.rstrip("/") for d in DIRS] + relinked
     paths = [p for p in paths if os.path.exists(os.path.join(kb, p))
              or subprocess.run(["git", "-C", kb, "ls-files", "--error-unmatch", p],
                                capture_output=True).returncode == 0]
