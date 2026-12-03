@@ -117,9 +117,8 @@ def okf_migrate_text(text, actor):
     span = _key_span(lines, "synthesized_from")
     if span and not _key_span(lines, "sources"):
         entries = wikilib.fm_sources("\n".join(lines[span[0]:span[1]]), "synthesized_from")
-        if entries:
-            lines[span[0]:span[1]] = wikilib.source_lines(entries)
-            changed = True
+        lines[span[0]:span[1]] = wikilib.source_lines(entries) if entries else ["sources: []"]
+        changed = True
     if not changed:
         return None
     return "---\n" + "\n".join(lines) + "\n---" + text[m.end():]
