@@ -6,6 +6,34 @@ the Karpathy LLM-Wiki pattern and Google OKF. It ships as two plugins from one m
 `TheAndrewStaker/compendium`; the owner renames it from `llm-wiki-plugin` at the 0.2 merge (GitHub
 redirects the old URL).
 
+## Project intent
+
+**OKF defines the file. Compendium is what keeps the files true.** The format is deliberately
+minimal; this project's value is enforcement of it: deterministic checks that run on every commit,
+without anyone asking, and fail closed. Judge every change by whether it makes the wiki more
+reliably true, not by how many fields or features it adds.
+
+What that means in practice, and what to protect:
+
+- **Every commit is checked**, not only when someone remembers to lint. Karpathy's lint runs when you
+  ask; ours runs on every commit, lists the pages that link to the change with the reason each is
+  listed, and records what the committer chose to leave.
+- **Truth over time:** staleness triggered by source changes, catching a date bumped with no real
+  change, supersede instead of delete, cited answers that show each page's trust level.
+- **Follow the standard the way it asks.** Pages are OKF v0.3; our own keys are few, each read by a
+  tool, none required, and leave as `x-compendium-*` on export. Google's reference validator is
+  pinned in `tests/vendor/okf` as an oracle: an export must pass it with 0 errors. When OKF changes,
+  update the pin and let the tests show the gap; do not fork the spec.
+- **Upgrades prove themselves.** A wiki on any earlier engine upgrades on a branch and `wiki-migrate
+  verify` shows nothing was lost (page text byte-identical, every key, date and source kept, no lint
+  counter rises). A change that would make an existing wiki fail that is a breaking change.
+- **No agent required in the loop.** Everything deterministic runs from a shell or CI.
+
+Claims in docs and talks must be ones the tests show. Use "checked by OKF's own validator: 0 errors",
+not "superset of OKF at the MUST level" (any Markdown file with `type:` qualifies) or "we only add
+aliases" (wrong, and counting fields is the wrong measure). State scale honestly: what has been
+measured, and what is next.
+
 ## The overriding rule: no organization-specific content
 
 This repository must work for any user on any machine. Never add employer-specific information: no

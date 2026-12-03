@@ -3,8 +3,12 @@
 > Pre-release and dogfooded. Upgrading from `llm-wiki-plugin`? Read
 > [docs/MIGRATING-0.2.md](docs/MIGRATING-0.2.md).
 
+**OKF defines the file. Compendium is what keeps the files true.**
+
 A compounding, file-based knowledge wiki for AI agents, packaged for Claude Code and Codex from one
-shared skill tree. Markdown + YAML frontmatter, a deterministic lint gate, agentic lexical search, and
+shared skill tree. Pages are [OKF v0.3](https://github.com/open-knowledge-format/open-knowledge-format);
+the export is checked by OKF's own validator (0 errors). What compendium adds is enforcement: checks
+that run on every commit, not only when you ask, so the wiki stays linked, cited and current. Markdown + YAML frontmatter, a deterministic lint gate, agentic lexical search, and
 skills for setup / migrate / ingest / query / reflect / wrap.
 
 One marketplace, two plugins:
