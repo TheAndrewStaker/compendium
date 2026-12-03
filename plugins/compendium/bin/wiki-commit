@@ -34,7 +34,8 @@ RACE = ("cannot lock ref", "but expected", "index.lock", "Unable to create")
 
 
 def git(kb, *args, env=None, check=False):
-    r = subprocess.run(["git", *args], cwd=kb, capture_output=True, text=True, env=env)
+    r = subprocess.run(["git", *args], cwd=kb, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", env=env)
     if check and r.returncode:
         raise SystemExit(f"wiki-commit: git {' '.join(args)} failed: {r.stderr.strip()}")
     return r

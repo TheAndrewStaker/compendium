@@ -37,24 +37,29 @@ def _utf8_stdio():
 _utf8_stdio()
 
 
-def _quiet_crlf_notices():
-    """On core.autocrlf hosts (Git for Windows' default) git prints "LF will be replaced by
-    CRLF" on stderr for each touched file; from a hook that noise reaches the agent. Silence
-    the notice for every git this process starts (GIT_CONFIG_COUNT, git 2.31+; older git
-    ignores it). Line-ending conversion itself is unchanged."""
+def _git_env_config():
+    """Settings for every git this process starts (GIT_CONFIG_COUNT, git 2.31+; older git
+    ignores it), so no call site can forget them:
+      core.safecrlf=false   on core.autocrlf hosts (Git for Windows' default) git prints "LF
+                            will be replaced by CRLF" on stderr for each touched file, and from
+                            a hook that noise reaches the agent. Conversion itself is unchanged.
+      core.quotePath=false  git otherwise prints a non-ASCII path quoted ("caf\\303\\251.md"),
+                            which no page test matches, so every check skipped such pages."""
     env = os.environ
     try:
         n = int(env.get("GIT_CONFIG_COUNT") or 0)
     except ValueError:
         return
-    if any(env.get(f"GIT_CONFIG_KEY_{i}") == "core.safecrlf" for i in range(n)):
-        return
-    env[f"GIT_CONFIG_KEY_{n}"] = "core.safecrlf"
-    env[f"GIT_CONFIG_VALUE_{n}"] = "false"
-    env["GIT_CONFIG_COUNT"] = str(n + 1)
+    have = {env.get(f"GIT_CONFIG_KEY_{i}") for i in range(n)}
+    for key, value in (("core.safecrlf", "false"), ("core.quotePath", "false")):
+        if key not in have:
+            env[f"GIT_CONFIG_KEY_{n}"] = key
+            env[f"GIT_CONFIG_VALUE_{n}"] = value
+            n += 1
+    env["GIT_CONFIG_COUNT"] = str(n)
 
 
-_quiet_crlf_notices()
+_git_env_config()
 
 # Defaults are the out-of-the-box wiki shape. wiki.config.json overrides any key.
 DEFAULTS = {

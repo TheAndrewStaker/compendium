@@ -102,7 +102,8 @@ echo "--- --worktree: the wiki's own checkout is left alone ---"
 w="$(mktemp -d)/wiki"; build pre-split "$w"
 git -C "$w" config core.hooksPath "$w/hooks"     # an absolute gate path, as some setups have
 python3 -c "import json,sys; p=sys.argv[1]; c=json.load(open(p)); c['agent_commit_guard']=True; json.dump(c,open(p,'w'),indent=2)" "$w/wiki.config.json"
-printf '\nThe board comes from [hooks/board.py](../hooks/board.py).\n' >> "$w/entities/zed.md"
+printf '\nThe board comes from [hooks/board.py](../hooks/board.py), run as `hooks/board.py`.\n' >> "$w/entities/zed.md"
+printf '\nRegenerate with `hooks/board.py`.\n' >> "$w/STATE.md"
 git -C "$w" commit -qam "agent commit guard on; a page links an engine file" --no-verify
 head0=$(git -C "$w" rev-parse HEAD)
 out=$(M start "$w" --worktree 2>&1)
@@ -221,7 +222,8 @@ w="$(mktemp -d)/wiki"; build pre-split "$w"
 printf -- '---\ntype: concept\ntitle: Caf\xc3\xa9\ntimestamp: 2026-02-01\n---\nAccented name. See [a](a.md).\n' > "$w/concepts/café.md"
 printf -- '---\ntype: concept\ntitle: Latin\ntimestamp: 2026-02-01\n---\nCaf\xe9 in Latin-1. See [a](a.md).\n' > "$w/concepts/latin.md"
 printf -- '---\ntype: concept\ntitle: Both\ntimestamp: 2026-02-01\ngenerated: {by: "x", at: "2026-02-01"}\n---\nSee [a](a.md).\n' > "$w/concepts/both.md"
-printf 'See [c](concepts/café.md), [l](concepts/latin.md), [b](concepts/both.md).\n' >> "$w/KNOWLEDGE.md"
+printf -- '---\ntype: concept\ntitle: Rich\nsynthesized_from:\n  - path: ../sources/s.md\n    note: pages 3-9\n  - a.md\n---\nSee [a](a.md).\n' > "$w/concepts/rich.md"
+printf 'See [c](concepts/café.md), [l](concepts/latin.md), [b](concepts/both.md), [r](concepts/rich.md).\n' >> "$w/KNOWLEDGE.md"
 git -C "$w" add -A; git -C "$w" commit -qm "edge pages" --no-verify
 M start "$w" >/dev/null 2>&1; setup_wt "$w"
 out=$(M apply "$w" 2>&1); rc=$?
@@ -232,6 +234,8 @@ base=$(head -1 "$(git -C "$w" rev-parse --absolute-git-dir)/compendium-migrate")
 assert "and its bytes are unchanged" "$(git -C "$w" rev-parse "$base:concepts/latin.md")" \
   "$(git -C "$w" rev-parse "HEAD:concepts/latin.md")"
 assert_contains "the non-ASCII page is converted" "generated:" "$(cat "$w/concepts/café.md")"
+assert_contains "a structured synthesized_from is left for a person" "note: pages 3-9" "$(cat "$w/concepts/rich.md")"
+assert "and nothing is left staged or modified (the shared index follows the commits)" "" "$(git -C "$w" status --porcelain)"
 out=$(M verify "$w" 2>&1); rc=$?
 assert "verify passes (a page with both date names is left alone, and that is no loss)" "0" "$rc"
 [ "$rc" = 0 ] || printf '%s\n' "$out" | grep -E '^\| |^- ' | head -12
@@ -239,6 +243,36 @@ edit "$w/concepts/café.md" "Accented name." "Accented name, changed."; amend "$
 out=$(M verify "$w" 2>&1); rc=$?
 assert "a changed non-ASCII page fails verify" "1" "$rc"
 assert_contains "naming it" "concepts/café.md" "$out"
+rm -rf "$(dirname "$w")"
+
+echo "--- a marker from an abandoned run vouches for nothing ---"
+w="$(mktemp -d)/wiki"; build pre-split "$w"
+gd=$(git -C "$w" rev-parse --absolute-git-dir)
+printf 'okf\n0000\nmigrate/old\n' > "$gd/compendium-migrate-stopped"
+M start "$w" >/dev/null 2>&1
+assert "start clears an earlier run's marker" "no" "$([ -e "$gd/compendium-migrate-stopped" ] && echo yes || echo no)"
+setup_wt "$w"
+base=$(head -1 "$gd/compendium-migrate")
+printf 'okf\n%s\nmigrate/another\n' "$base" > "$gd/compendium-migrate-stopped"
+printf 'raw\n' > "$w/sources/wip.txt"
+out=$(M apply "$w" 2>&1); rc=$?
+assert "a marker for another branch does not let apply take a foreign change" "1" "$rc"
+rm -f "$w/sources/wip.txt" "$gd/compendium-migrate-stopped"
+out=$(M apply "$w" 2>&1); rc=$?
+assert "a clean apply then runs both steps" "0" "$rc"
+assert_contains "including the engine refresh" "COMMIT engine" "$out"
+rm -rf "$(dirname "$w")"
+
+echo "--- verify catches values the conversion itself would drop ---"
+w="$(mktemp -d)/wiki"; build pre-split "$w"
+printf -- '---\ntype: concept\ntitle: Two\nsynthesized_from:\n  - a.md\n  - b.md\n---\nSee [a](a.md).\n' > "$w/concepts/two.md"
+printf 'See [t](concepts/two.md).\n' >> "$w/KNOWLEDGE.md"
+git -C "$w" add -A; git -C "$w" commit -qm two --no-verify
+M start "$w" >/dev/null 2>&1; setup_wt "$w"; M apply "$w" >/dev/null 2>&1
+edit "$w/concepts/two.md" '  - resource: "b.md"' ""; amend "$w"
+out=$(M verify "$w" 2>&1); rc=$?
+assert "a source dropped from the converted list fails verify" "1" "$rc"
+assert_contains "naming the page" "concepts/two.md" "$out"
 rm -rf "$(dirname "$w")"
 
 echo "--- apply refuses a change it did not make ---"

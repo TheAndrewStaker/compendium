@@ -94,6 +94,22 @@ def _key_span(lines, key):
     return start, end
 
 
+def _plain_list(block):
+    """True when a synthesized_from block holds only plain entries (an inline value, or one
+    `- item` per line, none a mapping): the only shape `- resource:` lines carry without loss.
+    Anything richer (`- path: x` with a `note:` under it) is left for a person."""
+    first = block[0].split(":", 1)[1].strip()
+    if "{" in first:
+        return False
+    for line in block[1:]:
+        if not line.strip():
+            continue
+        m = re.match(r"^\s*-\s+(.*)$", line)
+        if not m or re.match(r"^[\w-]+:(\s|$)", m.group(1)) or "{" in m.group(1):
+            return False
+    return True
+
+
 def okf_migrate_text(text, actor):
     """A page with its pre-OKF keys rewritten to OKF v0.3 (or None when nothing changes):
     timestamp -> generated {by, at}, reviewed -> verified {by, at}, synthesized_from -> sources
@@ -117,7 +133,7 @@ def okf_migrate_text(text, actor):
         lines[span[0]:span[1]] = [wikilib.event_line(new, actor, at)]
         changed = True
     span = _key_span(lines, "synthesized_from")
-    if span and not _key_span(lines, "sources"):
+    if span and not _key_span(lines, "sources") and _plain_list(lines[span[0]:span[1]]):
         entries = wikilib.fm_sources("\n".join(lines[span[0]:span[1]]), "synthesized_from")
         lines[span[0]:span[1]] = wikilib.source_lines(entries) if entries else ["sources: []"]
         changed = True

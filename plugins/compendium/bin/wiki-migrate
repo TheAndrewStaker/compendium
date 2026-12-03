@@ -296,6 +296,7 @@ def cmd_start(kb, worktree=None):
         use_own_hooks(where)
     with open(os.path.join(git_dir(where), RECORD), "w", encoding="utf-8") as fh:
         fh.write(f"{base}\n{br}\n")
+    clear_marker(where)     # an abandoned run's marker must not vouch for this one
     # Forward slashes: the path is pasted into Git Bash commands, where C:\... needs quoting.
     print(f"MIGRATE branch={br} base={base[:12]}"
           + (f" dir={where.replace(os.sep, '/')}" if where != kb else ""))
@@ -306,15 +307,36 @@ def dirty(kb):
     return bool(sh("git", "status", "--porcelain", cwd=kb).stdout.strip())
 
 
-def commit(kb, message, step):
-    """Through the wiki's own wiki-commit, which the agent commit guard accepts. A refusal leaves
-    a marker naming the step, so the next apply knows the dirty tree is its own."""
+def set_marker(kb, step, base, br):
+    """apply is inside <step> for this base and branch. Written before the step and cleared
+    only when apply finishes, so a run that stops anywhere (the gate, an error, a kill) lets
+    the next apply recognise the dirty tree as its own."""
+    with open(os.path.join(git_dir(kb), STOPPED), "w", encoding="utf-8") as fh:
+        fh.write(f"{step}\n{base}\n{br}\n")
+
+
+def read_marker(kb, base, br):
+    """The step an unfinished apply stopped in, or "" (no marker, or one from another run)."""
+    try:
+        parts = open(os.path.join(git_dir(kb), STOPPED), encoding="utf-8").read().split()
+    except OSError:
+        return ""
+    return parts[0] if len(parts) == 3 and parts[1] == base and parts[2] == br else ""
+
+
+def clear_marker(kb):
+    try:
+        os.remove(os.path.join(git_dir(kb), STOPPED))
+    except OSError:
+        pass
+
+
+def commit(kb, message):
+    """Through the wiki's own wiki-commit, which the agent commit guard accepts."""
     if not dirty(kb):
         return "nothing to commit"
     r = py(os.path.join(kb, "bin", "wiki-commit"), "--root", kb, "-m", message, "--all", cwd=kb)
     if r.returncode != 0:
-        with open(os.path.join(git_dir(kb), STOPPED), "w", encoding="utf-8") as fh:
-            fh.write(step + "\n")
         raise RuntimeError("the commit failed; the changes are left in place. If the output below "
                            "is the commit gate, fix only what it names, then run apply again (it "
                            "commits the fix itself under the migration's subject: do not commit by "
@@ -343,20 +365,22 @@ def cmd_apply(kb):
     # migration's subject, since a commit under any other subject would count as an edit to
     # every converted page. Any other change (another session, a hand edit) is not ours to
     # commit, and a dropped branch would lose it.
-    marker = os.path.join(git_dir(kb), STOPPED)
-    stopped = open(marker, encoding="utf-8").read().strip() if os.path.isfile(marker) else ""
+    stopped = read_marker(kb, base, br)
     if dirty(kb) and not stopped:
-        print("wiki-migrate: this checkout has changes apply did not make (another session, or a "
-              "hand edit). Commit or stash them on their own branch first; apply commits only "
-              "its own work.", file=sys.stderr)
+        print("wiki-migrate: this checkout has changes apply did not make. If the work-tracking "
+              "setup was refused by the gate, fix what it named and run its --finish again; "
+              "otherwise another session or a hand edit made them: commit or stash them first. "
+              "apply commits only its own work.", file=sys.stderr)
         return 1
     if stopped == "okf":
-        # The engine step is done; what is dirty is the conversion plus the fix, and it belongs
-        # under the conversion's subject.
-        return finish_okf(kb, marker)
+        # This run's engine step finished; what is dirty is the conversion plus the owner's
+        # fix, and it belongs under the conversion's subject.
+        return finish_okf(kb, base, br)
+    set_marker(kb, "engine", base, br)
     r = py(os.path.join(BIN, "wiki-vendor"), "--install", kb)
     print(r.stdout.strip())
     if r.returncode == 3:
+        clear_marker(kb)
         print("wiki-migrate: this wiki uses a feature that moved to an add-on and is not set up "
               "yet (wiki-vendor names it above). Set it up on this branch, then apply again.",
               file=sys.stderr)
@@ -365,8 +389,8 @@ def cmd_apply(kb):
         print(r.stderr.strip(), file=sys.stderr)
         return 1
     use_own_hooks(kb)
-    print(f"COMMIT engine {commit(kb, ENGINE_SUBJECT, 'engine')}")
-    return finish_okf(kb, marker)
+    print(f"COMMIT engine {commit(kb, ENGINE_SUBJECT)}")
+    return finish_okf(kb, base, br)
 
 
 def lint_fix_module():
@@ -376,9 +400,8 @@ def lint_fix_module():
     return mod
 
 
-def finish_okf(kb, marker):
-    if os.path.isfile(marker):
-        os.remove(marker)
+def finish_okf(kb, base, br):
+    set_marker(kb, "okf", base, br)
     try:
         # Frontmatter only, never the index or stamp fixes. Idempotent: pages converted by an
         # earlier run are left as they are, so the count is of this run's pages.
@@ -386,7 +409,8 @@ def finish_okf(kb, marker):
     except Exception as e:  # noqa: BLE001 -- name it; the conversion is idempotent
         raise RuntimeError(f"the frontmatter conversion stopped partway ({type(e).__name__}: {e}); "
                            "pages converted so far are left in place. Run apply again to finish.")
-    print(f"COMMIT okf {commit(kb, f'{OKF_SUBJECT} v0.3 field names ({n} pages)', 'okf')}")
+    print(f"COMMIT okf {commit(kb, f'{OKF_SUBJECT} v0.3 field names ({n} pages)')}")
+    clear_marker(kb)
     return 0
 
 
@@ -441,6 +465,44 @@ def unmarked(body):
     return out
 
 
+LINK = re.compile(r"\[([^\]\n]*)\]\(([^)\s]*)\)")
+
+
+def relink(body, moved):
+    """The body with each markdown link to a moved engine file repointed, label and target, the
+    way setup's relink does it. Plain mentions (a backticked path) are left as they are."""
+    if not moved:
+        return body
+
+    def sub(m):
+        label, target = m.group(1), m.group(2)
+        for old, new in moved.items():
+            label, target = label.replace(old, new), target.replace(old, new)
+        return f"[{label}]({target})"
+    return LINK.sub(sub, body)
+
+
+def scalars(fm, key):
+    """The plain values under a top-level key, as written (quotes and list marks dropped)."""
+    lines = fm.split("\n")
+    start = next((i for i, l in enumerate(lines) if re.match(re.escape(key) + r":", l)), None)
+    if start is None:
+        return []
+    block = [lines[start].split(":", 1)[1]]
+    for l in lines[start + 1:]:
+        if l.strip() and not l.startswith((" ", "\t", "-")):
+            break
+        block.append(l)
+    out = []
+    for l in block:
+        l = re.sub(r"^\s*-\s*", "", l).strip().strip("[]{}")
+        for piece in l.split(", "):
+            piece = piece.strip().strip("'\"")
+            if piece:
+                out.append(piece)
+    return out
+
+
 def check_bodies(kb, base, files):
     """Bodies must be identical, except a reference to an engine file the upgrade moved,
     repointed to its new path (listed as `relinked`), and the root landmarks, which setup edits:
@@ -450,12 +512,12 @@ def check_bodies(kb, base, files):
     for rel in files:
         a, b = show(kb, base, rel), show(kb, "HEAD", rel)
         if a is None or b is None:
+            bad.append(f"{rel}: unreadable on {'the base' if a is None else 'HEAD'}")
             continue
         ba, bb = split(a)[1], split(b)[1]
         if ba == bb:
             continue
-        for old, new in moved.items():
-            ba = ba.replace(old, new)
+        ba = relink(ba, moved)
         if rel in LANDMARKS:
             lost = collections.Counter(unmarked(ba)) - collections.Counter(unmarked(bb))
             if lost:
@@ -472,16 +534,28 @@ def check_frontmatter(kb, base, files):
     page it leaves alone, such as one that already has both names, stays as it was): every
     key, and every value, renamed ones included, compared as the wiki reads them."""
     bad = []
-    convert, actor = lint_fix_module().okf_migrate_text, wikilib.okf_actor(kb)
+    try:
+        actor = (json.loads(show(kb, "HEAD", "wiki.config.json") or "{}").get("okf") or {}).get(
+            "actor") or wikilib.DEFAULT_ACTOR
+    except ValueError:
+        actor = wikilib.DEFAULT_ACTOR
+    convert = lint_fix_module().okf_migrate_text
     for rel in files:
         a, b = show(kb, base, rel), show(kb, "HEAD", rel)
         if a is None or b is None:
+            bad.append(f"{rel}: unreadable on {'the base' if a is None else 'HEAD'}")
             continue
         if not utf8(a):
             if a != b:
                 bad.append(f"{rel}: changed (not valid UTF-8, so the conversion must leave it)")
             continue
-        fa, fb = split(convert(a, actor) or a)[0], split(b)[0]
+        fb = split(b)[0]
+        lost = [v for k in wikilib.LEGACY_KEYS for v in scalars(split(a)[0], k)
+                if v not in fb and json.dumps(v, ensure_ascii=False)[1:-1] not in fb]
+        if lost:
+            bad.append(f"{rel}: {len(lost)} value(s) under renamed keys missing ({lost[0][:60]})")
+            continue
+        fa = split(convert(a, actor) or a)[0]
         if set(keys(fa)) != set(keys(fb)):
             bad.append(f"{rel}: keys {sorted(set(keys(fa)) ^ set(keys(fb)))}")
             continue
