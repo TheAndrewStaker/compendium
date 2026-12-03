@@ -34,6 +34,16 @@ assert "the tree is clean after finish" "" "$(git -C "$SW" status --porcelain)"
 assert "lint is green after setup" "0" "$(bash "$SW/hooks/lint.sh" "$SW" >/dev/null 2>&1; echo $?)"
 assert "status: current" "WORKTRACK current" "$(WTC status --root "$SW" | tail -1)"
 
+echo "--- finish commits in a wiki whose .gitignore keeps AGENTS.md out of git ---"
+GW="$(mktemp -d)/wiki"; new_wiki "$GW"
+git -C "$GW" rm -q --cached AGENTS.md; printf 'AGENTS.md\n' >> "$GW/.gitignore"
+git -C "$GW" add .gitignore; git -C "$GW" commit -qm "ignore AGENTS.md" --no-verify
+WTC setup --stage --root "$GW" >/dev/null
+out=$(WTC setup --finish --root "$GW"); rc=$?
+assert "finish commits" "0" "$rc"
+[ "$rc" = 0 ] || printf '%s\n' "$out" | tail -3
+rm -rf "$(dirname "$GW")"
+
 echo "--- a malformed config stops setup before it changes anything ---"
 BW="$(mktemp -d)/wiki"; new_wiki "$BW"; printf '{"broken": \n' > "$BW/wiki.config.json"
 out=$(WTC setup --stage --root "$BW"); rc=$?

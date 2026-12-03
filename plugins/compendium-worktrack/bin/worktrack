@@ -367,9 +367,16 @@ def cmd_finish(kb, migrate, commit):
     paths = ["wiki.config.json", ".wiki", ".gitignore", "AGENTS.md", "STATE.md", "hooks", "bin"] \
         + [d.rstrip("/") for d in DIRS] + relinked
     paths = list(dict.fromkeys(paths))
-    paths = [p for p in paths if os.path.exists(os.path.join(kb, p))
-             or subprocess.run(["git", "-C", kb, "ls-files", "--error-unmatch", p],
-                               capture_output=True).returncode == 0]
+    def tracked(p):
+        return subprocess.run(["git", "-C", kb, "ls-files", "--error-unmatch", p],
+                              capture_output=True).returncode == 0
+
+    def ignored(p):     # a file the wiki keeps out of git (an allowlist .gitignore)
+        return subprocess.run(["git", "-C", kb, "check-ignore", "-q", p],
+                              capture_output=True).returncode == 0
+
+    paths = [p for p in paths if tracked(p)
+             or os.path.exists(os.path.join(kb, p)) and not ignored(p)]
     wc = os.path.join(kb, "bin", "wiki-commit")
     if not os.path.isfile(wc):
         print("worktrack: no bin/wiki-commit in the wiki; refresh the core engine, then rerun",
