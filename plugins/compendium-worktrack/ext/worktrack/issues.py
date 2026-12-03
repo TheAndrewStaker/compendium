@@ -25,8 +25,8 @@ GitHub never writes to the wiki: an edit made there inside the block is overwrit
 
 Skipped and reported, never guessed at: an `issues:` field holding anything but issue
 references, two pages sharing one hub, a body whose markers are not exactly one begin line
-followed by one end line, an issue opened by anyone but you, a public repo without
-`issue_public: true` on the page.
+followed by one end line, an issue whose author is unknown. Left alone and only printed: an
+issue someone else opened, a public repo without `issue_public: true` on the page.
 
 Where a new issue goes: the page's `issue_repo: owner/repo`, else `issue_sync.repo`, else the
 GitHub remote of the first `repos:` entry checked out under `repos_root`. `issue_sync.status`
@@ -74,6 +74,10 @@ GIT_LOCAL_ENV = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GI
 
 class Skip(Exception):
     """A page or issue the sync will not touch until someone fixes it; reported, not retried."""
+
+
+class LeftAlone(Skip):
+    """Not ours to write (someone else's issue, a public repo): printed, never reported."""
 
 
 def norm(ref):
@@ -447,7 +451,7 @@ def sync(kb, slugs, apply, out=print, beat=lambda: None):
                     raise Skip("no repo for a new issue (set issue_repo: on the page, "
                                "or issue_sync.repo)")
                 if not i["public_ok"] and not private(repo):
-                    raise Skip(f"{repo} is public; no issue created (set issue_public: true on "
+                    raise LeftAlone(f"{repo} is public; no issue created (set issue_public: true on "
                                "the page to mirror it there)")
                 changes += 1
                 if not apply:
@@ -484,10 +488,10 @@ def sync(kb, slugs, apply, out=print, beat=lambda: None):
                 raise Skip(f"{ref} not found on GitHub")
             author = (cur.get("author") or {}).get("login")
             if author != viewer():
-                raise Skip(f"{ref} was opened by {author or 'an unknown account'}; left alone "
+                raise (LeftAlone if author else Skip)(f"{ref} was opened by {author or 'an unknown account'}; left alone "
                            "(list an issue of yours first in issues: to mirror this initiative)")
             if not i["public_ok"] and not (cur.get("repository") or {}).get("isPrivate", False):
-                raise Skip(f"{ref} is in a public repo; left alone (set issue_public: true on the "
+                raise LeftAlone(f"{ref} is in a public repo; left alone (set issue_public: true on the "
                            "page to mirror it there)")
             if i.get("pending") and apply:
                 write_back(kb, i, ref)
@@ -536,6 +540,8 @@ def sync(kb, slugs, apply, out=print, beat=lambda: None):
             if change:
                 set_status(cur["id"], change[1])
             out(f"{i['slug']}: {ref} updated {', '.join(todo)}")
+        except LeftAlone as e:
+            out(f"{i['slug']}: {e}")
         except Skip as e:
             out(f"{i['slug']}: {e}")
             skipped.append(f"{i['slug']} ({e})"[:200])
