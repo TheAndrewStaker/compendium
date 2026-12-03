@@ -19,7 +19,9 @@
       {"run": "queue-expire.py {root} --commit", "once_per": "day", "skip_exit": 3}
     ],
     "stop": [
-      {"run": "log-guard.py {root}", "stdin": true},
+      {"run": "log-guard.py {root}", "stdin": true}
+    ],
+    "post-commit": [
       {"run": "issues.py {root} --auto"}
     ],
     "session-context": [

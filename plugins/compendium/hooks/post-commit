@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# git post-commit: run the extensions' post-commit steps for the repo just committed. Never
+# fails the commit (it already happened) and stays quick: steps start slow work detached.
+H="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+[ -f "$H/ext.py" ] || exit 0
+KB="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+"$H/wiki-python.sh" "$H/ext.py" run post-commit "$KB" </dev/null >/dev/null 2>&1 || true
+exit 0

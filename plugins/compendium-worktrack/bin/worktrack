@@ -6,7 +6,7 @@
                                              report stale instructions, commit the setup
     worktrack status [--root WIKI]           payload behind/ahead of this add-on; exit 1 if not current
     worktrack caps [--root WIKI]             the initiative_schema enums and word caps
-    worktrack issues [--root WIKI] [--report | --push [--apply] [SLUG...]]
+    worktrack issues [--root WIKI] [--report | --push [--apply] [SLUG...] | --enable | --disable]
                                              mirror initiatives to GitHub issues (needs gh)
     worktrack migrate-config [--root WIKI]   move legacy top-level keys under "worktrack"
     worktrack backfill-next [--root WIKI] [--dry-run]

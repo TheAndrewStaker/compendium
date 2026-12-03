@@ -16,7 +16,7 @@ WTC setup --finish --root "$IW" >/dev/null
 python3 - "$IW/wiki.config.json" <<'PY'
 import json, sys
 p = sys.argv[1]; c = json.load(open(p))
-c.setdefault("worktrack", {})["issue_sync"] = {"repo": "o/r"}
+c.setdefault("worktrack", {})["issue_sync"] = {"repo": "o/r", "legacy_markers": [["<!-- old:begin", "<!-- old:end -->"]]}
 json.dump(c, open(p, "w"), indent=2)
 PY
 mk() { # mk <slug> <status> [issues-yaml]
@@ -26,7 +26,7 @@ mk() { # mk <slug> <status> [issues-yaml]
   printf -- '- [%s](%s.md)\n' "$1" "$1" >> "$IW/initiatives/index.md"
 }
 mk fresh active; mk live active '[o/r#1]'; mk shut done '[o/r#2]'; mk back active '[https://github.com/o/r/issues/3]'
-mk gone parked '[o/r#9]'; mk old done
+mk gone parked '[o/r#9]'; mk old done; mk team active '[o/r#4]'; mk kept active '[o/r#5]'
 (cd "$IW" && python3 bin/wiki-commit -m fixtures --all >/dev/null 2>&1) || echo "fixture commit failed"
 
 # The stub keeps issues in $T/gh/db.json and logs every write to $T/gh/writes.
@@ -35,6 +35,8 @@ cat > "$T/gh/db.json" <<'J'
 {"1": {"state": "OPEN", "title": "old title", "body": "Opening text.\r\n", "labels": []},
  "2": {"state": "OPEN", "title": "shut title", "body": "", "labels": []},
  "3": {"state": "CLOSED", "title": "back title", "body": "", "labels": ["initiative"]},
+ "4": {"state": "OPEN", "title": "team title", "body": "", "labels": [], "author": "teammate"},
+ "5": {"state": "OPEN", "title": "kept title", "body": "Intro.\n<!-- old:begin -->stale<!-- old:end -->\nOutro.", "labels": []},
  "7": {"state": "OPEN", "title": "stray", "body": "", "labels": []}}
 J
 cat > "$T/bin/gh" <<'PY'
@@ -46,7 +48,9 @@ def log(): open(f"{d}/writes", "a").write(" ".join(a[:3]) + "\n")
 def opt(k): return a[a.index(k) + 1] if k in a else None
 if a[:2] == ["api", "graphql"]:
     q = a[a.index("-f") + 1]
-    if "search(" in q:
+    if "viewer" in q:
+        print(json.dumps({"data": {"viewer": {"login": "me"}}}))
+    elif "search(" in q:
         nodes = [{"url": f"https://github.com/o/r/issues/{n}", "title": i["title"]} for n, i in db.items() if i["state"] == "OPEN"]
         print(json.dumps({"data": {"search": {"nodes": nodes}}}))
     else:
@@ -54,6 +58,7 @@ if a[:2] == ["api", "graphql"]:
         for key, n in re.findall(r'(i\d+): resource\(url:"[^"]*/issues/(\d+)"\)', q):
             i = db.get(n)
             out[key] = None if i is None else {"state": i["state"], "title": i["title"], "body": i["body"],
+                                               "author": {"login": i.get("author", "me")},
                                                "labels": {"nodes": [{"name": x} for x in i["labels"]]}}
         print(json.dumps({"data": out}))
 elif a[:2] == ["label", "create"]:
@@ -109,6 +114,10 @@ assert "a done initiative's issue is closed" "CLOSED" "$(db 2 state)"
 assert "an active initiative's closed issue is reopened" "OPEN" "$(db 3 state)"
 assert "no issue is created for a settled initiative" "0" "$(grep -c 'old title' "$T/gh/db.json")"
 assert_contains "the unfindable issue is reported" "gone: o/r#9 not found on GitHub" "$out"
+assert_contains "an issue someone else opened is reported" "o/r#4 was opened by teammate; left alone" "$out"
+assert "and never written to" "team title" "$(db 4 title)"
+assert "another tool's block is replaced in place" "Intro.|1|0|Outro." \
+  "$(b=$(db 5 body); printf '%s|%s|%s|%s' "$(printf '%s' "$b" | head -1)" "$(printf '%s' "$b" | grep -c worktrack:begin)" "$(printf '%s' "$b" | grep -c 'old:begin')" "$(printf '%s' "$b" | tail -1)")"
 sed -i.bak 's/ship the live step/ship the second step/' "$IW/initiatives/live.md"; rm -f "$IW/initiatives/live.md.bak"
 GHR issues --push --apply --root "$IW" >/dev/null
 assert "a second sync replaces the block, never stacks it" "1" "$(db 1 body | grep -c 'worktrack:begin')"
@@ -119,29 +128,29 @@ assert "a sync with nothing to change exits 0" "0" "$rc"
 assert_contains "and says so" "every initiative's issue matches the wiki" "$out"
 assert "and writes nothing" "" "$(cat "$T/gh/writes")"
 
-echo "--- the Stop step syncs in the background, only when an initiative changed ---"
-(cd "$IW" && python3 bin/wiki-commit -m "sync refs" --all >/dev/null 2>&1)
+echo "--- after a commit, the sync runs in the background, only when on here and an initiative changed ---"
 GD="$(git -C "$IW" rev-parse --absolute-git-dir)"
-out=$(PATH="$T/bin:$PATH" python3 "$IW/.wiki/ext/worktrack/issues.py" "$IW" --auto)
-assert "with auto off the step does nothing" "no" "$([ -e "$GD/worktrack-issues.log" ] && echo yes || echo no)"
-python3 - "$IW/wiki.config.json" <<'PY'
-import json, sys
-p = sys.argv[1]; c = json.load(open(p)); c["worktrack"]["issue_sync"]["auto"] = True
-json.dump(c, open(p, "w"), indent=2)
-PY
+CM() { (cd "$IW" && PATH="$T/bin:$PATH" python3 bin/wiki-commit -m "$1" --all >/dev/null 2>&1); }
+CM "sync refs"
+assert "off by default: a commit starts no sync" "no" "$([ -e "$GD/worktrack-issues.log" ] && echo yes || echo no)"
+assert_contains "--enable turns it on for this clone" "automatic sync on" "$(WTC issues --enable --root "$IW")"
+assert "in local git config, not the committed config" "true:0" \
+  "$(git -C "$IW" config --local worktrack.issueSync):$(grep -c issueSync "$IW/wiki.config.json")"
 mk later active
-t0=$(python3 -c 'import time; print(time.time())')
-PATH="$T/bin:$PATH" python3 "$IW/.wiki/ext/worktrack/issues.py" "$IW" --auto; rc=$?
-t1=$(python3 -c 'import time; print(time.time())')
-assert "the step returns at once" "yes" "$(python3 -c "print('yes' if $t1 - $t0 < 1.5 else 'no')")"
+CM "add later"
 for _ in $(seq 1 50); do grep -q 'later' "$T/gh/db.json" 2>/dev/null && [ ! -e "$GD/worktrack-issues.lock" ] && break; sleep 0.2; done
-assert_contains "the background sync created the new initiative's issue" "later title" "$(cat "$T/gh/db.json")"
+assert_contains "the commit's post-commit hook created the new initiative's issue" "later title" "$(cat "$T/gh/db.json")"
 assert_contains "and recorded it on the page" "issues: [o/r#" "$(cat "$IW/initiatives/later.md")"
-: > "$T/gh/writes"; n0=$(grep -c -- '---' "$GD/worktrack-issues.log")
-PATH="$T/bin:$PATH" python3 "$IW/.wiki/ext/worktrack/issues.py" "$IW" --auto
-assert "unchanged initiatives start no second sync" "$n0" "$(grep -c -- '---' "$GD/worktrack-issues.log")"
+n0=$(grep -c -- '^---' "$GD/worktrack-issues.log")
+printf 'notes\n' >> "$IW/notes/index.md" 2>/dev/null || printf 'x\n' > "$IW/notes/x.txt"
+CM "unrelated"; sleep 0.5
+assert "a commit that changes no initiative starts no sync" "$n0" "$(grep -c -- '^---' "$GD/worktrack-issues.log")"
 out=$(WTC issues --report --root "$IW")
 assert_contains "a failed background sync shows at session start" "background sync" "$out"
+WTC issues --disable --root "$IW" >/dev/null
+sed -i.bak 's/ship the later step/ship it now/' "$IW/initiatives/later.md"; rm -f "$IW/initiatives/later.md.bak"
+CM "after disable"; sleep 0.5
+assert "--disable stops it" "$n0" "$(grep -c -- '^---' "$GD/worktrack-issues.log")"
 
 echo "--- without gh nothing changes and the last cache is kept ---"
 out=$(PATH="/usr/bin:/bin" WTC issues --root "$IW"); rc=$?

@@ -18,8 +18,9 @@ sessions, agents and machines, not in chat history.
 - **GitHub issues** (`worktrack issues`, needs `gh`): every initiative mirrored to a GitHub
   issue, the wiki the source of truth. A sync creates the issue an initiative lacks (its ref is
   written back to `issues:`), keeps its title, a generated body block, an `initiative` label and
-  its open/closed state matching the page, and never writes GitHub content into the wiki. With
-  `issue_sync.auto` on it runs in the background after any turn that changed an initiative;
+  its open/closed state matching the page, and never writes GitHub content into the wiki. After
+  `worktrack issues --enable` (per clone) every commit that changes an initiative syncs in the
+  background, from any client;
   session start reports drift and failures from a cache, with no network.
 
 It registers no hooks: core runs it as an extension, so a wiki without it pays nothing. Install

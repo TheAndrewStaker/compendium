@@ -39,6 +39,8 @@ Phases and what the runner does with each step:
                        "stdin": true passes the hook payload; stdout is JSON
                        {"context","warn","block"} (plain text counts as context);
                        "label" prefixes non-empty context
+  post-commit          run by hooks/post-commit after every commit, any client; output and exit
+                       status are ignored, so a step must be quick (start slow work detached)
   fm-validate          called in-process by bin/wiki-fm (fm_validate below), never by a hook.
                        stdin is JSON {"root","rel","old_fm","pre_fm","new_fm","updates"}:
                        old_fm is the page at HEAD, pre_fm before this edit, new_fm after it
@@ -81,7 +83,7 @@ if os.environ.get("WIKI_EXT_TEST_API"):
     _c, _s = os.environ["WIKI_EXT_TEST_API"].split(":")
     API_CURRENT, API_SUPPORTED = int(_c), tuple(int(x) for x in _s.split(","))
 PHASES = ("pre-commit-generate", "check", "stop-pre-commit", "stop", "session-end",
-          "session-context", "fm-validate")
+          "session-context", "post-commit", "fm-validate")
 JSON_PHASES = ("stop", "session-end", "session-context")
 SUMMARY_RE = re.compile(r"^EXT (\S+) fail=(\d+) warn=(\d+)((?: [\w.-]+=\d+)*)\s*$")
 

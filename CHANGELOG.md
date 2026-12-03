@@ -212,7 +212,10 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 - **`worktrack issues`**: initiatives mirrored to GitHub issues, the wiki the source of truth.
   `--push [--apply]` creates missing issues (ref written back to `issues:`) and makes each hub's
   title, generated body block, `initiative` label and open/closed state match the page;
-  `issue_sync.auto` runs it in the background from the Stop hook when an initiative changed.
+  `worktrack issues --enable` (per clone) runs it in the background after every commit that
+  changes an initiative, through a new core `post-commit` extension phase (`hooks/post-commit`).
+  Issues someone else opened are reported, never written; `legacy_markers` replaces another
+  tool's block in place.
   A fetch caches drift, missing and unclaimed issues in the git dir for session start.
 - `wiki lint --fix` (with `--dry-run`): adds the missing `index.md` row for an `UNINDEXED` page
   and stamps pages whose body changed. `wiki fm stamp <page>...` (and `wiki-fm stamp`) bumps

@@ -3,9 +3,10 @@
 
     issues.py ROOT --push [SLUG...]          show what syncing would change on GitHub
     issues.py ROOT --push --apply [SLUG...]  do it
-    issues.py ROOT --auto                    Stop step: when issue_sync.auto is on and an
-                                             initiative changed since the last sync, run
-                                             --push --apply in the background and return
+    issues.py ROOT --enable | --disable      turn the automatic sync on or off in this clone
+    issues.py ROOT --auto                    post-commit step: when on here and an initiative
+                                             changed since the last sync, run --push --apply
+                                             in the background and return
     issues.py ROOT                           fetch, cache and print the report
     issues.py ROOT --report                  the report from the cache (session start; no network)
 
@@ -25,9 +26,13 @@ sync reports the initiative and skips it.
 
 The report names drift a sync would fix, issues GitHub cannot find, open issues assigned to you
 that no initiative lists, and the last background sync's failures.
-Config (the "worktrack" block, all optional): "issue_sync": {"auto": false, "repo": "",
+The automatic sync is switched per clone (git config worktrack.issueSync), never in the
+committed config, so a copy of the wiki cannot write to GitHub on its own.
+Config (the "worktrack" block, all optional): "issue_sync": {"repo": "",
 "label": "initiative", "settled": ["done", "parked"], "live": ["active"],
-"unclaimed_query": "is:issue is:open assignee:@me"}.
+"unclaimed_query": "is:issue is:open assignee:@me", "legacy_markers": [["<begin>", "<end>"]]}.
+legacy_markers name another tool's block in an existing issue, replaced in place by this one.
+An issue someone else opened is reported and never written to.
 Cache, stamp, lock and log live in the git dir (worktrack-issues.*), never in the wiki.
 """
 import datetime
@@ -63,7 +68,8 @@ def settings(kb):
             "settled": set(s.get("settled") or ["done", "parked"]),
             "query": s.get("unclaimed_query") or "is:issue is:open assignee:@me",
             "label": s.get("label", "initiative"), "repo": s.get("repo") or "",
-            "auto": bool(s.get("auto")), "repos_root": cfg.get("repos_root") or ""}
+            "repos_root": cfg.get("repos_root") or "",
+            "legacy": [tuple(m) for m in s.get("legacy_markers") or [] if len(m) == 2]}
 
 
 def state_file(kb, ext):
@@ -141,13 +147,14 @@ def block(i):
     return "\n".join(lines)
 
 
-def splice(body, new):
+def splice(body, new, legacy=()):
+    """Replace this sync's block (or a block another tool left, by its markers) or append."""
     body = (body or "").replace("\r\n", "\n")
-    head = BEGIN.split(" (")[0]
-    if head in body and END in body:
-        a = body.index(head)
-        b = body.index(END, a) + len(END)
-        return body[:a] + new + body[b:]
+    for head, end in [(BEGIN.split(" (")[0], END), *legacy]:
+        if head in body and end in body[body.index(head):]:
+            a = body.index(head)
+            b = body.index(end, a) + len(end)
+            return body[:a] + new + body[b:]
     return (body.rstrip() + "\n\n" if body.strip() else "") + new
 
 
@@ -176,7 +183,8 @@ def sync(kb, slugs, apply, out=print):
     s = settings(kb)
     inits = [i for i in initiatives(kb) if not slugs or i["slug"] in slugs]
     have = read_issues([i["issues"][0] for i in inits if i["issues"]],
-                       "state title body labels(first:50){ nodes{ name } }")
+                       "state title body author{ login } labels(first:50){ nodes{ name } }")
+    me = graphql("query{ viewer{ login } }")["viewer"]["login"] if have else ""
     labelled, failed, changes = set(), [], 0
 
     def ensure_label(repo):
@@ -222,7 +230,12 @@ def sync(kb, slugs, apply, out=print):
                 out(f"{i['slug']}: {ref} not found on GitHub")
                 failed.append(f"{i['slug']} ({ref} not found)")
                 continue
-            body = splice(cur.get("body"), block(i))
+            author = (cur.get("author") or {}).get("login")
+            if author and author != me:
+                out(f"{i['slug']}: {ref} was opened by {author}; left alone (list an issue "
+                    "of yours first in issues: to mirror this initiative)")
+                continue
+            body = splice(cur.get("body"), block(i), s["legacy"])
             todo = []
             if (cur.get("title") or "") != title_of(i):
                 todo.append("title")
@@ -312,9 +325,13 @@ def background(kb):
     return 0
 
 
+def enabled(kb):
+    return subprocess.run(["git", "-C", kb, "config", "--bool", "worktrack.issueSync"],
+                          capture_output=True, text=True).stdout.strip() == "true"
+
+
 def auto(kb):
-    s = settings(kb)
-    if not s["auto"]:
+    if not enabled(kb):
         return 0
     push = read_json(state_file(kb, "json")).get("push") or {}
     try:
@@ -383,6 +400,13 @@ def main(argv):
     cache = state_file(kb, "json")
     if "--auto" in argv:
         return auto(kb)
+    if "--enable" in argv or "--disable" in argv:
+        on = "--enable" in argv
+        subprocess.run(["git", "-C", kb, "config", "--local", "worktrack.issueSync",
+                        "true" if on else "false"], check=True)
+        print(f"Issues: automatic sync {'on' if on else 'off'} in this clone"
+              + (" (runs after each commit that changes an initiative)" if on else ""))
+        return 0
     if "--background" in argv:
         return background(kb)
     if "--push" in argv:
