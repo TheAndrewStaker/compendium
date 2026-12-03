@@ -142,8 +142,12 @@ def classify_bash(cmd, cwd, kb_real, conf, text, interrupted):
 
 
 def classify(name, inp, cwd, result, kb, conf):
-    """[(kind, detail)] for one tool call; result is (output text, interrupted)."""
+    """[(kind, detail)] for one tool call; result is (output text, interrupted, failed).
+    A failed call never counts as a log write; a failed command can still be work."""
     kb_real = os.path.realpath(kb)
+    failed = len(result) > 2 and result[2]
+    if name in WRITE_TOOLS and failed:
+        return []
     if name in WRITE_TOOLS:
         p = inp.get("file_path") or inp.get("notebook_path") or ""
         if not p:
@@ -159,20 +163,21 @@ def classify(name, inp, cwd, result, kb, conf):
         return []
     if name != "Bash":
         return []
-    text, interrupted = result
-    return classify_bash(inp.get("command") or "", cwd, kb_real, conf, text, interrupted)
+    events = classify_bash(inp.get("command") or "", cwd, kb_real, conf, result[0], result[1])
+    return [e for e in events if e[0] != "log"] if failed else events
 
 
 def _result(entry, block):
-    """(output text, interrupted) for a tool_result, from the richest form present."""
+    """(output text, interrupted, failed) for a tool_result, from the richest form present."""
+    failed = bool(block.get("is_error"))
     tur = entry.get("toolUseResult")
     if isinstance(tur, dict) and ("stdout" in tur or "stderr" in tur):
         return ("\n".join(str(tur.get(k) or "") for k in ("stdout", "stderr")),
-                bool(tur.get("interrupted")))
+                bool(tur.get("interrupted")), failed)
     c = block.get("content")
     if isinstance(c, list):
         c = "\n".join(str(x.get("text") or "") for x in c if isinstance(x, dict))
-    return (str(c or ""), False)
+    return (str(c or ""), False, failed)
 
 
 def transcript_files(tp):
@@ -209,7 +214,7 @@ def events_from(files, kb, conf):
                         results[c.get("tool_use_id")] = _result(e, c)
         for cid in seq:
             ts, name, inp, cwd = calls[cid]
-            for kind, detail in classify(name, inp, cwd, results.get(cid, ("", False)), kb, conf):
+            for kind, detail in classify(name, inp, cwd, results.get(cid, ("", False, False)), kb, conf):
                 out.append((ts, order, kind, detail))
                 order += 1
     out.sort(key=lambda x: (x[0], x[1]))

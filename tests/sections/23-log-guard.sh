@@ -18,13 +18,13 @@ git -C "$LG" init -q; git -C "$LG" config user.name t; git -C "$LG" config user.
 git -C "$LG" config core.hooksPath hooks
 git -C "$LG" add -A && git -C "$LG" commit -qm init >/dev/null 2>&1
 OUTSIDE="$(mktemp -d)"
-# tcall <transcript> <tool> <input-json> [cwd] [stdout] [stderr]: append one tool call and its
+# tcall <transcript> <tool> <input-json> [cwd] [stdout] [stderr] [error]: append one tool call and its
 # result to a transcript, the way Claude Code records them. The log guard reads only this.
 # MSYS2_ARG_CONV_EXCL: Git Bash would otherwise rewrite a /usr/... argument into a Windows path.
 tcall() { MSYS2_ARG_CONV_EXCL='*' python3 - "$@" <<'PYEOF'
 import json, sys, uuid
 tr, name, inp = sys.argv[1:4]
-cwd, out, err = (sys.argv[4:7] + ["", "", ""])[:3]
+cwd, out, err, bad = (sys.argv[4:8] + ["", "", "", ""])[:4]
 i = uuid.uuid4().hex
 os_ = __import__("os"); os_.makedirs(os_.path.dirname(tr), exist_ok=True)
 import datetime, time
@@ -36,7 +36,7 @@ with open(tr, "a", encoding="utf-8") as fh:
         e["cwd"] = cwd
     fh.write(json.dumps(e) + "\n")
     fh.write(json.dumps({"type": "user", "toolUseResult": {"stdout": out, "stderr": err},
-                         "message": {"content": [{"type": "tool_result", "tool_use_id": i, "content": out + err}]}}) + "\n")
+                         "message": {"content": [{"type": "tool_result", "tool_use_id": i, "content": out + err, **({"is_error": True} if bad else {})}]}}) + "\n")
 PYEOF
 }
 TR="$(dirname "$LG")/s1.jsonl"
@@ -128,6 +128,10 @@ rec l4 "$SR" "wiki-fm set initiatives/a.md next=x" 'set initiatives/a.md: next (
 assert "a successful wiki-fm is a log" "log " "$(ev l4)"
 rec l6 "$SR" "bash \"$SR/hooks/wiki-python.sh\" \"$SR/bin/wiki-fm\" set initiatives/a.md next=x" 'set initiatives/a.md: next (1w)' ''
 assert "wiki-fm through the launcher, as the skills document it, is a log" "log " "$(ev l6)"
+tcall "$SRT/l7.jsonl" Bash '{"command":"bash hooks/journal-append.sh \"10:00 · x · y\""}' "$SR" "" "mkdir: Permission denied" 1
+assert "a journal command the tool reports as failed is not a log" "" "$(ev l7)"
+tcall "$SRT/l8.jsonl" Write "{\"file_path\":\"$SR/journal/2026-01-02.md\"}" "" "" "" 1
+assert "a failed journal write is not a log" "" "$(ev l8)"
 tcall "$SRT/l5.jsonl" Edit "{\"file_path\":\"$SR/initiatives/index.md\"}"
 assert "an index edit is not a log" "" "$(ev l5)"
 rm -rf "$(dirname "$SR")" "$OUTS"
