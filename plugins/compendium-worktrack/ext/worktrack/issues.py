@@ -17,15 +17,18 @@ makes the hub match the page and changes nothing else on GitHub:
   - an initiative with no issue, not done or parked and not `issue_exempt:`, gets one (or the
     issue an earlier run made for it, found by its receipt or a search), and its ref is written
     to `issues:` with wiki-fm when the page still lists none;
-  - title = the page title; the body block between the worktrack markers = status, next,
-    done-when, waiting on, ask (text outside the markers is kept);
+  - title = the page title; a pinned comment of yours (the block between the worktrack
+    markers) = status, next, done-when, waiting on, ask, deliverables and links; the issue
+    description is never written after creation, except once to move an older block out of it
+    into the comment (text around it kept). Another comment already pinned stays pinned;
+    the block comment then sits unpinned below it;
   - open while the initiative is not done or parked, closed once it is, reopened if it comes back;
   - labelled `initiative`, so every initiative is one GitHub search away.
 GitHub never writes to the wiki: an edit made there inside the block is overwritten.
 
 Skipped and reported, never guessed at: an `issues:` field holding anything but issue
-references, two pages sharing one hub, a body whose markers are not exactly one begin line
-followed by one end line, an issue whose author is unknown. Left alone and only printed: an
+references, two pages sharing one hub, a description whose markers are not exactly one begin
+line followed by one end line, an issue whose author is unknown. Left alone and only printed: an
 issue someone else opened, a public repo without `issue_public: true` on the page.
 
 Where a new issue goes: the page's `issue_repo: owner/repo`, else `issue_sync.repo`, else the
@@ -253,7 +256,7 @@ def gh(*args, stdin=None):
 def graphql(query, **variables):
     args = ["api", "graphql", "-f", f"query={query}"]
     for k, v in variables.items():
-        args += ["-f", f"{k}={v}"]
+        args += ["-F" if isinstance(v, int) else "-f", f"{k}={v}"]
     return json.loads(gh(*args))["data"]
 
 
@@ -302,13 +305,24 @@ def begin(wid=None, slug=None):
     return f"{BEGIN_HEAD}{tag} (generated from the wiki initiative; edit the page, not this block) -->"
 
 
+def id_line(wid, slug):
+    return f"<!-- worktrack:issue {wid}/{slug} -->"
+
+
+def description(i):
+    """A new issue's description: the owner's to edit; the state lives in the pinned comment."""
+    return (f"Mirrored from the wiki initiative `{i['slug']}`; its current state is the pinned "
+            f"comment below, kept in step with the wiki.\n\n{id_line(i.get('wid'), i['slug'])}\n")
+
+
 def find_existing(repo, slug, wid):
-    """An issue of yours in repo that this wiki made for this initiative (its begin line)."""
+    """An issue of yours in repo that this wiki made for this initiative."""
     q = f'repo:{repo} is:issue in:body "Mirrored from the wiki initiative" "{slug}"'
     nodes = graphql("query($q:String!){ search(query:$q, type:ISSUE, first:20)"
                     "{ nodes{ ... on Issue { url body author{ login } } } } }", q=q)["search"]["nodes"]
     for n in nodes:
-        if begin(wid, slug) in (n.get("body") or "") \
+        b = n.get("body") or ""
+        if (id_line(wid, slug) in b or begin(wid, slug) in b) \
                 and (n.get("author") or {}).get("login") == viewer():
             return norm(n.get("url"))
     return None
@@ -357,30 +371,80 @@ def block(i, patterns=()):
     return "\n".join(lines)
 
 
-def splice(body, new, legacy=()):
-    """Replace the one block or append it. This sync's block is a begin line and an end line,
-    each a whole line; another tool's (legacy) block is the text from its begin marker through
-    its end marker, text around them kept. Anything but exactly one block raises Skip, so no
-    text outside a block is ever cut."""
+def locate(body, legacy=()):
+    """(text, start, end) of the one generated block in a body, or (text, None, None). This
+    sync's block is a begin line and an end line, each a whole line; another tool's (legacy)
+    block runs from its begin marker through its end marker. Anything but exactly one block
+    raises Skip, so no text outside a block is ever cut."""
     text = (body or "").replace("\r\n", "\n")
     lines = text.split("\n")
     b = [k for k, ln in enumerate(lines) if BEGIN_LINE.fullmatch(ln.strip())]
     e = [k for k, ln in enumerate(lines) if ln.strip() == END]
     if b or e:
         if len(b) != 1 or len(e) != 1 or b[0] > e[0]:
-            raise Skip(f"its body has {len(b)} worktrack begin and {len(e)} end marker lines; "
-                       "make it one block (or none) by hand")
-        return "\n".join(lines[:b[0]] + [new] + lines[e[0] + 1:])
+            raise Skip(f"its description has {len(b)} worktrack begin and {len(e)} end marker "
+                       "lines; make it one block (or none) by hand")
+        start = sum(len(ln) + 1 for ln in lines[:b[0]])
+        return text, start, sum(len(ln) + 1 for ln in lines[:e[0] + 1]) - 1
     for head, end in legacy:
         a = [m.start() for m in re.finditer(re.escape(head), text)]
         if not a:
             continue
         z = [m.end() for m in re.finditer(re.escape(end), text) if m.start() >= a[0] + len(head)]
         if len(a) != 1 or len(z) != 1:
-            raise Skip(f"its body has {len(a)} '{head}' and {len(z)} '{end}' markers; "
+            raise Skip(f"its description has {len(a)} '{head}' and {len(z)} '{end}' markers; "
                        "make it one block (or none) by hand")
-        return text[:a[0]] + new + text[z[0]:]
-    return (text.rstrip() + "\n\n" if text.strip() else "") + new
+        return text, a[0], z[0]
+    return text, None, None
+
+
+def splice(body, new, legacy=()):
+    """Replace the one block or append it."""
+    text, a, z = locate(body, legacy)
+    if a is None:
+        return (text.rstrip() + "\n\n" if text.strip() else "") + new
+    return text[:a] + new + text[z:]
+
+
+def strip_block(body, legacy=()):
+    """The body without its generated block (unchanged when it has none)."""
+    text, a, z = locate(body, legacy)
+    if a is None:
+        return text
+    return re.sub(r"\n{3,}", "\n\n", text[:a].rstrip("\n") + "\n\n" + text[z:].lstrip("\n")).strip("\n")
+
+
+def ours(c):
+    """A comment this sync wrote: yours, starting with a worktrack begin line."""
+    first = ((c or {}).get("body") or "").replace("\r\n", "\n").split("\n")[0].strip()
+    return bool(c) and (c.get("author") or {}).get("login") == viewer() \
+        and bool(BEGIN_LINE.fullmatch(first))
+
+
+def find_comment(repo, n):
+    owner, name = repo.split("/", 1)
+    d = graphql('query($o:String!, $r:String!, $n:Int!){ repository(owner:$o, name:$r)'
+                '{ issue(number:$n){ comments(last:100){ nodes{ id body isPinned '
+                'author{ login } } } } } }', o=owner, r=name, n=n)
+    nodes = ((((d.get("repository") or {}).get("issue") or {}).get("comments") or {})
+             .get("nodes") or [])
+    return next((c for c in nodes if ours(c)), None)
+
+
+def add_comment(subject_id, body):
+    return graphql('mutation($s:ID!, $b:String!){ addComment(input:{subjectId:$s, body:$b})'
+                   '{ commentEdge{ node{ id } } } }', s=subject_id, b=body
+                   )["addComment"]["commentEdge"]["node"]["id"]
+
+
+def update_comment(cid, body):
+    graphql('mutation($i:ID!, $b:String!){ updateIssueComment(input:{id:$i, body:$b})'
+            '{ clientMutationId } }', i=cid, b=body)
+
+
+def pin_comment(cid):
+    graphql('mutation($i:ID!){ pinIssueComment(input:{issueCommentId:$i}){ clientMutationId } }',
+            i=cid)
 
 
 def title_of(i):
@@ -459,6 +523,7 @@ def sync(kb, slugs, apply, out=print, beat=lambda: None):
     inits = [i for i in every if not slugs or i["slug"] in slugs]
     have = read_issues([i["issues"][0] for i in every if i["issues"]],
                        "id state title body author{ login } repository{ isPrivate } "
+                       "pinnedIssueComment{ id body author{ login } } "
                        "labels(first:50){ nodes{ name } }"
                        + (" status{ name }" if s["status"] else ""))
     hubs = {}
@@ -525,7 +590,7 @@ def sync(kb, slugs, apply, out=print, beat=lambda: None):
                 try:
                     url = gh("issue", "create", "-R", repo, "--title", title_of(i), "--body-file",
                              "-", *(["--label", s["label"]] if s["label"] else []),
-                             stdin=block(i, s["links"]) + "\n")
+                             stdin=description(i))
                 except RuntimeError as e:
                     if "timed out" not in str(e):
                         keep(i["slug"], None)
@@ -535,9 +600,11 @@ def sync(kb, slugs, apply, out=print, beat=lambda: None):
                     raise RuntimeError(f"gh issue create printed no issue URL: {url.strip()!r}")
                 keep(i["slug"], {"ref": ref, "repo": repo})
                 write_back(kb, i, ref)
+                issue_id = read_issues([ref], "id")[ref]["id"]
+                pin_comment(add_comment(issue_id, block(i, s["links"])))
                 change = status_change(repo, s["status"].get(i["status"]), None)
                 if change:
-                    set_status(read_issues([ref], "id")[ref]["id"], change[1])
+                    set_status(issue_id, change[1])
                 out(f"{i['slug']}: created {ref}" + (f", status {change[0]}" if change else ""))
                 continue
             ref = i["issues"][0]
@@ -566,8 +633,17 @@ def sync(kb, slugs, apply, out=print, beat=lambda: None):
             todo = []
             if (cur.get("title") or "") != title_of(i):
                 todo.append("title")
-            if splice(cur.get("body"), new, s["legacy"]) != (cur.get("body") or "").replace("\r\n", "\n"):
-                todo.append("body")
+            desc = (cur.get("body") or "").replace("\r\n", "\n")
+            if strip_block(desc, s["legacy"]) != desc:
+                todo.append("description (block moved to a comment)")
+            pinned = cur.get("pinnedIssueComment")
+            mine = pinned if ours(pinned) else None
+            if not mine:
+                mine = find_comment(repo, int(n))
+            if not mine or (mine.get("body") or "").replace("\r\n", "\n") != new:
+                todo.append("comment")
+            if mine and not pinned:
+                todo.append("pin")
             names = {x.get("name") for x in (cur.get("labels") or {}).get("nodes") or []}
             if s["label"] and s["label"] not in names:
                 todo.append("label")
@@ -590,18 +666,27 @@ def sync(kb, slugs, apply, out=print, beat=lambda: None):
                 ensure_label(repo)
                 args += ["--add-label", s["label"]]
             body = None
-            if "body" in todo:
+            if any(t.startswith("description") for t in todo):
                 got = read_issues([ref], "body").get(ref)
                 if got is None:
                     raise RuntimeError(f"{ref} could not be re-read before the edit")
-                fresh = got.get("body")
-                body = splice(fresh, new, s["legacy"])
-                if body != (fresh or "").replace("\r\n", "\n"):
+                fresh = (got.get("body") or "").replace("\r\n", "\n")
+                body = strip_block(fresh, s["legacy"])
+                if body != fresh:
                     args += ["--body-file", "-"]
                 else:
                     body = None
             if args:
                 gh("issue", "edit", n, "-R", repo, *args, stdin=body)
+            if "comment" in todo:
+                if mine:
+                    update_comment(mine["id"], new)
+                else:
+                    mine = {"id": add_comment(cur["id"], new)}
+                    if not pinned:
+                        todo.append("pin")
+            if "pin" in todo:
+                pin_comment(mine["id"])
             if "close" in todo:
                 gh("issue", "close", n, "-R", repo, "--reason", "completed"
                    if i["status"] == "done" else "not planned")

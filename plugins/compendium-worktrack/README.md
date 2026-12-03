@@ -17,7 +17,7 @@ sessions, agents and machines, not in chat history.
   what changed on its own.
 - **GitHub issues** (`worktrack issues`, needs `gh`): every initiative mirrored to a GitHub
   issue, the wiki the source of truth. A sync creates the issue an initiative lacks (its ref is
-  written back to `issues:`), keeps its title, a generated body block, an `initiative` label and
+  written back to `issues:`), keeps its title, a pinned status comment, an `initiative` label and
   its open/closed state matching the page, and never writes GitHub content into the wiki. It
   reads the committed wiki only, never creates a second issue for an initiative, and skips with
   a report anything ambiguous (an unreadable `issues:`, a shared hub, an issue body with broken

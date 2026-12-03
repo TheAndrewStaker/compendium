@@ -58,8 +58,26 @@ def log(): open(f"{d}/writes", "a").write(" ".join(a[:3]) + "\n")
 def opt(k): return a[a.index(k) + 1] if k in a else None
 if a[:2] == ["api", "graphql"]:
     q = a[a.index("-f") + 1]
-    v = dict(x.split("=", 1) for k, x in zip(a, a[1:]) if k == "-f" and not x.startswith("query="))
-    if "setIssueStatus" in q:
+    v = dict(x.split("=", 1) for k, x in zip(a, a[1:]) if k in ("-f", "-F") and not x.startswith("query="))
+    allc = [c for i in db.values() for c in i.get("comments", [])]
+    if "addComment" in q:
+        i = db[v["s"][1:]]; cs = i.setdefault("comments", [])
+        cid = f"C{v['s'][1:]}_{len(cs)}"; cs.append({"id": cid, "body": v["b"], "author": "me", "pinned": False})
+        open(f"{d}/writes", "a").write("comment add\n"); save()
+        print(json.dumps({"data": {"addComment": {"commentEdge": {"node": {"id": cid}}}}}))
+    elif "updateIssueComment" in q:
+        next(c for c in allc if c["id"] == v["i"])["body"] = v["b"]
+        open(f"{d}/writes", "a").write("comment edit\n"); save(); print(json.dumps({"data": {}}))
+    elif "pinIssueComment" in q:
+        for i in db.values():
+            if any(c["id"] == v["i"] for c in i.get("comments", [])):
+                for c in i["comments"]: c["pinned"] = c["id"] == v["i"]
+        open(f"{d}/writes", "a").write("comment pin\n"); save(); print(json.dumps({"data": {}}))
+    elif "comments(last:100)" in q:
+        cs = db[v["n"]].get("comments", [])
+        print(json.dumps({"data": {"repository": {"issue": {"comments": {"nodes": [
+            {"id": c["id"], "body": c["body"], "isPinned": c["pinned"], "author": {"login": c["author"]}} for c in cs]}}}}}))
+    elif "setIssueStatus" in q:
         open(f"{d}/writes", "a").write("status " + v["s"] + "\n")
         db[v["i"][1:]]["status"] = v["s"][1:]; save()
         print(json.dumps({"data": {}}))
@@ -83,6 +101,8 @@ if a[:2] == ["api", "graphql"]:
                                                "author": {"login": i.get("author", "me")} if i.get("author", "me") else None,
                                                "repository": {"isPrivate": not i.get("public")},
                                                "status": {"name": i["status"]} if i.get("status") else None,
+                                               "pinnedIssueComment": next(({"id": c["id"], "body": c["body"], "author": {"login": c["author"]}}
+                                                                           for c in i.get("comments", []) if c["pinned"]), None),
                                                "labels": {"nodes": [{"name": x} for x in i["labels"]]}}
         print(json.dumps({"data": out}))
 elif a[:2] == ["label", "create"]:
@@ -105,6 +125,8 @@ chmod +x "$T/bin/gh"
 export GH_STUB="$T/gh"
 GHR() { PATH="$T/bin:$PATH" WTC "$@"; }
 db() { python3 -c 'import json,sys; i=json.load(open(sys.argv[1]))[sys.argv[2]]; print(i[sys.argv[3]])' "$T/gh/db.json" "$@"; }
+cm() { python3 -c 'import json,sys; i=json.load(open(sys.argv[1]))[sys.argv[2]]; print("".join(c["body"] for c in i.get("comments", []) if c["pinned"]))' "$T/gh/db.json" "$1"; }
+ncm() { python3 -c 'import json,sys; i=json.load(open(sys.argv[1]))[sys.argv[2]]; print(sum(c["body"].startswith("<!-- worktrack:begin") for c in i.get("comments", [])))' "$T/gh/db.json" "$1"; }
 
 echo "--- the report: drift, missing, unclaimed, from a cache ---"
 out=$(WTC issues --report --root "$IW"); rc=$?
@@ -127,7 +149,7 @@ assert_contains "session start shows it" "fresh (no issue yet)" \
 echo "--- push: a dry run changes nothing; --apply makes GitHub match the wiki ---"
 out=$(GHR issues --push --root "$IW")
 assert_contains "the dry run names the issue it would create" "fresh: would create an issue in o/r: fresh title" "$out"
-assert_contains "and each change it would make" "live: o/r#1 would update title, body, label" "$out"
+assert_contains "and each change it would make" "live: o/r#1 would update title, comment, label" "$out"
 assert "and writes nothing" "no" "$([ -e "$T/gh/writes" ] && echo yes || echo no)"
 out=$(GHR issues --push --apply --root "$IW"); rc=$?
 assert "a sync with an unfindable issue exits 1" "1" "$rc"
@@ -135,9 +157,11 @@ assert_contains "it creates the missing issue" "fresh: created o/r#8" "$out"
 assert_contains "and records it on the page" "issues: [o/r#8]" "$(cat "$IW/initiatives/fresh.md")"
 assert "the new issue carries the label" "['initiative']" "$(db 8 labels)"
 assert "and gets its GitHub Status at once" "In progress" "$(db 8 status)"
+assert_contains "its description names the initiative and this wiki" "<!-- worktrack:issue " "$(db 8 body)"
+assert_contains "and its state is a pinned comment" "**Next:** ship the fresh step" "$(cm 8)"
 assert "the title follows the page" "live title" "$(db 1 title)"
-assert_contains "the body keeps its own text" "Opening text." "$(db 1 body)"
-assert_contains "and gains the page's state" "**Next:** ship the live step" "$(db 1 body)"
+assert "the description is never written" "Opening text." "$(db 1 body | tr -d '\r')"
+assert_contains "the page's state is a pinned comment" "**Next:** ship the live step" "$(cm 1)"
 assert "a done initiative's issue is closed" "CLOSED" "$(db 2 state)"
 assert "an active initiative's closed issue is reopened" "OPEN" "$(db 3 state)"
 assert "no issue is created for a settled initiative" "0" "$(grep -c 'old title' "$T/gh/db.json")"
@@ -149,18 +173,19 @@ assert_contains "a hub in a public repo is left alone" "o/pub#6 is in a public r
 assert "untouched" "pub title" "$(db 6 title)"
 assert_contains "no issue is created in a public repo" "elsewhere: o/pub is public; no issue created" "$out"
 assert_contains "the block lists the page's prs: as deliverables" "### Deliverables
-- o/r#40" "$(db 1 body)"
-assert_contains "and the GitHub PRs its body links" "- o/r#41" "$(db 1 body)"
-assert_contains "and links matching issue_sync.links" "- https://chat.example/t/9" "$(db 1 body)"
-assert "but not its own issue" "0" "$(db 1 body | grep -c '^- o/r#1$')"
+- o/r#40" "$(cm 1)"
+assert_contains "and the GitHub PRs its body links" "- o/r#41" "$(cm 1)"
+assert_contains "and links matching issue_sync.links" "- https://chat.example/t/9" "$(cm 1)"
+assert "but not its own issue" "0" "$(cm 1 | grep -c '^- o/r#1$')"
 assert "the GitHub Status follows the mapping" "In progress" "$(db 1 status)"
-assert "another tool's block is replaced in place" "Intro.|1|0|Outro." \
+assert "another tool's block moves out of the description, text kept" "Intro.|0|0|Outro." \
   "$(b=$(db 5 body); printf '%s|%s|%s|%s' "$(printf '%s' "$b" | head -1)" "$(printf '%s' "$b" | grep -c worktrack:begin)" "$(printf '%s' "$b" | grep -c 'old:begin')" "$(printf '%s' "$b" | tail -1)")"
+assert_contains "into the pinned comment" "**Status:** active" "$(cm 5)"
 sed -i.bak 's/ship the live step/ship the second step/' "$IW/initiatives/live.md"; rm -f "$IW/initiatives/live.md.bak"
 (cd "$IW" && python3 bin/wiki-commit -m "second step" --all >/dev/null 2>&1)
 GHR issues --push --apply --root "$IW" >/dev/null
-assert "a second sync replaces the block, never stacks it" "1" "$(db 1 body | grep -c 'worktrack:begin')"
-assert_contains "with the new state" "ship the second step" "$(db 1 body)"
+assert "a second sync edits the comment, never adds one" "1" "$(ncm 1)"
+assert_contains "with the new state" "ship the second step" "$(cm 1)"
 : > "$T/gh/writes"
 out=$(GHR issues --push --apply --root "$IW" live fresh); rc=$?
 assert "a sync with nothing to change exits 0" "0" "$rc"
@@ -281,8 +306,10 @@ printf '{"other": {"ref": "o/r#2", "repo": "o/r"}}' > "$GD/worktrack-issues.rece
 GHR issues --push --root "$IW" dry >/dev/null
 assert "a dry run never writes receipts" '{"other": {"ref": "o/r#2", "repo": "o/r"}}' "$(cat "$GD/worktrack-issues.receipts")"
 out=$(GHR issues --push --apply --root "$IW" dry)
-assert_contains "the issue it creates carries this wiki's id in its begin line" "worktrack:begin $(git -C "$IW" rev-list --max-parents=0 HEAD | cut -c1-12)/dry " \
-  "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print([v["body"] for v in d.values() if v["title"]=="dry title"][0])' "$T/gh/db.json")"
+WID=$(git -C "$IW" rev-list --max-parents=0 HEAD | cut -c1-12)
+DRY=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print([k for k, v in d.items() if v["title"]=="dry title"][0])' "$T/gh/db.json")
+assert_contains "the issue it creates carries this wiki's id in its description" "worktrack:issue $WID/dry " "$(db "$DRY" body)"
+assert_contains "and in its comment's begin line" "worktrack:begin $WID/dry " "$(cm "$DRY")"
 python3 - "$IW/initiatives/dry.md" <<'P2'
 import sys; p = sys.argv[1]; s = open(p).read(); open(p, "w").write(s.replace("issues: [o/r#", "issues: []\nold: [o/r#", 1))
 P2

@@ -211,7 +211,7 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 - **`worktrack issues`**: initiatives mirrored to GitHub issues, the wiki the source of truth.
   `--push [--apply]` creates missing issues (ref written back to `issues:`) and makes each hub's
-  title, generated body block, `initiative` label and open/closed state match the page;
+  title, pinned status comment, `initiative` label and open/closed state match the page;
   `worktrack issues --enable` (per clone) runs it in the background after every commit that
   changes an initiative, through a new core `post-commit` extension phase (`hooks/post-commit`).
   It reads HEAD only and runs only in the main checkout; a receipt and a search guard against a
