@@ -1,0 +1,226 @@
+<title>Compendium Workflows</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a one-page explainer shown to colleagues
+   IDEA a transit map: the wiki's lifecycle is a set of lines with stations you pass through
+   PICTURE three coloured lines (once, every session, periodic) with labelled stations
+   COLOUR white ground, black ink, metro red / blue / green lines, amber for "you decide"
+   TYPE Figtree 800 headings + Figtree text
+   LAYOUT laptop: title + talking points beside the map; phone: map turns vertical, cards stack */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#111418,#eef1f4);--mute:light-dark(#5b6470,#9aa4b0);--rule:light-dark(#e3e6ea,#262c35);--card:light-dark(#f6f7f9,#151a21);--red:#e6261f;--blue:#0a5cff;--green:#00a05a;--amber:#ffb400;--tool:light-dark(#111418,#eef1f4)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-weight:800;font-size:clamp(32px,4.4vw,50px);line-height:1.05;letter-spacing:-.02em;margin:0 0 12px}
+h2{font-weight:800;font-size:clamp(24px,2.6vw,32px);line-height:1.1;letter-spacing:-.01em;margin:0 0 6px}
+h3{font-weight:800;font-size:20px;line-height:1.2;margin:0}
+p{margin:0 0 12px}
+.lede{font-size:18px;max-width:62ch;color:var(--mute)}
+.top{display:grid;grid-template-columns:minmax(0,1fr);gap:28px}
+@media(min-width:960px){.top{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);align-items:start}}
+.map{border:1px solid var(--rule);border-radius:14px;padding:22px 20px 14px}
+.line{display:grid;grid-template-columns:118px minmax(0,1fr);gap:12px;align-items:center;margin-bottom:22px}
+.lname{font-weight:800;font-size:14px;line-height:1.2}
+.lname small{display:block;font-weight:400;color:var(--mute);font-size:13px}
+.track{position:relative;display:flex;justify-content:space-between;gap:6px;padding-top:4px}
+.track::before{content:"";position:absolute;left:8px;right:8px;top:13px;height:8px;border-radius:4px;background:var(--c)}
+.st{position:relative;display:flex;flex-direction:column;align-items:center;flex:1 1 0;text-align:center;font-size:13px;line-height:1.25}
+.st i{width:26px;height:26px;border-radius:50%;background:var(--bg);border:5px solid var(--c);display:block;margin-bottom:6px;position:relative;z-index:1}
+.st.auto i{background:var(--c)}
+.st b{font-weight:600;font-size:13.5px}
+.st b{display:block}
+.st span{display:block;margin-top:2px;color:var(--mute);font-size:12.5px;line-height:1.3}
+.key{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:13px;color:var(--mute);border-top:1px solid var(--rule);padding-top:12px}
+.key em{font-style:normal;display:inline-flex;align-items:center;gap:6px}
+.dot{width:12px;height:12px;border-radius:50%;display:inline-block}
+@media(max-width:640px){.line{grid-template-columns:minmax(0,1fr)}.track{flex-direction:column;gap:10px;padding-left:4px}.track::before{left:13px;right:auto;top:8px;bottom:8px;width:8px;height:auto}.st{flex-direction:row;text-align:left;gap:10px;align-items:center}.st i{margin:0;flex:none}.st div{display:flex;flex-direction:column}}
+.points{display:grid;gap:14px;counter-reset:p}
+.pt{border-left:6px solid var(--red);padding:2px 0 2px 14px}
+.pt h3{font-size:17px;margin-bottom:2px}
+.pt p{margin:0;font-size:15px;color:var(--mute)}
+.pt code,.card code,.lede code{font-size:.9em}
+.legend{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0 22px}
+.chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:2px 10px 2px 8px;font-size:12.5px;font-weight:600;white-space:nowrap}
+.chip.t{background:var(--tool);color:var(--bg)}
+.chip.a{background:var(--blue);color:#fff}
+.chip.u{background:var(--amber);color:#111}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(min(100%,370px),1fr))}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:14px;padding:18px 18px 16px;display:flex;flex-direction:column;gap:10px}
+.card header{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;border-bottom:4px solid var(--c);padding-bottom:8px}
+.card header span{font-size:13px;color:var(--mute)}
+.trig{font-size:14.5px;color:var(--mute);margin:0}
+ol{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+ol li{display:grid;grid-template-columns:62px minmax(0,1fr);gap:8px;font-size:14.5px;line-height:1.4;align-items:start}
+ol li .chip{justify-content:center;padding:1px 0;margin-top:1px}
+.vs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:auto}
+.vs div{border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.4}
+.vs .w{background:color-mix(in srgb,var(--red) 10%,transparent)}
+.vs .t2{background:color-mix(in srgb,var(--green) 13%,transparent)}
+.vs strong{display:block;font-size:12.5px;margin-bottom:2px}
+@media(max-width:480px){.vs{grid-template-columns:minmax(0,1fr)}}
+.foot{color:var(--mute);font-size:14px;border-top:1px solid var(--rule)}
+.tools{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));margin:6px 0 22px}
+.tool{border-top:4px solid var(--ink);padding-top:8px;font-size:14.5px;line-height:1.45}
+.tool h3{font-size:16px;margin-bottom:4px}
+.tool p{margin:0;color:var(--mute)}
+.tool sup a,.cmp sup a{color:var(--blue);text-decoration:none;font-size:11px}
+.scroll{overflow-x:auto}
+.cmp{border-collapse:collapse;width:100%;min-width:860px;font-size:14px;line-height:1.4}
+.cmp th{text-align:left;font-size:13px;color:var(--mute);font-weight:600;border-bottom:2px solid var(--ink);padding:8px 10px 6px 0}
+.cmp td{border-bottom:1px solid var(--rule);padding:9px 10px 9px 0;vertical-align:top}
+.cmp td:first-child{font-weight:800;white-space:nowrap}
+.cmp td:nth-child(4){color:var(--red)}
+.cmp td:last-child{background:color-mix(in srgb,var(--green) 11%,transparent);padding-left:10px}
+.src{margin-top:14px;font-size:13.5px;color:var(--mute)}
+.src summary{cursor:pointer;font-weight:600;color:var(--ink)}
+.src li{overflow-wrap:anywhere}
+.src a{color:var(--blue)}
+</style>
+
+<section class="band"><div class="wrap top">
+  <div>
+    <h1>How compendium runs your wiki</h1>
+    <p class="lede">A git-backed markdown wiki that an AI agent keeps current, following Karpathy's LLM-Wiki pattern and Google's OKF format. The agent does the writing and judgment; plain scripts with no model do the checking, committing and searching; you approve anything that changes what you already have.</p>
+    <div class="map" aria-label="Lifecycle map">
+      <div class="line" style="--c:var(--green)">
+        <div class="lname">Once<small>getting started</small></div>
+        <div class="track">
+          <div class="st"><i></i><div><b>Setup</b><span>wiki-setup</span></div></div>
+          <div class="st"><i></i><div><b>Import docs</b><span>wiki-init (optional)</span></div></div>
+          <div class="st"><i></i><div><b>Work tracking</b><span>worktrack-setup (add-on)</span></div></div>
+        </div>
+      </div>
+      <div class="line" style="--c:var(--red)">
+        <div class="lname">Every session<small>filled stops run themselves</small></div>
+        <div class="track">
+          <div class="st auto"><i></i><div><b>Session start</b><span>pull, health, board</span></div></div>
+          <div class="st"><i></i><div><b>Ask</b><span>query</span></div></div>
+          <div class="st"><i></i><div><b>Add knowledge</b><span>ingest / meeting notes</span></div></div>
+          <div class="st auto"><i></i><div><b>Commit gate</b><span>every turn</span></div></div>
+          <div class="st"><i></i><div><b>Wrap</b><span>/wrap</span></div></div>
+        </div>
+      </div>
+      <div class="line" style="--c:var(--blue)">
+        <div class="lname">Upkeep<small>periodic or as needed</small></div>
+        <div class="track">
+          <div class="st"><i></i><div><b>Reflect</b><span>staleness pass</span></div></div>
+          <div class="st"><i></i><div><b>Audit</b><span>fact-check a page</span></div></div>
+          <div class="st"><i></i><div><b>Merge / split</b><span>fix duplicates</span></div></div>
+          <div class="st"><i></i><div><b>Brief</b><span>where X stands (add-on)</span></div></div>
+        </div>
+      </div>
+      <div class="key"><em><span class="dot" style="background:var(--ink)"></span>filled stop: automatic, no prompt needed</em><em><span class="dot" style="border:3px solid var(--ink)"></span>open stop: you ask for it</em></div>
+    </div>
+  </div>
+  <div>
+    <h2>Why it's better with the tool</h2>
+    <div class="points">
+      <div class="pt"><h3>A broken wiki can't be committed</h3><p>Every commit runs the lint gate: broken links and malformed frontmatter are refused, and if a checker crashes the commit is blocked rather than passed.</p></div>
+      <div class="pt"><h3>New pages can't go missing</h3><p>A new wiki budgets orphan and unindexed pages at zero, so a page nothing links to is held back and the session is told which one.</p></div>
+      <div class="pt"><h3>Nothing is lost when a session ends</h3><p>Changes commit at the end of every turn through a private index, so two sessions never commit each other's half-finished work.</p></div>
+      <div class="pt"><h3>The model proposes, you approve</h3><p>Reflect and audit write checkbox reports and apply only what you tick. Importing lands on a branch you merge. Setup offers every change.</p></div>
+      <div class="pt"><h3>Every page traces to its source</h3><p>Sources are stored with a SHA-256 hash; pages name what they came from, and a page whose source changed is flagged until someone re-checks it.</p></div>
+      <div class="pt"><h3>The checking needs no AI</h3><p>Search, lint and link rewriting are plain scripts that run from a shell or CI, on Windows (Git Bash) and Mac. Pages are plain markdown.</p></div>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2>Without a wiki, your analyses live in transcripts</h2>
+  <p class="lede">Checked against each vendor's docs on 2 Dec 2026. Every agent below keeps what it read and concluded in a chat transcript, most deleted after about 30 days, plus at most a small memory file it loads at start. None files sources into a linked, cited, checked body of knowledge.</p>
+  <div class="tools" id="tools"></div>
+  <div class="scroll"><table class="cmp"><thead><tr><th>Workflow</th><th>Agent by default</th><th>What survives</th><th>What goes wrong</th><th>With compendium</th></tr></thead><tbody id="cmp"></tbody></table></div>
+  <details class="src"><summary>Sources (22)</summary><ol id="src"></ol></details>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2>Each workflow, step by step</h2>
+  <div class="legend"><span class="chip t">tool</span>a script, same result every time <span class="chip a">agent</span>the AI's judgment <span class="chip u">you</span>your confirmation</div>
+  <div class="grid" id="cards"></div>
+</div></section>
+
+<section class="band foot"><div class="wrap">
+  <p>Two plugins from one marketplace: <b>compendium</b> (the wiki; hooks on session start, Stop and session end) and <b>compendium-worktrack</b> (optional work tracking: initiatives, a generated board, brief; no hooks of its own). In Codex there are no session hooks: the commit gate and the skills work, but auto-commit and session-start context don't.</p>
+</div></section>
+
+<script>
+{
+const W=[
+ {n:"Setup",s:"wiki-setup",c:"green",t:"“Set up my wiki”, right after installing.",
+  st:[["u","Confirm where the wiki lives"],["a","Detect a fresh folder, an existing pile, or a wiki already"],["t","Scaffold the page tree, never overwriting a file"],["t","Copy the lint and search engine into the wiki, so it works without the plugin"],["u","Offer git, the commit gate and the first commit"],["u","Offer the line in CLAUDE.md that makes every session consult the wiki"]],
+  w:"A notes folder no session knows about, with nothing checking it.",y:"A self-contained git wiki with its own gate, wired into every session."},
+ {n:"Import existing docs",s:"wiki-init",c:"green",t:"“Bootstrap the wiki from my notes.”",
+  st:[["t","Scan the folder: every file, size and format"],["a","Propose a manifest: source → page type → target page"],["u","Approve the manifest before anything is written"],["a","Agents draft pages in batches, on a review branch"],["t","Stage originals with hashes; lint must pass"],["u","Review the diff and merge"]],
+  w:"“Summarise this folder” writes unreviewable pages straight into place.",y:"Scope approved first, a pilot batch read by you, nothing lands until you merge."},
+ {n:"Ask a question",s:"query",c:"red",t:"“What do we know about X?”",
+  st:[["a","Read the wiki's map and the relevant index"],["t","Search: ranked keyword search, no model, no network"],["a","Follow links from the top hits and read the pages"],["a","Answer with citations to the pages used"],["a","File a real synthesis back as a page"],["t","Commit through the gate"]],
+  w:"An answer from memory or re-derived from scratch, with no sources, gone next session.",y:"A cited answer, and good answers become pages so the next question is cheaper."},
+ {n:"Add a source",s:"ingest-source",c:"red",t:"Drop in a URL, PDF or file.",
+  st:[["t","Store the original with its SHA-256 in the ingest ledger"],["a","Choose one pass or section by section (a book)"],["u","Heavy source: talk through the takeaways first"],["a","Write the page with its sources; update the index and linked pages"],["t","Sweep for pages that should now link here"],["t","Commit; the gate lints the result"]],
+  w:"A chat summary that ends with the session and can't be traced to what it came from.",y:"The original is kept and hashed, the page names it, and staleness tooling can flag it later."},
+ {n:"Meeting notes",s:"meeting-notes",c:"red",t:"“I just had a meeting”, or a .vtt / .srt file.",
+  st:[["t","Find the newest unprocessed transcript"],["u","Ask when it's ambiguous which one"],["t","Stage the transcript with where it came from"],["a","Write the page: themes, action items, open questions, corrections"],["a","Check names against existing people and org pages"],["t","Commit; the gate lints the result"]],
+  w:"An auto-summary that keeps misheard names and links to nothing.",y:"Corrections listed up front, names checked against the wiki, linked into what you know."},
+ {n:"Commit gate",s:"every turn, automatic",c:"red",t:"The end of every agent turn, any git commit, or on demand.",
+  st:[["t","Regenerate generated files (e.g. the work board)"],["t","Lint: broken links, bad frontmatter, budgets"],["t","Pass: commit through a private index"],["t","Fail: the session that wrote it is told the exact lines, now"],["t","Still failing: hold back just those pages; next session says so"],["t","List pages that link to what changed, to reconcile"]],
+  w:"Dead links and unfindable pages pile up silently.",y:"Bad structure can't be committed, and a crashing check blocks instead of passing."},
+ {n:"Wrap up",s:"/wrap",c:"red",t:"“Wrap up the session.”",
+  st:[["a","Separate durable findings from chatter"],["a","File pages and decisions; update STATE.md if focus changed"],["t","List pages whose source changed since last checked"],["a","Re-read each against its source before marking it reviewed"],["t","Commit the session's files"],["u","Offer to commit anything else left uncommitted"]],
+  w:"The session ends and what you learned goes with it.",y:"Findings filed as pages; routine edits were already committed every turn."},
+ {n:"Session start",s:"automatic",c:"red",t:"Opening a Claude Code session. Nothing to type.",
+  st:[["t","Pull the latest wiki, with a time limit"],["t","Report health: failed commits or pushes, missing gate, old engine"],["t","List pages due a re-check and what changed in lint"],["t","Show the work board (add-on)"]],
+  w:"Every session starts cold and you paste context in.",y:"Every session opens knowing the wiki, its health and what's due, in under a second."},
+ {n:"Reflect",s:"reflect",c:"blue",t:"After an ingest, periodically, or when pages are flagged stale.",
+  st:[["t","Pick a bounded set of pages (max 15)"],["a","A subagent reads them and their sources; reports findings only"],["a","Write a proposal with one checkbox per change"],["u","Tick what you agree with"],["a","Apply only the ticked items, as a separate commit"]],
+  w:"“Tidy up my notes” rewrites everything with nothing to review.",y:"Bounded, proposed first, applied only where you said yes, and reversible."},
+ {n:"Audit a page",s:"audit",c:"blue",t:"“Fact-check this page” before you share it.",
+  st:[["a","List every checkable claim, cited or not"],["a","One subagent per source: supported, contradicted or unverifiable"],["a","Optionally, one more tries to refute the page"],["u","Tick the corrections to make"],["a","Apply them; the gate checks the result"]],
+  w:"A model asked “is this right?” checks against its own memory.",y:"Each claim checked against the source it cites; quotes must match exactly."},
+ {n:"Merge or split",s:"merge-split",c:"blue",t:"Lint reports a collision, or two pages cover one thing.",
+  st:[["a","Diagnose: same thing, or two meanings on one page"],["t","Dry run lists every link that would move"],["u","Confirm the plan and which page survives"],["t","Repoint links mechanically"],["a","Archive the old page with a pointer; never delete"],["t","Gate proves nothing dangles"]],
+  w:"Manual renames leave broken links and lost history.",y:"Repointing is mechanical and the gate proves nothing is left dangling."},
+ {n:"Brief + board",s:"add-on: compendium-worktrack",c:"blue",t:"“Brief me on X” / “Where does X stand?”",
+  st:[["t","Board regenerated from initiative pages at every commit"],["t","Initiative rules checked at commit (word caps, required fields)"],["t","Print X's recorded position and how old it is"],["a","Check PRs, CI and threads read-only: measure, don't assume"],["a","Where it stands, what changed, one recommended next step"],["u","You pick; nothing is edited until then"]],
+  w:"A hand-kept status doc that quietly drifts from reality.",y:"One source of truth, a generated board, and stale positions treated as claims to verify."}
+];
+const esc=s=>s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const S=["https://code.claude.com/docs/en/how-claude-code-works","https://code.claude.com/docs/en/memory","https://code.claude.com/docs/en/claude-directory","https://code.claude.com/docs/en/tools-reference","https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context","https://support.claude.com/en/articles/9517075-what-are-projects","https://support.claude.com/en/articles/17153992-what-are-artifacts-and-how-do-i-use-them","https://learn.chatgpt.com/docs/agent-configuration/agents-md","https://learn.chatgpt.com/docs/customization/memories","https://developers.openai.com/codex/config-reference","https://developers.openai.com/codex/cli/reference","https://help.openai.com/en/articles/8590148-memory-faq","https://help.openai.com/en/articles/10169521-using-projects-in-chatgpt","https://docs.grok.com/build/agents-window/rules","https://forum.cursor.com/t/are-my-memories-gone/144057","https://docs.github.com/en/copilot/how-tos/configure-custom-instructions/add-repository-instructions","https://docs.github.com/en/copilot/concepts/agents/copilot-memory","https://geminicli.com/docs/cli/gemini-md/","https://google-gemini.github.io/gemini-cli/docs/tools/memory.html","https://geminicli.com/docs/tools/memory/","https://github.com/google-gemini/gemini-cli/discussions/26216","https://geminicli.com/docs/cli/session-management/"];
+const cite=(...n)=>n.map(i=>`<sup><a href="${S[i-1]}">${i}</a></sup>`).join("");
+const T=[
+ ["Claude Code","Each session starts fresh. You write CLAUDE.md rules; Claude keeps an auto-memory folder per project, of which 200 lines load at start. Transcripts and plans are deleted after 30 days. Fetched pages are read by a separate model call and kept only in the transcript.",[1,2,3,4]],
+ ["Claude.ai","Project files you upload are used in every chat. Memory saves topics as you talk; on paid plans a background pass merges duplicates. Past chats are searchable.",[5,6,7]],
+ ["Codex","AGENTS.md rules (32 KiB cap). Memories are off by default; when on, they are distilled in the background from idle chats.",[8,9,10,11]],
+ ["ChatGPT","Saved memories plus a derived chat history that “does not retain every detail”. Project sources are only what you upload or choose to save.",[12,13]],
+ ["Copilot / Cursor","Instruction and rules files in the repo. Copilot Memory is the strongest default: facts carry citations, are re-checked against the branch, and expire after 90 days.",[14,15,16,17]],
+ ["Gemini CLI","GEMINI.md files sent with every prompt; the agent can append to them. Sessions kept 30 days.",[18,19,20,22]]
+];
+const C=[
+ ["Setup","None; /init drafts a rules file","One instructions file","It grows into a junk drawer and gets cut off at its size limit","A structured wiki with its own gate, wired into every session",[1,2,8]],
+ ["Import docs","Reads files into context","The transcript","Nothing is synthesised; next session rereads everything","Pages drafted on a review branch you merge",[]],
+ ["Ask","Answers in chat","Transcript; fuzzy chat recall","The good answer is buried in a transcript deleted after 30 days","Cited answer, filed as a page",[3,5,12]],
+ ["Add a source","Fetches it, usually a summary, not the full text","Transcript only, unless you upload it","The source and its citation are lost","Original kept with a hash; page names it",[4,6,13]],
+ ["Meeting notes","Summarises in chat","Transcript","Decisions and actions never reach a durable page","A notes page linked to people and projects",[]],
+ ["Quality check","Only if asked","Git, if someone commits","Nothing checks dead links or uncited claims","Every turn commits through the lint gate",[]],
+ ["Wrap up","Nothing explicit; memory may save a few notes","200 lines of memory","Findings evaporate; memory is a lossy digest","Findings filed as pages; edits already committed",[2]],
+ ["Session start","Loads rules and a memory index","—","No sense of current state; you re-brief it","Health, due re-checks and the board, in under a second",[1,2]],
+ ["Staleness review","None (Claude.ai merges duplicate memories)","—","Stale facts keep being injected","Bounded reflect pass; you approve each change",[5,17]],
+ ["Fact-check","None by default","—","Memories carry no sources (Copilot's do)","Each claim checked against its cited source",[17]],
+ ["Merge duplicates","Claude.ai memory only","Memory store","Duplicates pile up in rules and memories","Links repointed; the gate proves none dangle",[5]],
+ ["Status brief","Rebuilt from repo or one resumed chat","Transcripts","Depends which session you resume","One generated board; stale claims re-checked",[1]]
+];
+document.getElementById("tools").innerHTML=T.map(([n,d,c])=>`<div class="tool"><h3>${n}</h3><p>${esc(d)}${cite(...c)}</p></div>`).join("");
+document.getElementById("cmp").innerHTML=C.map(([a,b,c,d,e,s])=>`<tr><td>${a}</td><td>${esc(b)}${cite(...s)}</td><td>${esc(c)}</td><td>${esc(d)}</td><td>${esc(e)}</td></tr>`).join("");
+document.getElementById("src").innerHTML=S.map(u=>`<li><a href="${u}">${u.replace(/^https:\/\//,"")}</a></li>`).join("");
+const L={t:"tool",a:"agent",u:"you"};
+document.getElementById("cards").innerHTML=W.map(w=>`<article class="card" style="--c:var(--${w.c})">
+<header><h3>${esc(w.n)}</h3><span>${esc(w.s)}</span></header>
+<p class="trig">${esc(w.t)}</p>
+<ol>${w.st.map(([k,x])=>`<li><span class="chip ${k}">${L[k]}</span><span>${esc(x)}</span></li>`).join("")}</ol>
+<div class="vs"><div class="w"><strong>Without the tool</strong>${esc(w.w)}</div><div class="t2"><strong>With compendium</strong>${esc(w.y)}</div></div>
+</article>`).join("");
+}
+</script>
