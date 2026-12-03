@@ -83,6 +83,29 @@ python3 "$X/queue-expire.py" "$QW" --commit >/dev/null 2>&1
 assert "skip exits 3" "3" "$?"
 rm -f "$pend"; [ -f "$pend.keep" ] && mv "$pend.keep" "$pend"
 
+echo "--- queue-expire.py: an edit to the queue during the run is kept, the run backs off ---"
+qa="$(cat "$QW/archive/$(date +%Y-%m).md" 2>/dev/null)"
+race=$(python3 - "$X" "$QW" <<'PY'
+import sys, importlib.util
+x, kb = sys.argv[1:3]
+sys.path.insert(0, x)
+spec = importlib.util.spec_from_file_location("qe", f"{x}/queue-expire.py")
+qe = importlib.util.module_from_spec(spec); spec.loader.exec_module(qe)
+real = qe.decide
+def decide(*a):
+    with open(f"{kb}/open-asks/owner.md", "a") as fh:
+        fh.write("- [ ] 2026-01-02 · self · written during the run\n")
+    qe.decide = real
+    return real(*a)
+qe.decide = decide
+sys.argv = ["queue-expire.py", kb]
+print(qe.main())
+PY
+)
+assert "the run exits 3" "3" "$(printf '%s\n' "$race" | tail -1)"
+assert "the concurrent edit is kept" "1" "$(grep -c 'written during the run' "$QW/open-asks/owner.md")"
+assert "and nothing was archived" "$qa" "$(cat "$QW/archive/$(date +%Y-%m).md" 2>/dev/null)"
+
 echo "--- initiative-check.py: an undated queue bullet fails the line-shape gate ---"
 printf -- '- [ ] no date here\n' >> "$QW/open-asks/owner.md"
 assert_contains "undated bullet fails" "line shape" "$(python3 "$X/initiative-check.py" "$QW" 2>&1)"

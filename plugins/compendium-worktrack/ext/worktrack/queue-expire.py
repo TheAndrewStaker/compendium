@@ -15,6 +15,7 @@ Usage: queue-expire.py [WIKI_ROOT] [--dry-run] [--commit]
   --commit  commit the touched files on their own; skipped (exit 3) when the queue, this
             month's archive or today's journal already has uncommitted edits, and rolled back
             (exit 1) when the commit is refused, so another session's work is never swept in
+Exit 3 also when the queue changed between reading and writing it; nothing is archived.
 Prints one line per archived bullet; exit 0 when the run completed.
 """
 import shutil
@@ -147,8 +148,13 @@ def main():
     for it, _ in expired:
         drop.update(range(it["start"], it["end"]))
     kept = [l for n, l in enumerate(lines) if n not in drop]
-    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+    if wikilib.read(kb, rel) != text:
+        print(f"queue-expire: {rel} changed during the run; nothing archived", file=sys.stderr)
+        return 3
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(re.sub(r"\n{3,}", "\n\n", "\n".join(kept)))
+    os.replace(tmp, path)
 
     apath = os.path.join(kb, arel)
     os.makedirs(os.path.dirname(apath), exist_ok=True)

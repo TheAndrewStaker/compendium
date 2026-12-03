@@ -245,6 +245,11 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
   now work; a page write counts only when the segment's own command makes it (redirect, `sed -i`,
   copy, or a script that opens the page by name), so a python heredoc rewriting a page is a log
   and one that only links to a page is not.
+- Queue expiry re-reads the queue before writing it and backs off (exit 3, retried later) when
+  another session changed it during the run, instead of overwriting that edit; the queue is
+  written atomically.
+- Docs no longer say a wiki without work tracking "pays nothing" and that core "never names it":
+  core's transition check names it and reads three folders at each Stop until it is removed.
 - `lint.sh` fails closed with exit 2 when the advisory-budget check itself cannot run, instead
   of reporting the wiki over budget.
 
