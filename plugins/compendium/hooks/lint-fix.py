@@ -7,8 +7,8 @@ and touches nothing else; nothing is staged or committed (review with `git diff`
   unindexed  UNINDEXED page -> append `- [Title](page.md) — description` to the index.md that
              should list it (the page's own folder's, else the content dir's). Title falls back
              to the file name, the hook to nothing.
-  okf        a page still on old keys (OKF v0.1 timestamp; compendium's reviewed, synthesized_from) -> OKF v0.3: timestamp -> generated {by, at},
-             reviewed -> verified {by, at}, synthesized_from -> sources (`- resource:` each).
+  okf        a page still on old keys (OKF v0.1 timestamp; compendium's reviewed, synthesized_from, remote_url) -> OKF v0.3: timestamp -> generated {by, at},
+             reviewed -> verified {by, at}, synthesized_from -> sources (`- resource:` each), remote_url -> resource.
              The actor is okf.actor (default process:compendium). Frontmatter only.
   stamp      a page changed since HEAD whose body really changed (whitespace and frontmatter
              ignored) -> generated.at: now, through `wiki-fm stamp`. An unchanged body is never
@@ -137,6 +137,10 @@ def okf_migrate_text(text, actor):
         if not re.match(r"^\d{4}-\d{2}-\d{2}", at):
             continue
         lines[span[0]:span[1]] = [wikilib.event_line(new, actor, at)]
+        changed = True
+    span = _key_span(lines, "remote_url")
+    if span and not _key_span(lines, "resource") and span[1] - span[0] == 1:
+        lines[span[0]] = "resource:" + lines[span[0]][len("remote_url:"):]
         changed = True
     span = _key_span(lines, "synthesized_from")
     if span and not _key_span(lines, "sources") and _plain_list(lines[span[0]:span[1]]):

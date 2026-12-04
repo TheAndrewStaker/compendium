@@ -285,6 +285,10 @@ def enrich(text, rel, config, exported):
     if seen and not have("verified"):
         extra.append(wikilib.event_line("verified", actor, seen))
     fm = drop_key(fm, "reviewed")
+    url = wikilib.frontmatter_value(fm, "remote_url")
+    if url and not have("resource"):
+        extra.append(f"resource: {json.dumps(url.strip().strip(chr(39) + chr(34)))}")
+    fm = drop_key(fm, "remote_url")
     raw_sources = source_entries(fm)
     # OKF §5.1 sub-keys a page gives a source (id for footnotes, title, author, last_modified)
     # travel with it; only resource is rewritten.

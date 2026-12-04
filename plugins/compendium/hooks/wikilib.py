@@ -108,7 +108,7 @@ DEFAULTS = {
         "notes": ["sources"],
         "analysis": ["sources"],
         "entity": ["description"],
-        "external-pointer": ["remote_url", "remote_path", "audience"],
+        "external-pointer": ["resource", "remote_path", "audience"],
     },
     # description length at which the retrieval line has stopped being a scannable line.
     # An outlier guard, deliberately above the natural spread: a description is indexed at
@@ -750,7 +750,9 @@ def trust_of(text, now=None):
 # an automated process, so a consumer reads the page as machine-confirmed, never human-reviewed.
 # `okf.actor` in wiki.config.json overrides; a `human:` actor is only for what a person confirmed.
 DEFAULT_ACTOR = "process:compendium"
-LEGACY_KEYS = {"timestamp": "generated", "reviewed": "verified", "synthesized_from": "sources"}
+# remote_url: an external-pointer's target, before it moved to OKF's own `resource` (section 4.1).
+LEGACY_KEYS = {"timestamp": "generated", "reviewed": "verified", "synthesized_from": "sources",
+               "remote_url": "resource"}
 
 
 def now_instant():

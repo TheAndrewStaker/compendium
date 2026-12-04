@@ -6,6 +6,9 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ### Migration
 
+- **Pointer pages use OKF's `resource`.** `wiki pointer` writes the target URL as `resource:` (OKF's
+  field for the asset a page describes), not `remote_url`. Old pages keep passing; `wiki lint --fix`
+  renames the key and the export writes `resource`. `remote_path` and `audience` are unchanged.
 - **Renamed to compendium.** Plugin and marketplace are `compendium@compendium` (repository
   `TheAndrewStaker/compendium`); skills are `/compendium:<skill>`. Installed settings do not carry
   over: follow `docs/MIGRATING-0.2.md` (install, configure `WIKI_ROOT`, remove the old install).
@@ -322,6 +325,8 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ### Fixed
 
+- `wiki lint` on Windows: lint.sh now runs under Git Bash (found beside `git`, or `WIKI_BASH`).
+  A bare `bash` from Python resolved to WSL's `System32\bash.exe`, which could not see the path.
 - Log guard: shell commands are split only on unquoted separators and heredoc bodies are kept
   apart, so a commit or `wiki-fm` mentioned inside a quoted string, a commit message or a
   heredoc is no longer work or a log; a commit after a heredoc or with a multi-line message is

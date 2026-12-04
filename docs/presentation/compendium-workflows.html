@@ -284,6 +284,7 @@ const F=[
   ["title","The page's name.",["a"],"Search (3x weight), duplicate-name check, missed-link check, neighbour list"],
   ["description","One sentence: what the page answers.",["a"],"Search (2x weight), length check; expected on entity pages"],
   ["tags","Topic labels.",["a"],"Search and search by tag"],
+  ["resource","The address of the thing the page describes: a repo, a dataset, a team-owned document. Pages about ideas have none.",["a","t"],"Pointer pages require it; OKF tools show it as the page's link to the real thing",'wiki pointer writes it'],
   ["sources","What the page was written from: one resource each (a wiki path, a URL, or a description).",["a"],"Source freshness (the page is flagged when a source changes), audit (each claim checked against them)"]]},
  {g:"OKF: how far to trust it",c:"green",p:"The trust fields. Staleness, reflect and the trust report all read these.",rows:[
   ["generated","The last meaningful change, and who made it.",["t"],"Staleness clock, trust tier, rubber-stamp check (a date moved with no real change)",'wiki-fm stamp after a body edit'],
@@ -293,16 +294,16 @@ const F=[
   ["stale_after","The date this claim expires. Only when you know one; never invented.",["u"],"When set, it alone decides staleness"]]},
  {g:"Ours",c:"amber",p:"Exported as x-compendium-* keys, except aliases, which Obsidian also reads.",rows:[
   ["aliases","Other names the page answers to. The one addition on ordinary pages.",["a"],"Search (2x weight), duplicate-name check, wanted pages"],
-  ["remote_url, remote_path, audience","On external-pointer pages: where a team-owned document lives, and who it is for.",["t"],"Expected on that type",'written by wiki pointer'],
+  ["remote_path, audience","On external-pointer pages, beside resource: the document's path in the team repo, and who it is for.",["t"],"Expected on that type",'written by wiki pointer'],
   ["source_media","On meeting notes: where the recording is, when it is not in git.",["a"],"You (provenance)"],
   ["as_of","On notes for a primary document: the date of the event it records.",["a"],"You"],
   ["kind, stage, relevance, next_expected, next_expected_what, recheck, last_event","On signal pages, with the opt-in signals extension: a tracked storyline's lifecycle.",["a"],"The signals board and its checks"]]},
  {g:"Old keys, converted",c:"mute",p:"wiki lint --fix rewrites them in place; until then each is read as its successor.",rows:[
   ["timestamp","OKF v0.1's date key.",["t"],"Becomes generated"],
   ["reviewed","Our pre-v0.3 re-check date.",["t"],"Becomes verified"],
-  ["synthesized_from","Our pre-v0.3 source list.",["t"],"Becomes sources"]]},
+  ["synthesized_from","Our pre-v0.3 source list.",["t"],"Becomes sources"],
+  ["remote_url","Our old pointer target.",["t"],"Becomes resource"]]},
  {g:"OKF fields left unused",c:"rule",hd:"Why not",p:"Each was considered; none earns its place in a wiki of findings today.",rows:[
-  ["resource","The asset a concept describes.",[],"Only external-pointer pages describe one, and they use remote_url"],
   ["sources[].id + [^id]","Per-claim citation footnotes.",[],"Not written yet; the export keeps any you add"],
   ["usage_count, usage_window","How much a source is used.",[],"Catalog analytics, not knowledge upkeep"],
   ["runtime, parameters, computation, executor, attester","Attested Computation: a sanctioned query and who vouches for it.",[],"A wiki of findings runs no sanctioned queries"],

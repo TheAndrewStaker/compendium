@@ -261,15 +261,67 @@ Source: the v0.3 blog post (18 Nov 2026) and `SPEC.md` at open-knowledge-format@
 | Extensions: keep unknown keys; `x-<producer>-<name>` | yes (`wiki-fm` keeps keys; export prefixes `x-compendium-`) |
 | Versioning; deferred items (typed edges, `refuted`) | nothing to do |
 | Use cases (`usecases/`: boundary, how to link, agent behaviour, example) | the post's `usecases/` link is 404 at 527e81a; nothing published yet. Our nearest match is `external-pointer` (link to a team-owned doc, don't copy it) |
-| Agent skills okf-generate / okf-consume | not adopted wholesale (no gate, per-claim footnotes, BigQuery-first); adopt okf-consume's conflict order in the query skill; the export is consumable by okf-consume as is |
-| Visualizer (reference_agent `visualize`, not in the post) | runs on our export unchanged: home wiki 256 concepts, 944 edges; on the working tree 264 / 1031 |
+| Agent skills okf-generate / okf-consume | not adopted wholesale: no commit gate, no source-change staleness. They are **not** BigQuery-based (BigQuery appears once in each SKILL.md, as an example type; `validate.py` and `scan.py` are plain PyYAML over a directory). Only `reference_agent` is BigQuery-only, because Google's sample bundles document BigQuery datasets; there is no performance idea to adopt (`scan.py` is an `rglob`; our BM25 + catalog is faster). Worth adopting: okf-consume's conflict order (V2) |
+| Visualizer (reference_agent `visualize`, not in the post) | runs on the export unchanged (256 nodes, 944 edges) and on the working tree (263 / 1031). It draws edges from body links only, not from path fields. The owner presents Obsidian's graph instead |
 
-O1. **proposed** `external-pointer` pages put the target in OKF's `resource:` (a path field: URL or
-    path, an edge in the bundle graph) instead of `remote_url`; `lint --fix` converts; keep
-    `remote_path`/`audience` as ours. Makes a pointer OKF-native and visible to OKF tools. Home wiki
-    has no pointer pages, so the conversion only touches work wikis.
-O2. **proposed** (from the review) query skill adopts okf-consume's conflict order; export writes
+Measured with Google's tools at 527e81a (Fable, 2026-12-04, on a clone of the home wiki at 493ab7e):
+
+| | Working tree | Export |
+|---|---|---|
+| `validate.py` | 0 errors, 277 warnings (261 date-only `at`, 9 non-OKF `status`, 3 source descriptors, 2 frontmatter-less sources, 1 `superseded_by` without deprecated, 1 no root index), 19 info (unprefixed keys) | 0 errors, 5 warnings (links to unexported KNOWLEDGE/STATE/MANIFEST), 8 info (`aliases`) |
+| `scan.py` trust (human / machine / unverified) | 0 / 2 / 259, same as `wiki-query --trust` | 0 / 2 / 254 |
+| Not current | 9 (the non-OKF `status` pages) | 2 (the superseded pages) |
+
+Interop, as the talk can say it: "Google's own OKF validator and reader run on the working wiki with
+zero errors and no compendium tools, and compute the same trust tiers; what they cannot see is our
+staleness clock and the gate. `wiki-okf export` produces the clean bundle for sharing." Caveats:
+a non-OKF `status` reads as "not current" (8 PORT-STATUS pages here); housekeeping files read as
+concepts; okf-consume's `scan.py` crashes in text mode on Windows on a non-cp1252 title (Google's
+bug; `--json` or `python -X utf8` works); the export drops most `sources` (free-text descriptors and
+paths into the unexported `sources/`).
+
+V1. **done** `external-pointer` pages keep their target in OKF's `resource` (SPEC 4.1: the URI of the
+    asset a concept describes; 8 entity pages already use it), not `remote_url`. `remote_url` joins
+    `LEGACY_KEYS` (old pages still pass), `lint --fix` renames it, the export writes `resource`.
+    `remote_path` (the path in the team's repo; not derivable from a URL in general) and `audience`
+    stay ours. Correction: a URL in `resource` is **not** a graph edge (SPEC 6.4 needs a concept in
+    the bundle); OKF tools report it as the concept's binding (the viewer's Resource link, `scan.py
+    --json`). Test: section 47.
+V2. **proposed** query skill adopts okf-consume's conflict order (current status, trust tier, not
+    stale, later `generated.at`) and its "verified before the last change" report; export writes
     `sources[].last_modified` for URL sources when known; `sources[].id` + `[^id]` stay optional.
+V3. **proposed** Orphans. Karpathy's gist lists "orphan pages with no inbound links" as a periodic,
+    on-demand lint finding and something to see in Obsidian's graph; it never asks for zero or for
+    blocking. Our zero-orphan gate is met by one index line, so it guarantees findability, not
+    integration: 16 home-wiki pages are linked only from an index or STATE, and 3 small clusters
+    hang on an index alone. Keep the gate (describe it as "every page is reachable"); add a
+    report-only count of pages with no inbound link from a content page, fed to reflect as cross-link
+    candidates; do not gate it (forced links are worse than none).
+V4. **proposed** Type drift advisory: `note` on 10 pages vs `notes` on 1, `decision` 2 vs
+    `decision-log` 46; `type_requirements` is keyed on `notes`, so the 10 `note` pages skip the sources
+    check. Either an advisory for near-duplicate types or a `lint --fix` merge on the owner's say-so.
+V5. **proposed** Size outlier advisory: `initiatives/mcp-midi-control.md` (17k words, 107 outbound
+    links) and `reference/movie-collection.md` (21k words) are god-pages the graph shows and lint
+    does not; merge-split exists for this.
+
+### The thesis, checked (Fable, 2026-12-04)
+
+"Nobody else maintains a wiki over time" is **false as stated**: Karpathy's gist itself says the wiki
+"stays maintained because the cost of maintenance is near zero", and several tools do some of it:
+
+| Tool | Has | Lacks |
+|---|---|---|
+| kfchou/wiki-skills | pre-commit hook, two deterministic gates that block (contradiction flags, frontmatter, broken links, slug collisions) | orphans, source-change or calendar staleness, supersede |
+| LucasAlvarezS/soou | stale when sources changed (content hash); supersede, never delete; health check | blocking gate |
+| david-engelmann/perishables | source drift by SHA-256; `stale_after` audit; CI exit code | link/orphan lint, reflect |
+| okf-memory/okf-agent-memory | quality-score gate for CI/pre-commit; 0 broken links / 0 orphans; drift on code refs | shipped hook; drift on cited sources |
+| langchain-ai/openwiki | per-claim evidence; scheduled CI opens a docs PR | commit gate |
+
+Each capability exists somewhere; none found combines a blocking commit gate with
+source-changed-since-verified staleness (and none uses git history rather than content hashes for
+it). Talk wording: "Plenty of tools build or lint an LLM wiki; we found none that combines a commit
+gate that refuses broken pages with flags on pages whose sources changed since they were last
+verified." Say "that we found", never "nobody". README updated to match.
 
 ### Work-machine test plan (owner, 2026-12-05)
 

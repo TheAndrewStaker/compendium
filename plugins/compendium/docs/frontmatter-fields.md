@@ -17,6 +17,7 @@ step with the code. The presentation's "Frontmatter" tab shows the same table.
 | `title` | Display name. | agent | search (3x weight), collision check, missed-link check, neighbour list, wanted pages | kept |
 | `description` | One sentence: what the page answers. | agent | search (2x weight), length advisory, required on `entity` (advisory), export index rows | kept |
 | `tags` | Topic labels. | agent | search, `wiki-query --tag`; lint wants a YAML list | kept |
+| `resource` | The canonical URI of the asset the page describes: a dataset, a repo, a product page, a team-owned document. Pages about ideas have none. | agent (entities); tool: `wiki pointer` (external-pointer pages) | required on `external-pointer` (advisory); OKF tools show it as the concept's binding (Google's viewer: the node's Resource link). A URL is not a graph edge (SPEC 6.4). | kept |
 | `sources` | What the page was written from: one `- resource:` per source (a wiki path, a URL, or a description). | agent (ingest, meeting notes) | `stale-source` (flags the page when a cited source changes), audit (checks claims against them), neighbour list; required on `notes` and `analysis` (advisory) | URLs kept, wiki paths made bundle-relative, local paths dropped; `id`, `title`, `author`, `last_modified` kept |
 
 ## OKF trust and lifecycle
@@ -34,7 +35,7 @@ step with the code. The presentation's "Frontmatter" tab shows the same table.
 | Field | What it is for | Written by | Read by | Export |
 |---|---|---|---|---|
 | `aliases` | Other names the page answers to. The one addition on ordinary pages. | agent; merge-split adds the merged page's title | search (2x weight), collision check, wanted pages | kept as written (Obsidian reads it) |
-| `remote_url`, `remote_path`, `audience` | On `external-pointer` pages: where a team-owned document lives and who it is for. | tool: `wiki pointer` | required on that type (advisory) | `x-compendium-*` |
+| `remote_path`, `audience` | On `external-pointer` pages, beside OKF's `resource` (the document's URL): its path inside the team's repo, and who it is for. | tool: `wiki pointer` | required on that type (advisory) | `x-compendium-*` |
 | `source_media` | On meeting notes: where the recording is, when it is not in git. | agent (meeting notes) | you (provenance) | `x-compendium-*` |
 | `as_of` | On notes for a primary document: the date of the event it records. | agent (ingest) | you (no script reads it) | `x-compendium-*` |
 | `kind`, `stage`, `relevance`, `next_expected`, `next_expected_what`, `recheck`, `last_event` | On signal pages, only with the opt-in signals extension: a tracked storyline's lifecycle. | agent (ingest) | the signals board and its checks | `x-compendium-*` |
@@ -48,12 +49,12 @@ step with the code. The presentation's "Frontmatter" tab shows the same table.
 | `timestamp` | OKF v0.1 | `generated` |
 | `reviewed` | compendium, before OKF v0.3 | `verified` |
 | `synthesized_from` | compendium, before OKF v0.3 | `sources` |
+| `remote_url` | compendium's external-pointer target, before it used OKF's field | `resource` |
 
 ## OKF fields left unused, and why
 
 | Field | OKF meaning | Why not (yet) |
 |---|---|---|
-| `resource` | The URI of the asset a concept describes. | No page describes an external asset except `external-pointer`, which uses `remote_url` today. |
 | `sources[].id` with `[^id]` footnotes | Per-claim citation. | Not written yet; export keeps any you add, and the reference validator checks the footnotes. |
 | `sources[].last_modified` | When a source last changed. | Wiki sources are dated from git; URL sources are not checked. |
 | `usage_count`, `usage_window` | How much a source is used, over a period. | Catalog analytics, not knowledge upkeep. |

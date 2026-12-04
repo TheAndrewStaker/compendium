@@ -16,7 +16,7 @@ python3 "$CORE/bin/wiki" --root "$CLI_TMP" pointer --title "Team handbook" \
   --url https://example.invalid/handbook --remote-path docs/handbook.md --audience team \
   --destination reference/team-handbook.md >/dev/null; rc=$?
 assert "pointer creation succeeds" "0" "$rc"
-assert_contains "pointer records canonical remote URL" "remote_url: \"https://example.invalid/handbook\"" "$(cat "$CLI_TMP/reference/team-handbook.md")"
+assert_contains "pointer records the target in OKF resource" "resource: \"https://example.invalid/handbook\"" "$(cat "$CLI_TMP/reference/team-handbook.md")"
 assert_contains "pointer records audience" "audience: \"team\"" "$(cat "$CLI_TMP/reference/team-handbook.md")"
 cli_status=$(python3 "$CORE/bin/wiki" --root "$CLI_TMP" status)
 assert_contains "unified status reports topology" "topology: hub-and-spokes" "$cli_status"
