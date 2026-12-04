@@ -31,8 +31,9 @@ content moves) plus a deterministic link rewrite so the graph never dangles.
    bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/hooks/rewrite-links.py" <loser.md> <survivor.md>          # plan
    bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/hooks/rewrite-links.py" <loser.md> <survivor.md> --apply  # write
    ```
-5. **Supersede the loser** (never delete): move it under `archive/` with a status token and a
-   relative-md pointer to the survivor, per the KNOWLEDGE.md supersede convention. Remove its
+5. **Supersede the loser** (never delete): move it under `archive/` with `superseded_by:` and
+   `status: deprecated` in its frontmatter and a relative-md pointer to the survivor, per the
+   KNOWLEDGE.md supersede convention. Remove its
    entry from its old dir index.
 6. **Verify and commit:** commit every touched page with
    `bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/bin/wiki-commit" -m "Merge <loser> into <survivor>" <path>...`

@@ -273,6 +273,9 @@ def enrich(text, rel, config, exported):
         extra.append(wikilib.event_line("verified", actor, seen))
     fm = drop_key(fm, "reviewed")
     raw_sources = source_entries(fm)
+    # OKF §5.1 sub-keys a page gives a source (id for footnotes, title, author, last_modified)
+    # travel with it; only resource is rewritten.
+    subkeys = {e["resource"]: e for e in wikilib.okf_entries(fm, "sources") if e.get("resource")}
     fm = drop_key(drop_key(fm, "sources"), "synthesized_from")
     entries, ids = [], set()
     for raw in raw_sources:
@@ -288,11 +291,18 @@ def enrich(text, rel, config, exported):
             resource = raw          # a scope descriptor (v0.3 §5.1); opt-in: may quote private notes
         else:
             continue
-        sid, n = slug(raw), 2
+        given = subkeys.get(raw, {})
+        base = given.get("id") or slug(raw)
+        sid, n = base, 2
         while sid in ids:
-            sid, n = f"{slug(raw)}-{n}", n + 1
+            sid, n = f"{base}-{n}", n + 1
         ids.add(sid)
-        entries.append(f"  - id: {sid}\n    resource: {json.dumps(resource, ensure_ascii=False)}")
+        sid_out = sid if re.match(r"^[A-Za-z0-9_-]+$", sid) else json.dumps(sid, ensure_ascii=False)
+        entry = f"  - id: {sid_out}\n    resource: {json.dumps(resource, ensure_ascii=False)}"
+        for k in ("title", "author", "last_modified"):
+            if given.get(k):
+                entry += f"\n    {k}: {json.dumps(given[k], ensure_ascii=False)}"
+        entries.append(entry)
     if entries:
         extra.append("sources:\n" + "\n".join(entries))
     if not have("status") and wikilib.supersede_marker(text):

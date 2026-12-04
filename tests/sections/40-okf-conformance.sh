@@ -28,10 +28,15 @@ verified: {by: "process:compendium", at: "2026-02-03T10:00:00Z"}
 sources:
   - resource: "../sources/s.md"
   - resource: "https://example.com/alpha"
+    id: alpha-src
+    title: "Alpha, the source"
+    author: "human:sam"
   - resource: "beta.md"
 stale_after: 2027-01-01
 ---
-Alpha links to [beta](beta.md).
+Alpha links to [beta](beta.md), per its source[^alpha-src].
+
+[^alpha-src]: The alpha write-up.
 EOF
 cat > "$W/concepts/beta.md" <<'EOF'
 ---
@@ -65,6 +70,10 @@ assert "and no warnings" "0" "$(printf '%s\n' "$ref" | grep -c ' warning ')"
 ext=$(printf '%s\n' "$ref" | grep 'I203' || true)
 assert_contains "the only unprefixed extension key is aliases, on purpose" "aliases" "$ext"
 assert "nothing else unprefixed" "0" "$(printf '%s\n' "$ext" | grep -v 'prefix: aliases ' | grep -c I203)"
+alpha=$(cat "$O/concepts/alpha.md")
+assert_contains "a source keeps the id its footnote cites (OKF 5.1)" "id: alpha-src" "$alpha"
+assert_contains "and its title" 'title: "Alpha, the source"' "$alpha"
+assert_contains "and its author (an OKF actor)" 'author: "human:sam"' "$alpha"
 
 echo "--- wiki-okf validate agrees with the reference on broken bundles ---"
 agree() { # agree <label> <file content>

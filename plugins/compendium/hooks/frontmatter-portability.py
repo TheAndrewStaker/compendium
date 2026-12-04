@@ -37,7 +37,7 @@ round-trip the same text and the lint/catalog layer only ever compares text.
 Advisory only, always exits 0; lint.sh decides the gate. Standalone:
     python3 hooks/frontmatter-portability.py [WIKI_ROOT]
 Ends with a machine line:
-    PORT dupkey=<n> tab=<n> ambig=<n> singular=<n> nonlist=<n> desc=<n> titlecolon=<n> status=<n> hash=<n>
+    PORT dupkey=<n> tab=<n> ambig=<n> singular=<n> nonlist=<n> desc=<n> titlecolon=<n> status=<n> hash=<n> indexfm=<n>
 """
 import os
 import re
@@ -60,7 +60,7 @@ folded = re.compile(r"^[>|][+-]?\d*$")
 OKF_STATUS = {"draft", "stable", "deprecated"}
 PLURAL = {"tag": "tags", "alias": "aliases", "cssclass": "cssclasses"}
 
-dupkey = tab = ambig = singular = nonlist = desc = titlecolon = status = hashcut = 0
+dupkey = tab = ambig = singular = nonlist = desc = titlecolon = status = hashcut = indexfm = 0
 issues = []
 
 
@@ -78,6 +78,10 @@ for f in files:
         continue
     block = m.group(1)
     lines = block.split("\n")
+    if os.path.basename(f) == "index.md" and "/" in f.replace(os.sep, "/").strip("./"):
+        flag("INDEXFM", f, "a subdirectory index.md has no frontmatter in OKF (§8; only the "
+                           "bundle-root index.md may carry it); fix: wiki lint --fix")
+        indexfm += 1
     if "\t" in block:
         flag("TAB", f, "tab character in frontmatter; YAML forbids tab indentation")
         tab += 1
@@ -148,4 +152,5 @@ for f in files:
 for line in issues:
     print(line)
 print(f"PORT dupkey={dupkey} tab={tab} ambig={ambig} singular={singular} "
-      f"nonlist={nonlist} desc={desc} titlecolon={titlecolon} status={status} hash={hashcut}")
+      f"nonlist={nonlist} desc={desc} titlecolon={titlecolon} status={status} hash={hashcut} "
+      f"indexfm={indexfm}")

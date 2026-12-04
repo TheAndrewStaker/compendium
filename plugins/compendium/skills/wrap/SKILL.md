@@ -25,7 +25,8 @@ already auto-committed each turn by the plugin's Stop hook; this is the synthesi
    - **Look before you file.** Run `bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/bin/wiki-query" <subject>`
      for each item. A concept or entity that already has a page: update that page (one home per fact).
      An analysis, decision or note is a dated record: write a new page and link the earlier one; if it
-     replaces the earlier conclusion, set `superseded_by:` on the earlier page. Never overwrite a dated record.
+     replaces the earlier conclusion, set `superseded_by:` and `status: deprecated` on the earlier page.
+     Never overwrite a dated record.
    - an extension's section in the wiki's `AGENTS.md` (between its marker lines) may add wrap steps,
      for example recording work state; follow them.
    - a meaningful edit to an existing page moves its `generated` to now (`wiki-fm stamp`; cosmetic link/typo edits move

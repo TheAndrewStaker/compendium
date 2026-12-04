@@ -79,4 +79,32 @@ out=$($FM set "$SW/concepts/sa.md" verified=now 2>&1)
 assert_contains "a verification says it does not clear a passed stale_after" "does not clear" "$out"
 rm -rf "$(dirname "$SW")"
 
+echo "--- OKF tree conformance: index frontmatter, superseded pages (lint --fix) ---"
+TW="$(mktemp -d)/wiki"; python3 "$CORE/bin/wiki-scaffold" "$TW" >/dev/null
+git -C "$TW" init -q
+v=$(python3 "$CORE/bin/wiki-okf" validate "$TW" 2>&1); rc=$?
+assert "a scaffolded wiki validates as an OKF bundle with 0 errors" "0" "$rc"
+cp "$TW/concepts/index.md" "$TW/idx.body"
+{ printf -- '---\ntype: index\ntitle: Concepts\n---\n\n'; cat "$TW/idx.body"; } > "$TW/concepts/index.md"; rm "$TW/idx.body"
+printf -- '---\ntype: concept\ntitle: Old\nsuperseded_by: concepts/new.md\n---\nold\n' > "$TW/concepts/old.md"
+printf -- '---\ntype: concept\ntitle: Odd\nsuperseded_by: concepts/new.md\nstatus: retired\n---\nodd\n' > "$TW/concepts/odd.md"
+git -C "$TW" add -A
+port=$(cd "$TW" && python3 "$H/frontmatter-portability.py" "$TW" 2>&1)
+assert_contains "frontmatter on a subdirectory index.md is reported" "PORT-INDEXFM concepts/index.md" "$port"
+assert "the bundle-root index is not" "0" "$(printf '%s\n' "$port" | grep -c 'PORT-INDEXFM index.md')"
+v=$(python3 "$CORE/bin/wiki-okf" validate "$TW" 2>&1); rc=$?
+assert "and the reference rule refuses it" "1" "$rc"
+fix=$(python3 "$H/lint-fix.py" "$TW" 2>&1)
+assert_contains "lint --fix strips it" "FIXED index-fm concepts/index.md" "$fix"
+assert "keeping the body" "1" "$(grep -c 'Index of `concepts/`' "$TW/concepts/index.md")"
+assert "and no frontmatter is left" "0" "$(head -1 "$TW/concepts/index.md" | grep -c '^---')"
+assert_contains "a superseded page gets status: deprecated (OKF 5.4)" "FIXED deprecate concepts/old.md" "$fix"
+assert "written once" "1" "$(grep -c '^status: deprecated' "$TW/concepts/old.md")"
+assert "a status a person set is left alone" "0" "$(printf '%s\n' "$fix" | grep -c 'deprecate concepts/odd.md')"
+v=$(python3 "$CORE/bin/wiki-okf" validate "$TW" 2>&1); rc=$?
+assert "after the fix the tree validates again" "0" "$rc"
+fix=$(python3 "$H/lint-fix.py" "$TW" 2>&1)
+assert "a second --fix changes nothing" "0" "$(printf '%s\n' "$fix" | grep -c 'FIXED index-fm\|FIXED deprecate')"
+rm -rf "$(dirname "$TW")"
+
 finish

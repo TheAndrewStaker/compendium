@@ -14,6 +14,12 @@ and touches nothing else; nothing is staged or committed (review with `git diff`
              ignored) -> generated.at: now, through `wiki-fm stamp`. An unchanged body is never
              stamped: that would be the rubber stamp the lint warns about.
 
+  index-fm   a subdirectory index.md with frontmatter -> the block removed (OKF v0.3 §8: only
+             the bundle-root index.md may carry frontmatter). The body is kept as it is.
+  deprecate  a page with superseded_by: and no status: -> status: deprecated (OKF §5.4 gives
+             superseded_by its meaning only beside status: deprecated). A status the page already
+             has is left for a person (PORT-STATUS reports one outside the OKF values).
+
 Usage: lint-fix.py [--dry-run] [WIKI_ROOT]       Exit 0 (fixing is best-effort; lint judges).
 """
 import json
@@ -173,11 +179,49 @@ def okf_migrate(kb, dry):
     return n
 
 
+def _rewrite(kb, page, dry, fn, label):
+    path = os.path.join(kb, page)
+    try:
+        with open(path, encoding="utf-8") as fh:
+            text = fh.read().replace("\r\n", "\n")
+    except (OSError, UnicodeDecodeError):
+        return 0
+    new = fn(page, text)
+    if new is None or new == text:
+        return 0
+    if not dry:
+        with open(path, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(new)
+    print(f"FIXED {label} {page}" + (" (dry run)" if dry else ""))
+    return 1
+
+
+def index_fm(kb, dry):
+    def strip(page, text):
+        if posixpath.basename(page) != "index.md" or "/" not in page:
+            return None
+        m = re.match(r"^---\n.*?\n---[ \t]*\n\n?", text, re.S)
+        return text[m.end():] if m else None
+    return sum(_rewrite(kb, p, dry, strip, "index-fm") for p in wikilib.git_files(kb))
+
+
+def deprecate(kb, dry):
+    def mark(page, text):
+        m = re.match(r"^---\n(.*?)\n---", text, re.S)
+        if not m or not re.search(r"^superseded_by:\s*\S", m.group(1), re.M) \
+                or re.search(r"^status:", m.group(1), re.M):
+            return None
+        return "---\n" + m.group(1) + "\nstatus: deprecated\n---" + text[m.end():]
+    return sum(_rewrite(kb, p, dry, mark, "deprecate") for p in wikilib.git_files(kb)
+               if p.endswith(".md"))
+
+
 def main(argv):
     dry = "--dry-run" in argv
     rest = [a for a in argv[1:] if a != "--dry-run"]
     kb = wikilib.resolve_root(rest[0] if rest else None)
-    n = okf_migrate(kb, dry) + unindexed(kb, dry) + stamp(kb, dry)
+    n = okf_migrate(kb, dry) + index_fm(kb, dry) + deprecate(kb, dry) + unindexed(kb, dry) \
+        + stamp(kb, dry)
     print(f"FIXES={n}")
     return 0
 
