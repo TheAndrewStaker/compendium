@@ -113,6 +113,8 @@ RULES = (
     ("uncheckable-added", "vocab", ("f", "VOCAB ", "uncheckable_added"),
      "uncheckable_sources_added", "  UNCHECKABLE-ADDED ", "report",
      "a free-text synthesized_from entry this change added"),
+    ("type-drift", "vocab", ("f", "VOCAB ", "type_drift"), "type_drift", "  TYPE-DRIFT ", "report",
+     "two spellings of one type (note/notes, decision/decision-log); per-type rules see only one"),
     ("neighbors", "neigh", ("r", "NEIGHBORS="), None, "  NEIGHBOR ", "report",
      "pages linking to what changed, not edited with it: reconcile or leave (trailer)"),
     ("vendor", "vendor", ("r", "VENDOR="), None, "  VENDOR-", "report",
@@ -122,7 +124,7 @@ RULES = (
 )
 BUDGETS = ("orphan", "islands", "missed_links", "collision", "unindexed", "deadend",
            "external_missing", "ignored_targets", "rubber_stamp", "missed_links_added",
-           "okf_status", "unknown_type", "uncheckable_sources_added", "wikilinks", "no_type_changed", "yaml_parse", "nav_only")
+           "okf_status", "unknown_type", "uncheckable_sources_added", "wikilinks", "no_type_changed", "yaml_parse", "nav_only", "type_drift")
 assert set(BUDGETS) == {r[3] for r in RULES if r[3]}
 
 
@@ -215,7 +217,7 @@ def main(argv):
         vendor = run("vendor-check.py", kb)[0]
     port = run("frontmatter-portability.py", kb)[0]
     vocab = run("vocab-check.py", kb)[0] \
-        if needed("unknown_type") or needed("uncheckable_sources_added") else ""
+        if needed("unknown_type") or needed("uncheckable_sources_added") or needed("type_drift") else ""
     # Enabled extensions' check phase. It fails closed itself (exit 2) when an extension
     # crashes, omits its summary line, declares an unsupported api, or lacks a script.
     ext, ext_err, ext_rc = run("ext.py", "run", "check", kb)

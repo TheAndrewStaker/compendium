@@ -357,7 +357,8 @@ V3. **done** (NAV-ONLY; section 48) Orphans. Karpathy's gist lists "orphan pages
       rest of the wiki, which changes without this page, so a per-page marker cleared on the page's
       own change has the wrong trigger. The skip now expires: a nav-only page leaves reflect's
       queue only while its verification is younger than `stale_days`. No new frontmatter.
-V4. **proposed** Type drift advisory: `note` on 10 pages vs `notes` on 1, `decision` 2 vs
+V4. **done** (TYPE-DRIFT in vocab-check, section 50; advisory, budget `type_drift`; the home
+    wiki's 12 pages retyped by hand, not by a --fix) Type drift advisory: `note` on 10 pages vs `notes` on 1, `decision` 2 vs
     `decision-log` 46; `type_requirements` is keyed on `notes`, so the 10 `note` pages skip the sources
     check. Either an advisory for near-duplicate types or a `lint --fix` merge on the owner's say-so.
 V5. **proposed** Size outlier advisory: `initiatives/mcp-midi-control.md` (17k words, 107 outbound

@@ -300,6 +300,12 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ### Added
 
+- **TYPE-DRIFT: two spellings of one type.** `note` / `notes`, `decision` / `decision-log`:
+  per-type rules key on the exact string, so `type_requirements` keyed on `notes` never checked the
+  10 home-wiki pages typed `note`. Lint names the rarer spelling and the one to keep (a declared
+  type wins, else the commoner one), counted in pages: `type-drift:N`, advisory, budget
+  `type_drift`. Plurals, case and separators; a bare head of a record type (`-log`, `-record`,
+  `-entry`, `-page`, `-note`), not `concept` / `concept-map`.
 - **NAV-ONLY: pages nothing cites.** The orphan gate is met by one index line, so it proves a page
   can be found, not that the pages about its subject point to it. Lint now counts content pages
   linked only from navigation (indexes, landmarks, journal, archive; a reflection log or a
