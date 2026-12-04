@@ -13,6 +13,7 @@ Extensions may use only the names in STABLE_API (a test enforces it); everything
 core's internal surface and can change in any release.
 """
 import datetime
+import functools
 import json
 import os
 import re
@@ -949,6 +950,7 @@ def linked_targets(page, raw):
     return out
 
 
+@functools.lru_cache(maxsize=None)  # one compile per title, not per page x title
 def mention_re(term):
     # Case-SENSITIVE. Page titles are proper nouns, and a lowercase occurrence usually is
     # not the entity: "a tableau annotation" names a Kubernetes resource, not the product.
@@ -979,8 +981,9 @@ def missed_mentions_text(index, f, raw):
     for term, (disp, page) in index.items():
         if f == page or page in seen or page in linked:
             continue
-        # match on the display title: the index key is lowercased for dedup only
-        if not mention_re(disp).search(plain):
+        # match on the display title: the index key is lowercased for dedup only. The
+        # substring test is a cheap prefilter; the regex adds the word boundaries.
+        if disp not in plain or not mention_re(disp).search(plain):
             continue
         seen.add(page)
         yield f, disp, page, raw
