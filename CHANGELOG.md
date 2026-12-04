@@ -46,6 +46,32 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ### Changed
 
+- **Staleness is type-aware and OKF's own fields decide (2026-12-04).** `wikilib.stale_reason`:
+  a superseded or deprecated page is never stale; a page with `stale_after:` is stale exactly when
+  that date has passed (an unparseable one counts as passed; OKF 5.5); otherwise an evergreen page
+  is stale when the later of `generated` and `verified` is older than `stale_days`. Dated records
+  (`stale_exempt_types`, default decision-log, decision, analysis, notes, note, archive) are
+  exempt. Lint's `STALE` line names the reason. On a 272-page wiki: 118 -> 71 stale.
+- **`verified` keeps one event per actor** (newest wins), so a process re-check no longer erases
+  a person's sign-off; `wiki-fm set --by ACTOR` records who; block lists are read.
+- **OKF fields kept and written as the spec says.** Export keeps a source's `id`, `title`,
+  `author` and `last_modified`; `wiki lint --fix` strips frontmatter from subdirectory
+  `index.md` files (OKF 8, new `PORT-INDEXFM` advisory) and adds `status: deprecated` beside
+  `superseded_by:`; wrap and merge-split write that pair. Dates and date ranges in `sources:`
+  are prose, not missing files.
+- **Extension steps run under time limits** (`pre-commit-generate` and `check` 10 s,
+  `session-context` and `stop` 2 s; the process tree is killed). A timed-out `check` fails
+  closed (`EXT-TIMEOUT`); every extension error names the way out (unlist it).
+- **wrap: look before you file.** Concepts and entities are updated in place; a dated record
+  gets a new page linked to the old one, never overwritten. Wrap also re-checks up to 3 stale
+  pages on the session's subject.
+- **reflect records what still holds.** Pages with no finding come back as "holds" with one
+  evidence quote and are recorded `verified=now` (as the process, never `human:`) when ticked.
+  The scope takes due pages longest-unchecked first, so consecutive passes move on
+  (`reflect-scope.py --type T --cap N`). Small passes (5 or fewer proposals, no genuine
+  contradiction) are confirmed in chat; a harness without subagents reviews inline, capped at 6.
+- **Lint 3x faster.** `missed-links` compiles each title once and prefilters by substring:
+  3.3 s -> 0.23 s, full lint 4.6 -> 1.4 s on 272 pages, identical output.
 - **`migrate` skill and `wiki-migrate`: upgrade a wiki from any earlier engine and check it.**
   `check` (read-only, counts only), `start` (a `migrate/<date>` branch, or `--worktree` to leave
   the wiki's own checkout alone), `apply` (engine refresh, then OKF field names, each committed
@@ -260,6 +286,12 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ### Added
 
+- **Reflect nudge by change** (`reflect_nudge_pages`, default 20; 0 turns it off): session start
+  suggests reflect once that many content pages changed since the newest reflection log, or
+  when it never ran. About 20-90 ms. The day-based `reflect_nudge_days` still works.
+- **Contract drift is reported.** Session start and `wiki-vendor --install` (`VENDOR-CONTRACT`)
+  name the rules of the current `AGENTS.md` template a wiki's own contract lacks, or say it has
+  none; `wiki-setup`'s re-run adds them, keeping the owner's lines. Neither edits the file.
 - **`worktrack issues`**: initiatives mirrored to GitHub issues, the wiki the source of truth.
   `--push [--apply]` creates missing issues (ref written back to `issues:`) and makes each hub's
   title, pinned status comment, `initiative` label and open/closed state match the page;

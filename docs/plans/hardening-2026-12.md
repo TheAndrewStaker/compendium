@@ -25,6 +25,7 @@ Remeasured with the current core engine (commit 1a1d5ea), work tracking unlisted
 | Stop hook, clean / with an edit (gate + commit + push) | **0.31 s / 2.9 s** (was 0.43 / 4.2) |
 | SessionStart | 1.7 s median (2.6 s max) |
 | Full lint | 4.6 s |
+| After 48f9acd (missed-links fix), 272 pages | full lint **1.4 s**; Stop with an edit **1.5 s**, clean 0.25 s; SessionStart 1.4 s (reflect nudge adds 20-90 ms) |
 | Engine refresh with `worktrack` still listed | **every commit refused** (item 7a) |
 | STALE today | 118: concept 56, decision-log 23, analysis 13, note 8, entity 6, reference 6, other 6 |
 | STALE exempting analysis/decision/note types | 95 (the wiki's `decision-log` type is not in that list) |
@@ -71,12 +72,12 @@ floor of the supported harnesses; set every timeout explicitly per manifest (Gem
    set `superseded_by:` on the earlier page. Never overwrite a dated record." Test: two string
    asserts in section 31. A lint advisory for title-overlap duplicates: skip (on the home wiki every
    hit would be a legitimate supersede pair).
-4. **approved** Positive test for the post-compaction capture pointer (`session-status.py`, source
+4. **done** (8e49cc9, section 45) Positive test for the post-compaction capture pointer (`session-status.py`, source
    `compact` and `clear`). Until it exists, do not claim it in the talk.
-5. **approved** Contract changes do not reach existing wikis: the home wiki has no `AGENTS.md`
+5. **done** (8e49cc9: session start `contract:` and `VENDOR-CONTRACT` report; wiki-setup re-run adds) Contract changes do not reach existing wikis: the home wiki has no `AGENTS.md`
    (older engine). Decide: `wiki-vendor --install` reports a stale or missing contract, or the
    owner adds it by hand via `wiki-setup` (re-run fills gaps).
-5a. **approved** Make STALE type-aware. It is a pure calendar check today (older than
+5a. **done** (a564fb4) Make STALE type-aware. It is a pure calendar check today (older than
    `stale_days`, `hooks/lint-core.py:250-256`; only `stale_exempt_dirs` skip it, home wiki: `journal/`
    only), which contradicts the template's own "Staleness (no calendar sweeps)" (`KNOWLEDGE.md`).
    Home wiki's 118 stale: concepts 56, decisions 25, analyses 13, notes 8, reference 6, entities 6,
@@ -88,7 +89,7 @@ floor of the supported harnesses; set every timeout explicitly per manifest (Gem
    re-checks only pages whose source changed this session, so nothing works through them. Decide a
    path (several reflect passes before the talk, or a wrap step "re-check up to N oldest stale pages
    you touched the subject of").
-5c. **approved, all of R1-R5.** **Reflect: never run on the home wiki** (0 reflection logs, 0 reflect commits in 458; ~43
+5c. **done, all of R1-R5** (8d8dff5, section 45; dogfood pass pending on the home wiki). **Reflect: never run on the home wiki** (0 reflection logs, 0 reflect commits in 458; ~43
    wraps). Why: nothing prompts it (`reflect_nudge_days` default 0); it cannot lower the stale count
    (Phase B stamps `verified` only on pages it edited, so "checked, still holds" is never recorded);
    its "oldest" slot sorts by `generated`, not last check (`reflect-scope.py:64`), so the same pages
@@ -123,20 +124,20 @@ handle wrongly. Verdicts: `stale_after` YES (per page, never invented); `status:
 OPTIONAL; `author`, `last_modified`, `usage_count`, `usage_window`, `log.md`, Attested Computation NO
 (no tool would read them; git is the history).
 
-O1. **approved** `checked_on` uses the later of `generated` and the current `verified` (today a page
+O1. **done** (a564fb4) `checked_on` uses the later of `generated` and the current `verified` (today a page
     rewritten after an old verification reads STALE). Fixture test.
-O2. **approved** Unparseable `stale_after` is never fresh (§5.5/§11.2 MUST NOT); lint reports it.
-O3. **approved** `verified` keeps the newest event per actor (a process stamp no longer erases a
+O2. **done** (a564fb4) Unparseable `stale_after` is never fresh (§5.5/§11.2 MUST NOT); lint reports it.
+O3. **done** (a564fb4) `verified` keeps the newest event per actor (a process stamp no longer erases a
     `human:` one) and `wiki-fm` accepts OKF's block-list form. Needed by reflect R1.
-O4. **approved** STALE precedence (with 5a): superseded/deprecated -> skip; `stale_after` present ->
+O4. **done** (a564fb4) STALE precedence (with 5a): superseded/deprecated -> skip; `stale_after` present ->
     it alone decides; else the type-aware calendar rule (configurable exempt types). `verified=now`
     does not clear a passed `stale_after`. Fixtures per branch.
-O5. **approved** Native tree conformance: subdirectory `index.md` files carry frontmatter, which §8
+O5. **done** (b48f0f5, `PORT-INDEXFM`, `lint --fix`) Native tree conformance: subdirectory `index.md` files carry frontmatter, which §8
     reserves (home wiki: 10 RESERVED_FRONTMATTER errors under `wiki-okf validate`). `lint --fix`
     strips it plus an advisory; the scaffold stops writing it; test: a scaffolded wiki validates 0 errors.
-O6. **approved** Write `status: deprecated` with `superseded_by` (merge-split, lint --fix, wrap text).
-O7. **approved** Export keeps `sources` sub-keys (`id`, `title`, `author`); round-trip test.
-O8. **approved** `wiki-fm set <page> verified=now --by human:<id>` (explicit; agents never use it).
+O6. **done** (b48f0f5) Write `status: deprecated` with `superseded_by` (merge-split, lint --fix, wrap text).
+O7. **done** (b48f0f5, section 40) Export keeps `sources` sub-keys (`id`, `title`, `author`); round-trip test.
+O8. **done** (a564fb4) `wiki-fm set <page> verified=now --by human:<id>` (explicit; agents never use it).
 O9. **optional** Footnote-to-`id` lint, after O7.
 O10. **optional** `generated.at` date-only on 259 pages (§5 SHOULD date-time); export converts; a mass
     rewrite would churn every page for no reader.
@@ -151,7 +152,7 @@ O10. **optional** `generated.at` date-only on 259 pages (§5 SHOULD date-time); 
 8. **done** (664d3ff) Fix `auto-commit.py:18`: Claude Code's documented SessionEnd budget is raised by a
    hook's timeout (up to 60 s), so our `timeout: 30` gives 30 s. Detaching stays right (Codex: 3 s
    max; Gemini does not wait).
-9. **approved (measure, set a target)** Core lint speed is the budget item (5.7-7.9 s on 259 pages). Stop with an edit runs
+9. **done** (48f9acd: missed-links 3.3 s -> 0.23 s; full lint 4.6 -> 1.4 s on 272 pages; target: full lint under 2 s at 300 pages, Stop with an edit under 3 s) Core lint speed is the budget item (5.7-7.9 s on 259 pages). Stop with an edit runs
    it. Fine for Claude Code, Codex, Gemini, Copilot; a measured target for larger wikis is needed.
 
 7a. **done** (664d3ff) An old extension payload + new core refuses every commit
@@ -182,16 +183,49 @@ O10. **optional** `generated.at` date-only on 259 pages (§5 SHOULD date-time); 
     - Tests: payload fixtures for both shapes on all three events; a real run on the work machine.
     Closes "in Codex, /wrap is the only capture path". Gemini after (timeouts in ms).
 
+### Gemini, Antigravity and a harness adapter (research 2026-12-04)
+
+Owner: first-class Gemini after the talk; research and tooling for all harnesses first.
+
+G0. **owner's call** Target. Gemini CLI was replaced by **Antigravity CLI** on 2026-06-18 for
+    unpaid and Google One users (geminicli.com/docs/hooks/reference). Antigravity's contract
+    differs: camelCase payloads (`transcriptPath`, `hookEventName`), SessionStart `injectSteps`,
+    Stop `decision:"continue"`, timeouts in seconds (default 30); `agy plugin import gemini|claude`
+    converts plugins. Decide Gemini CLI, Antigravity, or both (the adapter below serves both).
+G1. **proposed** `hooks/harness.py` (~80 LOC): `detect` (explicit `--harness`, else
+    `GEMINI_SESSION_ID` -> gemini, `CODEX_THREAD_ID`/`turn_id` -> codex, else claude; note Gemini
+    also sets `CLAUDE_PROJECT_DIR`), `normalize` (AfterAgent -> Stop), renderers for session-start
+    and stop output (Codex/Gemini: `systemMessage`, never Stop `hookSpecificOutput`); blocking stays
+    exit 2 + stderr everywhere. auto-commit.py and session-status.py route through it.
+G2. **proposed** Gemini transcript parser in `session-touched.py` (`messages[].toolCalls[]`,
+    `write_file`/`replace`, `args.file_path`; JSON or JSONL); unknown format -> "not attributed",
+    the existing other-session path.
+G3. **proposed** Gemini packaging: manifest must be at the install root and `hooks/hooks.json`
+    there uses Gemini event names, so it is generated: `scripts/build-gemini-extension.py` copies
+    the plugin, overlays `harness/gemini/{gemini-extension.json,hooks.json}`, rewrites
+    `${CLAUDE_PLUGIN_ROOT}` -> `${extensionPath}`, ships a release asset (or a `gemini` branch,
+    `--ref gemini`). `WIKI_ROOT` is an extension `settings` entry (hooks get a sanitized env).
+    Windows runs hooks in PowerShell with no per-OS command: a small Node launcher
+    (`run-hook.mjs`, Node is Gemini's runtime) finds Git Bash via `git --exec-path`. This is an
+    exception to the no-.mjs rule; flag it when built.
+G4. **proposed** Tests without harnesses: per-harness payload fixtures (session-start, stop,
+    stop-active, session-end), output-shape asserts, exit-2 fix loop, manifest lint (Gemini event
+    names, no `CLAUDE_PLUGIN_ROOT` in the bundle), and a shell emulation of Gemini's hookRunner.
+Gemini budgets: ms, default 60000, parallel; SessionEnd not awaited (our detached worker fits);
+SessionStart `hookSpecificOutput.additionalContext` already matches our output.
+Later harnesses, cheap with G1 (one detector line, one renderer, one manifest, fixtures): Cursor,
+Kiro, Antigravity; medium: Cline, OpenCode (JS plugin shim); Copilot CLI session-end only.
+
 ### Presentation (owner's deck)
 
-12. **approved** Heading "Nothing is lost when a session ends" -> "Nothing written is lost when a
+12. **done** (266a71f) Heading "Nothing is lost when a session ends" -> "Nothing written is lost when a
     session ends" (the tests show the narrower claim).
-13. **approved** Wrap line: "Commits are automatic: every turn, whatever the agent wrote is checked
+13. **done** (266a71f) Wrap line: "Commits are automatic: every turn, whatever the agent wrote is checked
     and committed. At the end of a session I run /wrap, and the agent decides what from the session
     is worth keeping and files it. I pick the moment; it does the judgment."
-14. **approved** Remove the add-on from the deck (6 spots: the worktrack-setup step, "pull, health,
+14. **done** (266a71f) Remove the add-on from the deck (6 spots: the worktrack-setup step, "pull, health,
     board", "Brief (add-on)", "two plugins", the "Brief + board" card, "Show the work board").
-15. **approved** Optional honest number: on a 259-page wiki, 0 orphans, 0 collisions, 0 missed links;
+15. **done** (266a71f; refreshed: 272 pages, 71 due, lint 1.4 s) Optional honest number: on a 259-page wiki, 0 orphans, 0 collisions, 0 missed links;
     46% of pages are due a re-check (what `reflect` and `stale-source` are for).
 
 ### Home wiki and the add-on

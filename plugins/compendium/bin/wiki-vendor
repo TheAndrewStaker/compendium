@@ -143,7 +143,10 @@ def main():
     sys.path.insert(0, os.path.join(ROOT, "hooks"))
     import wikilib  # noqa: E402  (the engine's own, beside the manifest)
     gaps = wikilib.contract_gaps(kb, os.path.join(ROOT, "hooks"))
-    if gaps:
+    if gaps == ["(no AGENTS.md)"]:
+        print("VENDOR-CONTRACT the wiki has no AGENTS.md (the agent contract): re-run the "
+              "wiki-setup skill, which adds it")
+    elif gaps:
         print(f"VENDOR-CONTRACT the wiki's AGENTS.md lacks {len(gaps)} rule(s) of the current "
               f"contract ({'; '.join(gaps[:4])}{'; ...' if len(gaps) > 4 else ''}): re-run the "
               "wiki-setup skill, which adds what is missing and keeps your edits")
