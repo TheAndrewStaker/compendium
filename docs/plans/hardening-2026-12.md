@@ -297,6 +297,44 @@ V3. **proposed** Orphans. Karpathy's gist lists "orphan pages with no inbound li
     hang on an index alone. Keep the gate (describe it as "every page is reachable"); add a
     report-only count of pages with no inbound link from a content page, fed to reflect as cross-link
     candidates; do not gate it (forced links are worse than none).
+    **Draft design (2026-12-04, for review):**
+    - *Definition.* `INDEX-ONLY <page>`: a page the orphan check covers (not `orphan_exempt`) that
+      is linked, but every page linking to it is navigation: an `index.md` or a landmark file
+      (`landmark_files`: KNOWLEDGE, STATE, ROADMAP...). Body links only, as for ORPHAN.
+    - *Where.* lint-core, next to ORPHAN, from the inbound sets it already builds (`page_targets`);
+      a summary counter `index-only:N`; budgetable like any advisory (`advisory_budgets.index_only`),
+      no budget by default, so it never refuses a commit.
+    - *Reflect.* reflect-scope adds INDEX-ONLY pages after missed links. The skill's instruction:
+      the page usually already links out to its parent; propose the answering link from that parent
+      (or another real neighbour) with the sentence that says why; if none is real, report the page
+      as standalone (a hold), never invent a link.
+    - *Expected on the home wiki:* 14 (8 concepts, 3 decisions, 1 initiative, 1 reference, the
+      reflection log); archive/ and journal/ are already orphan-exempt.
+    - *Open:* (1) a page reflect judged standalone stays reported by lint forever: accept, exempt by
+      type or path, or drop it from reflect's scope once verified since its last change; (2) whether
+      dated records (reflection logs) belong in it; (3) the name.
+    **Fable review (2026-12-04): build with changes.** Measured on a clone (e13f99e): the draft finds
+    14 (not 16); 6 have an anchoring sentence in a parent that tells the same story without a link,
+    2 moderate, 3 borderline, 3 standalone (precision 43-79%). All 13 non-log pages came from
+    wrap/session filing; wrap says "cross-link" (outbound only) and "an orphan gets an index line",
+    which makes exactly these. Reciprocity (40.5%, 547 unanswered edges) is not a target: OKF links
+    are directed, Karpathy never asks for backlinks, `wiki-query --backlinks` and Obsidian cover
+    navigation. The value is content integration. Revised design:
+    - `NAV-ONLY <page>`: a content page (`content_page()`), linked, not superseded, not
+      `analyses/reflection-*`, with no inbound link from another content page; self-links never
+      count (also fixes a hole: a page linking only to itself passes ORPHAN today). Counter
+      `nav-only:N`; budget key `nav_only`, none by default. Per-page lines only for pages in the
+      current change (like `missed-links-added`); the full list in `hooks/orphans.py`.
+    - Wrap step 2 and ingest step 5 (the cause): when filing a page, link it from the existing page
+      whose text covers the same subject, at that sentence; if none, leave it.
+    - reflect-scope: up to 3 per pass, after source re-checks and missed links, skipping pages
+      verified since their last change (a standalone hold leaves scope). Skill rule: propose the
+      link at a sentence that already discusses the subject, quoting it; else "standalone" as a
+      hold; never a bare "Related:" line.
+    - Cost: no measurable lint time; ~45 lines of code, ~6-8 of skill text, 12 tests (incl. a
+      negative control and the self-link ORPHAN case).
+    - Side finding: `analyses/xstation-disc-queue-auto-advance.md:13` links STATE where
+      `initiatives/game-curator.md` is meant.
 V4. **proposed** Type drift advisory: `note` on 10 pages vs `notes` on 1, `decision` 2 vs
     `decision-log` 46; `type_requirements` is keyed on `notes`, so the 10 `note` pages skip the sources
     check. Either an advisory for near-duplicate types or a `lint --fix` merge on the owner's say-so.
