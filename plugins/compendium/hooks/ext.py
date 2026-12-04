@@ -21,11 +21,15 @@ Phases, in core's order:
   check                inside lint: print "  CODE path message" lines, then a last line
                        "EXT <name> fail=<n> warn=<n> [counter=<n>...]". fail>0 refuses the
                        commit. A crash, a missing line, a missing script or an api other than 1
-                       FAILS CLOSED.
+                       FAILS CLOSED. Judge what is being committed: when WIKI_CHECK_INDEX=1, read
+                       pages from git's index (`git ls-files`, `git show :<path>`; git honours the
+                       GIT_INDEX_FILE it inherits), not the working tree, or a page held back on
+                       disk refuses every other commit.
   session-context      session start, read-only. stdin = hook payload; stdout = text or JSON
                        {"context","warn"}.
   stop                 once per stop chain, before auto-commit. stdin = hook payload; stdout =
-                       JSON {"context","warn","block"}.
+                       JSON {"context","warn","block"}. "context" reaches the model and costs it
+                       a turn; "warn" is shown to the user only; emit either only when it matters.
 Time limits per step: 10 s for pre-commit-generate and check, 2 s for session-context and stop
 (LIMITS). A step past its limit is stopped with its process tree: a check fails closed, any other
 step is skipped with a warning. Slower work: start it detached and own its queuing.

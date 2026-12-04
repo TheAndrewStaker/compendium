@@ -102,6 +102,41 @@ out=$(printf '{}' | WIKI_ROOT="$GW" bash "$H/session-status.sh" 2>&1)
 assert_contains "a wiki with no contract is told to re-run wiki-setup" "this wiki has no AGENTS.md" "$out"
 rm -rf "$(dirname "$GW")"
 
+echo "--- corpus_exclude: an excluded file is not a page to lint either ---"
+EW="$(mktemp -d)/wiki"; python3 "$CORE/bin/wiki-scaffold" "$EW" >/dev/null; git -C "$EW" init -q
+mkdir -p "$EW/gen"; printf 'generated, no frontmatter
+' > "$EW/gen/out.md"
+git -C "$EW" add -A
+out=$(python3 "$H/lint-core.py" "$EW" 2>&1)
+assert "without the exclusion it is flagged" "1" "$(printf '%s' "$out" | grep -c 'ORPHAN gen/out.md')"
+python3 - "$EW/wiki.config.json" <<'PY2'
+import json, sys; p = sys.argv[1]; c = json.load(open(p, encoding="utf-8"))
+c["corpus_exclude"] = ["sources/", "commands/", "skills/", "hooks/", "gen/"]; json.dump(c, open(p, "w", encoding="utf-8"))
+PY2
+out=$(python3 "$H/lint-core.py" "$EW" 2>&1)
+assert "excluded: no ORPHAN" "0" "$(printf '%s' "$out" | grep -c 'ORPHAN gen/out.md')"
+assert "excluded: no NO type" "0" "$(printf '%s' "$out" | grep -c 'NO type: gen/out.md')"
+rm -rf "$(dirname "$EW")"
+
+echo "--- gate: every failing category is reported at once (one fix attempt must see them all) ---"
+GW2="$(mktemp -d)/wiki"; python3 "$CORE/bin/wiki-scaffold" "$GW2" >/dev/null; python3 "$CORE/bin/wiki-vendor" --install "$GW2" >/dev/null
+git -C "$GW2" init -q; git -C "$GW2" add -A; git -C "$GW2" -c user.name=t -c user.email=t@t commit -qm s --no-verify
+printf -- '---
+type: concept
+title: E2E alpha
+description: A test page.
+---
+Alpha. See [beta](e2e-beta.md).
+' > "$GW2/concepts/e2e-alpha.md"
+git -C "$GW2" add -A
+out=$(cd "$GW2" && WIKI_CHECK_INDEX=1 WIKI_LINT_GATE_ONLY=1 python3 hooks/lint.py . 2>&1); rc=$?
+assert "a broken link plus budget failures still exits 1" "1" "$rc"
+assert_contains "the broken link is named" "BROKEN LINK concepts/e2e-alpha.md" "$out"
+assert_contains "and, in the same run, the orphan" "ORPHAN concepts/e2e-alpha.md" "$out"
+assert_contains "and the unindexed page" "UNINDEXED concepts/e2e-alpha.md" "$out"
+assert_contains "one FAIL line names both reasons" "malformed YAML frontmatter; configured advisory budget exceeded" "$out"
+rm -rf "$(dirname "$GW2")"
+
 echo "--- skill texts ---"
 R=$(cat "$CORE/skills/reflect/SKILL.md"); WR=$(cat "$CORE/skills/wrap/SKILL.md")
 assert_contains "reflect records pages that still hold, with evidence" "Checked, still holds" "$R"

@@ -285,40 +285,41 @@ def main(argv):
 
     if not gate_only:
         write_history(kb, summary)
+    # Every failing category is reported, not only the first: an agent told only about a broken
+    # link fixes it, then meets the orphan and unindexed lines it was never shown, with its one
+    # fix attempt spent (found in a live Claude Code run). Exit 2 (could not judge) outranks 1.
     if not (b and u and by):
         print(f"{R}FAIL{Z} (could not read lint-core counts; failing closed)")
         return 2
+    whys, rc = [], 0
+
+    def fail(why, code=1):
+        nonlocal rc
+        whys.append(why)
+        rc = max(rc, code)
+
     if int(b) or int(u) or int(by):
-        print(f"{R}FAIL{Z} (broken links, unresolved tokens, or malformed YAML frontmatter)")
-        return 1
+        fail("broken links, unresolved tokens, or malformed YAML frontmatter")
     dk, tb, hc = v["dup-keys"], v["fm-tabs"], v["fm-hash"]
     if dk and tb and (int(dk) or int(tb) or int(hc or 0)):
-        print(f"{R}FAIL{Z} (duplicate frontmatter keys, tab indentation, or a value cut at "
-              f"' #' -- parsers silently drop data)")
-        return 1
+        fail("duplicate frontmatter keys, tab indentation, or a value cut at ' #' -- parsers "
+             "silently drop data")
     if ext_rc != 0:
         sys.stderr.write(ext_err)
-        print(f"{R}FAIL{Z} (an enabled extension's check could not run; failing closed -- see "
-              f"above)")
-        return 2
-    if ext_fail:
-        why = "; ".join(ln.split(" ", 2)[2] for ln in lines(ext, "EXT-FAILMSG ")
-                        if len(ln.split(" ", 2)) == 3)
-        print(f"{R}FAIL{Z} ({why})")
-        return 1
+        fail("an enabled extension's check could not run; failing closed -- see above", 2)
+    elif ext_fail:
+        fail("; ".join(ln.split(" ", 2)[2] for ln in lines(ext, "EXT-FAILMSG ")
+                       if len(ln.split(" ", 2)) == 3))
     large, limit_mb = large_files(kb)
     if large:
         print("\n".join(f"  LARGE-FILE {p} {mb:.3g} MB (limit {limit_mb:g} MB; move it to "
                         f"sources-media/, which git ignores, or raise large_file_mb)"
                         for p, mb in large))
-        print(f"{R}FAIL{Z} (files over large_file_mb would stay in git history for good)")
-        return 1
+        fail("files over large_file_mb would stay in git history for good")
     ignored = ignored_pages(kb, cfg)
     if ignored:
         print("\n".join(f"  IGNORED-PAGE {p}" for p in ignored))
-        print(f"{R}FAIL{Z} (wiki pages in content_dirs are gitignored, so they are never "
-              f"committed or linted)")
-        return 1
+        fail("wiki pages in content_dirs are gitignored, so they are never committed or linted")
     # Budgets: core's budgetable rules in BUDGETS order, then extension counters.
     values = {r[3]: v[r[0]] for r in RULES if r[3]}
     behind = {r[3]: (src[r[1]], r[4]) for r in RULES if r[3] and r[4]}
@@ -327,9 +328,8 @@ def main(argv):
     # crashed or printed no count) must fail closed like the hard checks, never pass blind.
     unread = [n for n in BUDGETS if n in budgeted and not values[n].isdigit()]
     if unread:
-        print(f"{R}FAIL{Z} (budgeted counters could not be read: {', '.join(unread)}; their "
-              f"checker failed -- failing closed; run lint on its own to see why)")
-        return 2
+        fail(f"budgeted counters could not be read: {', '.join(unread)}; their checker failed "
+             f"-- failing closed; run lint on its own to see why", 2)
     over = [(n, values[n], limits[n]) for n in list(BUDGETS) + sorted(ext_values)
             if n in budgeted and values[n].isdigit() and int(values[n]) > limits[n]]
     if over:
@@ -340,8 +340,10 @@ def main(argv):
             if n in behind:
                 text, prefix = behind[n]
                 say(lines(text, prefix))
-        print(f"{R}FAIL{Z} (configured advisory budget exceeded)")
-        return 1
+        fail("configured advisory budget exceeded")
+    if whys:
+        print(f"{R}FAIL{Z} ({'; '.join(whys)})")
+        return rc
     print(f"{G}OK{Z} (hard checks clean; warnings advisory)")
     return 0
 

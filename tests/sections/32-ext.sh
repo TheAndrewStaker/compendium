@@ -87,6 +87,13 @@ assert_contains "and its fail message" "FAIL (demo gate failures" "$out"
 assert_contains "gate-only output names them too" "DEMO-FAIL notes/n.md" "$(WIKI_LINT_GATE_ONLY=1 bash "$H/lint.sh" "$XW" 2>&1)"
 git -C "$XW" add -A; git -C "$XW" commit -qm "bad" >/dev/null 2>&1; rc=$?
 assert "the commit gate refuses it" "1" "$rc"
+git -C "$XW" reset -q
+# A page failing the check but left unstaged (held back) must not refuse someone else's commit:
+# the check judges the staged view, per the ext.py contract.
+printf -- '---\ntype: notes\ntitle: O\n---\nother [k](../KNOWLEDGE.md)\n' > "$XW/notes/o.md"
+printf '[o](notes/o.md)\n' >> "$XW/KNOWLEDGE.md"
+git -C "$XW" add notes/o.md KNOWLEDGE.md; git -C "$XW" commit -qm "other" >/dev/null 2>&1; rc=$?
+assert "a held-back failing page on disk does not refuse an unrelated commit" "0" "$rc"
 git -C "$XW" checkout -q -- notes/n.md 2>/dev/null; git -C "$XW" reset -q
 M="$XW/.wiki/ext/demo/ext.json"
 cp "$M" "$M.good"

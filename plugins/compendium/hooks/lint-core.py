@@ -43,9 +43,13 @@ type_exempt_files = landmarks | set(cfg["type_exempt_extra"]) | {"AGENTS.md", "C
 orphan_exempt_files = landmarks | set(cfg["orphan_exempt_extra"]) | {"AGENTS.md", "MEMORY.md", "README.md"}
 
 
+# corpus_exclude is the one definition of what is not a page (graph and search use it too).
+not_pages = tuple(cfg.get("corpus_exclude") or ()) + (".wiki/",)
+
+
 def type_exempt(f, b):
     return (b in type_exempt_files or b in ("index.md", "log.md") or b.endswith("SKILL.md")
-            or wikilib.is_memory(f) or f.startswith(("sources/", "commands/")))
+            or wikilib.is_memory(f) or f.startswith(("sources/", "commands/") + not_pages))
 
 
 orphan_exempt_dirs = tuple(cfg["orphan_exempt_dirs"]) + ("archive/", "sources/", "commands/")
@@ -55,7 +59,7 @@ stale_cfg = dict(cfg, stale_days=STALE_DAYS)   # STALE_DAYS may come from the en
 
 def orphan_exempt(f, b):
     return (b in orphan_exempt_files or b.endswith("index.md") or b.endswith("SKILL.md")
-            or wikilib.is_memory(f) or f.startswith(orphan_exempt_dirs))
+            or wikilib.is_memory(f) or f.startswith(orphan_exempt_dirs + not_pages))
 
 
 mdlink = re.compile(r"\]\(([^)]+)\)")
