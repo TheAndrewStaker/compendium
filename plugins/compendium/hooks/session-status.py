@@ -186,6 +186,29 @@ def main():
             if age is not None and age > nudge_days:
                 warns.append(f"maintenance: reflect last ran {age}d ago (cap {nudge_days}d)")
 
+    # 1b0. Reflect nudge by change, not by the clock: N content pages changed since the newest
+    # reflection log (or ever, when reflect has never run). Default 20; 0 turns it off.
+    try:
+        nudge_pages = int(cfg.get("reflect_nudge_pages", 20) or 0)
+    except (TypeError, ValueError):
+        nudge_pages = 0
+    if nudge_pages > 0 and gitdir:
+        logs = sorted(glob.glob(os.path.join(KB, "analyses", "reflection-*.md")))
+        m = re.match(r"^reflection-(\d{4}-\d{2}-\d{2})", os.path.basename(logs[-1])) if logs else None
+        dirs = [d.rstrip("/") for d in cfg.get("content_dirs") or []]
+        # Never run: every tracked page counts, and listing them is far cheaper than a history walk.
+        cmd = (["log", "--since", m.group(1) + "T23:59:59", "--name-only", "--format="] if m
+               else ["ls-files"])
+        r = subprocess.run(["git", "-C", KB, *cmd, "--", *dirs],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+        changed = {p for p in r.stdout.splitlines()
+                   if p.endswith(".md") and os.path.basename(p) != "index.md"}
+        if len(changed) >= nudge_pages:
+            what = (f"{len(changed)} pages changed since reflect last ran ({m.group(1)})" if m
+                    else f"reflect has never run over these {len(changed)} pages")
+            warns.append(f"maintenance: {what}; the reflect skill re-checks the longest-unchecked "
+                         "ones and records what still holds")
+
     # 1b1. Source re-checks: pages citing a source that changed after the page was last verified.
     # Cursor-free (stale-source.py --due), so a flag clears only when the page records reviewed:.
     if os.path.isfile(os.path.join(HERE, "stale-source.py")) and gitdir:

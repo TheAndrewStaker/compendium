@@ -126,6 +126,9 @@ DEFAULTS = {
     # maintenance nudge: warn at session start if analyses/reflection-*.md is older than this
     # many days (or never run). 0 disables the check.
     "reflect_nudge_days": 0,
+    # maintenance nudge by change: warn at session start once this many content pages changed
+    # since the newest reflection log (or ever, if reflect has never run). 0 disables it.
+    "reflect_nudge_pages": 20,
     # search rank multiplier applied to superseded/archived pages' BM25 score.
     # 1.0 disables the down-rank; 0.0 would drop them from ranked results entirely.
     "superseded_downrank": 0.4,
@@ -836,6 +839,9 @@ def citation_kind(entry):
         return "url"
     if entry.startswith(("/", "~", "./", "../")):
         return "path"
+    # a date or a date range ("2026-10-27/28", "2026-07-22/2026-07-23") is prose, not a path
+    if re.match(r"^\d{4}-\d{2}-\d{2}(/(\d{4}-)?(\d{2}-)?\d{1,2})?$", entry.strip()):
+        return "freetext"
     # an extension holds a letter: "19.3" or "3.2.1" (a section number) is prose, not a file
     if " " in entry or ("/" not in entry and not re.search(r"\.(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{1,5}$", entry)):
         return "freetext"

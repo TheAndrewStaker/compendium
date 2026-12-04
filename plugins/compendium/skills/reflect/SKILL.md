@@ -21,14 +21,17 @@ wiki on a hook; git is the audit trail. See the Staleness policy in the wiki's `
 
 ### A1. Compute the bounded scope
 ```bash
-bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/hooks/reflect-scope.py"                  # stale RE-CHECK + missed-links + oldest
+bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/hooks/reflect-scope.py"                  # source re-checks + missed links + longest-unchecked due pages
 bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/hooks/reflect-scope.py" --range <A>..<B> # after a specific ingest/commit range
+bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/hooks/reflect-scope.py" --type concept   # one type at a time (--cap N to size the pass)
 ```
-Use the printed list (capped at 15). Do not expand beyond it mid-run.
+Use the printed list (capped at 15). Do not expand beyond it mid-run. Due pages come longest-unchecked
+first, so recording "still holds" (below) moves the next pass on to new pages.
 
 ### A2. Reflect in a SUBAGENT (context isolation)
 Spawn a subagent that READS the scoped pages **and their `sources:`** and returns findings
-only (it must not edit any page). Per finding: **page** + **kind** (`contradiction` | `stale-superseded` |
+only (it must not edit any page). If the harness has no subagents, review inline instead: one
+page at a time, scope capped at 6 (`--cap 6`), findings written to the log as you go. Per finding: **page** + **kind** (`contradiction` | `stale-superseded` |
 `missing-page` | `weak-crosslink` | `data-gap`), the **current** claim (quoted) and the **proposed** change
 (exact new text, or "create concepts/x.md"), a **rationale** (cite the source/contradicting page), and a
 one-word **confidence**: confirmed / reported / inferred / unconfirmed. Every `contradiction` finding also
@@ -37,6 +40,9 @@ fact at the same time) · `version-difference` (both were true, at different tim
 `scope-difference` (both true, over different populations/conditions) · `terminology-difference` (same
 fact, different words) · `unresolved-uncertainty` (not enough evidence to call it either way) — plus a
 one-line reason for the call.
+For every scoped page with **no** finding, the subagent returns it as **holds**, with one short quote
+of the page's central claim and what supports it now (a source line, another page, or the current
+state it checked). No evidence, no "holds": a page it could not check is listed as `unchecked`.
 
 ### A2b. Extension review steps
 An extension's section in the wiki's `AGENTS.md` (between its marker lines) may add a review step
@@ -50,12 +56,19 @@ grouped by page, quoting current + proposed + why + confidence. Group contradict
 **classification**: `genuine-contradiction` and `version-difference` get a normal edit-proposal checkbox
 each (these are the only two that produce edit proposals by default); `scope-difference`,
 `terminology-difference`, and `unresolved-uncertainty` are listed under their own headings, unchecked and
-with no proposed edit, for the user to judge. Add a line to `analyses/index.md`, run the lint (green), and
-commit ("Propose reflection edits YYYY-MM-DD"). Nothing in the wiki has changed yet.
+with no proposed edit, for the user to judge. Under **Checked, still holds**, one checkbox per holds page
+with its evidence quote, plus one batch checkbox ("record all of these as verified"). Add a line to
+`analyses/index.md`, run the lint (green), and commit ("Propose reflection edits YYYY-MM-DD"). Nothing in
+the wiki has changed yet.
 
 ### A4. Report
-Give the user the path to the reflection log and a 2-line summary (N proposals across M pages). They check
-the boxes they approve (or edit/delete items).
+Give the user the path to the reflection log and a 2-line summary (N proposals across M pages, K still
+hold). They check the boxes they approve (or edit/delete items).
+
+**Small pass (inline):** when the pass has at most 5 proposals (the holds batch counts as one) and no
+`genuine-contradiction`, skip the log: show the proposals and the holds list in chat and ask once. On
+the user's yes, apply them as Phase B does, in one commit ("Reflect YYYY-MM-DD: N edits, K re-checked");
+nothing is written without that yes. Larger passes and genuine contradictions keep the log.
 
 ## Phase B — APPLY (separate invocation, only confirmed items)
 When the user says apply:
@@ -64,9 +77,13 @@ When the user says apply:
    if the old version matters, move it to `archive/` with a status token + a relative-md pointer to the
    successor). `missing-page` → create it (OKF frontmatter + `sources:`) and link it. Set the
    edited page's **`verified`** with `wiki-fm set <page> verified=now` (records the re-verification; never move `generated` for it).
-3. For an extension's finding kind, apply it as that extension's `AGENTS.md` section says.
-4. Mark each applied item `- [x] APPLIED`.
-5. Run the lint (green) + `stale-source.py` (touched pages should clear), then commit ("Apply confirmed
+3. For each checked **holds** item (or all of them, when the batch box is checked): record
+   `wiki-fm set <page> verified=now`. The actor stays the process (`okf.actor`): ticking a box is
+   not a person reviewing the page, so never `--by human:`. A page with a passed `stale_after:` is
+   not cleared by this; propose a new date or its removal as an edit instead.
+4. For an extension's finding kind, apply it as that extension's `AGENTS.md` section says.
+5. Mark each applied item `- [x] APPLIED`.
+6. Run the lint (green) + `stale-source.py` (touched pages should clear), then commit ("Apply confirmed
    reflection edits YYYY-MM-DD").
 
 ## Principles

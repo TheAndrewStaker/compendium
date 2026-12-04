@@ -36,6 +36,9 @@ already auto-committed each turn by the plugin's Stop hook; this is the synthesi
    whose source this session changed: re-read the page against the changed source; if it still holds,
    record `wiki-fm set <page> verified=now`; if it does not, fix it (and stamp `generated`) or leave it for `reflect`.
    Never record `verified` without the re-read. Name the RE-CHECK pages you left in the summary.
+   Then a **mini re-check:** among the lint's `STALE` pages, take up to 3 whose subject this session
+   worked on or learned about. Re-read each against its sources and what the session established: if it
+   still holds, record `verified=now`; if not, fix it (stamp `generated`) or name it for `reflect`.
 4. Commit the wiki changes with `wiki-commit -m "<message>" <path>...` naming the files this session
    wrote (never `git add` + `git commit`: the index is shared with parallel sessions).
    Then run `git -C "$WIKI_ROOT" status --porcelain -- '*.md'`. Other changes are not yours to commit (the
