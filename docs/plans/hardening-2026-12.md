@@ -456,6 +456,14 @@ verified." Say "that we found", never "nobody". Owner prefers a positive headlin
 page is refused; every page whose sources changed is flagged for a re-check." The comparison line is
 the answer if asked "doesn't X do that?". README updated to match.
 
+### The presentation deck is temporary (owner, 2026-12-04)
+
+`docs/presentation/compendium-workflows.html` (Workflows and Frontmatter tabs) exists for the
+2026-12-07 talk, not as lasting documentation. After the talk, absorb what earns a place into the
+proper docs (README, INSTALL, `plugins/compendium/docs/frontmatter-fields.md`, the skills), then
+retire the page; test section 46 pins the Frontmatter tab to the code and moves with it. Until then,
+keep it accurate but do not grow it. Not yet in it: Antigravity support, reflect V6b, the wrap fixes.
+
 ### Wrap, dogfooded skeptically (home wiki, 2026-12-04)
 
 The owner asked whether a real wrap was useful. It filed facts but missed what mattered: unreleased
