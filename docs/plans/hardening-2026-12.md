@@ -2,7 +2,8 @@
 
 Tracked recommendations from the 2026-12-04 review: session-end capture, hook budgets across
 harnesses, the extension seam after the core-only split, and the 2026-12-07 presentation. Each
-item has a status: **done**, **approved**, **proposed** (needs the owner's call), **later**.
+item has a status: **done**, **approved**, **proposed** (needs the owner's call), **optional**.
+Timing is the owner's call; this file judges objective merit only.
 Update this file in the same change that moves an item.
 
 ## Measurements behind the decisions (2026-12-04, Windows, home wiki clone: 259 pages)
@@ -60,7 +61,7 @@ floor of the supported harnesses; set every timeout explicitly per manifest (Gem
    rest; offer it once when the user signals they are finishing. Test: section 31.
 2. **done** `wrap` skill description: offer it when the user signals the session is ending. Test:
    section 31.
-3. **proposed (revised after review)** `wrap` step, type-aware, wrap only (the contract already says
+3. **done** (664d3ff, revised after review) `wrap` step, type-aware, wrap only (the contract already says
    "consult first" and "link instead of duplicating"; wrap is the one filing path with no lookup).
    As first worded ("if a page covers it, update that page") it would fold a new dated review into
    an old analysis and lose the snapshot. Replace `skills/wrap/SKILL.md` "link, don't duplicate" with:
@@ -70,12 +71,12 @@ floor of the supported harnesses; set every timeout explicitly per manifest (Gem
    set `superseded_by:` on the earlier page. Never overwrite a dated record." Test: two string
    asserts in section 31. A lint advisory for title-overlap duplicates: skip (on the home wiki every
    hit would be a legitimate supersede pair).
-4. **proposed** Positive test for the post-compaction capture pointer (`session-status.py`, source
+4. **approved** Positive test for the post-compaction capture pointer (`session-status.py`, source
    `compact` and `clear`). Until it exists, do not claim it in the talk.
-5. **proposed** Contract changes do not reach existing wikis: the home wiki has no `AGENTS.md`
+5. **approved** Contract changes do not reach existing wikis: the home wiki has no `AGENTS.md`
    (older engine). Decide: `wiki-vendor --install` reports a stale or missing contract, or the
    owner adds it by hand via `wiki-setup` (re-run fills gaps).
-5a. **proposed, high value** Make STALE type-aware. It is a pure calendar check today (older than
+5a. **approved** Make STALE type-aware. It is a pure calendar check today (older than
    `stale_days`, `hooks/lint-core.py:250-256`; only `stale_exempt_dirs` skip it, home wiki: `journal/`
    only), which contradicts the template's own "Staleness (no calendar sweeps)" (`KNOWLEDGE.md`).
    Home wiki's 118 stale: concepts 56, decisions 25, analyses 13, notes 8, reference 6, entities 6,
@@ -83,11 +84,11 @@ floor of the supported harnesses; set every timeout explicitly per manifest (Gem
    way to clear one is `verified=now`, which invites rubber-stamping. Fix: by default exempt
    dated-record types (`decision`, `analysis`, `note`/`source-summary`) and pages carrying
    `superseded_by`; configurable. Deterministic, fixture-testable; home wiki drops to about 71.
-5b. **proposed** The real backlog is about 56 concepts: `reflect` takes 15 pages a run and wrap
+5b. **approved** (via reflect R1-R5 and dogfood passes) The real backlog is about 56 concepts: `reflect` takes 15 pages a run and wrap
    re-checks only pages whose source changed this session, so nothing works through them. Decide a
    path (several reflect passes before the talk, or a wrap step "re-check up to N oldest stale pages
    you touched the subject of").
-5c. **Reflect: never run on the home wiki** (0 reflection logs, 0 reflect commits in 458; ~43
+5c. **approved, all of R1-R5.** **Reflect: never run on the home wiki** (0 reflection logs, 0 reflect commits in 458; ~43
    wraps). Why: nothing prompts it (`reflect_nudge_days` default 0); it cannot lower the stale count
    (Phase B stamps `verified` only on pages it edited, so "checked, still holds" is never recorded);
    its "oldest" slot sorts by `generated`, not last check (`reflect-scope.py:64`), so the same pages
@@ -113,20 +114,47 @@ floor of the supported harnesses; set every timeout explicitly per manifest (Gem
 6. **later** A "nothing filed this session" nudge, only if dogfooding shows misses. If built: at
    session start (once, previous transcript), never a per-turn transcript scan at Stop.
 
+### OKF conformance (review 2026-12-04; spec v0.3)
+
+Premise checked: "use every OKF field" is not the goal. OKF makes every family optional and says
+of `stale_after` "Do not invent one" (§5.5). The objective gaps are fields we claim to honour but
+handle wrongly. Verdicts: `stale_after` YES (per page, never invented); `status: deprecated` with
+`superseded_by` YES; `human:` verification OPTIONAL (explicit flag only); `sources[].id`/`title`
+OPTIONAL; `author`, `last_modified`, `usage_count`, `usage_window`, `log.md`, Attested Computation NO
+(no tool would read them; git is the history).
+
+O1. **approved** `checked_on` uses the later of `generated` and the current `verified` (today a page
+    rewritten after an old verification reads STALE). Fixture test.
+O2. **approved** Unparseable `stale_after` is never fresh (§5.5/§11.2 MUST NOT); lint reports it.
+O3. **approved** `verified` keeps the newest event per actor (a process stamp no longer erases a
+    `human:` one) and `wiki-fm` accepts OKF's block-list form. Needed by reflect R1.
+O4. **approved** STALE precedence (with 5a): superseded/deprecated -> skip; `stale_after` present ->
+    it alone decides; else the type-aware calendar rule (configurable exempt types). `verified=now`
+    does not clear a passed `stale_after`. Fixtures per branch.
+O5. **approved** Native tree conformance: subdirectory `index.md` files carry frontmatter, which §8
+    reserves (home wiki: 10 RESERVED_FRONTMATTER errors under `wiki-okf validate`). `lint --fix`
+    strips it plus an advisory; the scaffold stops writing it; test: a scaffolded wiki validates 0 errors.
+O6. **approved** Write `status: deprecated` with `superseded_by` (merge-split, lint --fix, wrap text).
+O7. **approved** Export keeps `sources` sub-keys (`id`, `title`, `author`); round-trip test.
+O8. **approved** `wiki-fm set <page> verified=now --by human:<id>` (explicit; agents never use it).
+O9. **optional** Footnote-to-`id` lint, after O7.
+O10. **optional** `generated.at` date-only on 259 pages (§5 SHOULD date-time); export converts; a mass
+    rewrite would churn every page for no reader.
+
 ### Extension seam and budgets
 
-7. **proposed** Per-step time limits in `hooks/ext.py`: `check` 10 s, fails closed (`EXT-TIMEOUT`);
+7. **done** (664d3ff) Per-step time limits in `hooks/ext.py`: `check` 10 s, fails closed (`EXT-TIMEOUT`);
    `pre-commit-generate` 10 s, skipped with a warning; `session-context` / `stop` 2 s, dropped with a
    warning. Measured steps take <= 0.3 s, so the limits leave 7-30x headroom. Contract line: slower
    work is started detached by the extension, which owns its own queuing. Test in section 32 with a
    sleeping fixture step.
-8. **proposed** Fix `auto-commit.py:18`: Claude Code's documented SessionEnd budget is raised by a
+8. **done** (664d3ff) Fix `auto-commit.py:18`: Claude Code's documented SessionEnd budget is raised by a
    hook's timeout (up to 60 s), so our `timeout: 30` gives 30 s. Detaching stays right (Codex: 3 s
    max; Gemini does not wait).
-9. **proposed** Core lint speed is the budget item (5.7-7.9 s on 259 pages). Stop with an edit runs
+9. **approved (measure, set a target)** Core lint speed is the budget item (5.7-7.9 s on 259 pages). Stop with an edit runs
    it. Fine for Claude Code, Codex, Gemini, Copilot; a measured target for larger wikis is needed.
 
-7a. **proposed, before any push** An old extension payload + new core refuses every commit
+7a. **done** (664d3ff) An old extension payload + new core refuses every commit
    (measured: home wiki clone, `EXT-CRASH worktrack ... failing closed`; old payload prints
    `INIT-FAIL=0`). Fail-closed is right, but the message gives no way out. Add to EXT-CRASH /
    EXT-API / EXT-MISSING: "to turn it off, remove '<name>' from extensions in wiki.config.json".
@@ -134,13 +162,13 @@ floor of the supported harnesses; set every timeout explicitly per manifest (Gem
 
 ### Codex and other harnesses
 
-10. **proposed, before the talk** README, INSTALL and the deck say "Codex has no session hooks".
+10. **done in README/INSTALL** (664d3ff); deck: see 12-15. README, INSTALL and the deck say "Codex has no session hooks".
     Fact (Codex docs + source, Dec 2026): Codex auto-discovers our `hooks/hooks.json` (same format,
     sets `CLAUDE_PLUGIN_ROOT` for compatibility) and runs it once the user trusts it in `/hooks`
     (again after every plugin update). Today `auto-commit.py` deliberately no-ops on Codex payloads
     (`0b0ea6c`). Reword: "In Codex the commit gate and skills work; session start runs; per-turn
     auto-commit is not on yet."
-11. **proposed, test at work** Make Codex first-class. Checklist from the Codex source:
+11. **owner, on the work machine** Make Codex first-class. Checklist from the Codex source:
     - Windows: Codex runs hooks in the session shell (PowerShell or cmd), never bash; add
       `commandWindows` entries that call Git Bash or the Python launcher explicitly.
     - Stop output: Codex's Stop schema has no `hookSpecificOutput` (additionalProperties false);
@@ -156,18 +184,18 @@ floor of the supported harnesses; set every timeout explicitly per manifest (Gem
 
 ### Presentation (owner's deck)
 
-12. **proposed** Heading "Nothing is lost when a session ends" -> "Nothing written is lost when a
+12. **approved** Heading "Nothing is lost when a session ends" -> "Nothing written is lost when a
     session ends" (the tests show the narrower claim).
-13. **proposed** Wrap line: "Commits are automatic: every turn, whatever the agent wrote is checked
+13. **approved** Wrap line: "Commits are automatic: every turn, whatever the agent wrote is checked
     and committed. At the end of a session I run /wrap, and the agent decides what from the session
     is worth keeping and files it. I pick the moment; it does the judgment."
-14. **proposed** Remove the add-on from the deck (6 spots: the worktrack-setup step, "pull, health,
+14. **approved** Remove the add-on from the deck (6 spots: the worktrack-setup step, "pull, health,
     board", "Brief (add-on)", "two plugins", the "Brief + board" card, "Show the work board").
-15. **proposed** Optional honest number: on a 259-page wiki, 0 orphans, 0 collisions, 0 missed links;
+15. **approved** Optional honest number: on a 259-page wiki, 0 orphans, 0 collisions, 0 missed links;
     46% of pages are due a re-check (what `reflect` and `stale-source` are for).
 
 ### Home wiki and the add-on
 
-16. **approved, pending** Turn work tracking off on the home wiki (clone first), uninstall the
+16. **done** (home wiki: f196a55 unlist + board pointer; 3244448 engine via `wiki-migrate`, verify 8/8 PASS on a clone and for real; add-on uninstalled) Turn work tracking off on the home wiki (clone first), uninstall the
     add-on on this laptop.
 17. **done** Add-on handoff: `compendium-worktrack/HANDOFF.md`, CHANGELOG "Core stands alone".

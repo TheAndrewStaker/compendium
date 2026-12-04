@@ -84,6 +84,10 @@ DEFAULTS = {
     # path prefixes exempt from the stale-timestamp check: a dated-log directory whose files
     # are expected to age past stale_days by design, e.g. "journal/"
     "stale_exempt_dirs": [],
+    # page types exempt from the calendar part of the stale check: dated records, which say what
+    # was true when written (a decision, an analysis, a source summary). A page's own OKF
+    # `stale_after` still applies. [] restores the plain calendar rule for every type.
+    "stale_exempt_types": ["decision-log", "decision", "analysis", "notes", "note", "archive"],
     "wanted_exempt_dirs": [],
     # extra basenames exempt from the type: frontmatter requirement
     "type_exempt_extra": [],
@@ -654,8 +658,44 @@ def verified_on(fm_text):
 
 
 def checked_on(fm_text):
-    """The date a page was last known right: verified, else changed."""
-    return verified_on(fm_text) or changed_on(fm_text)
+    """The date a page was last known right: the later of its last change and its last
+    verification (a verification older than a rewrite checked a version that no longer exists)."""
+    return max(verified_on(fm_text), changed_on(fm_text))
+
+
+def stale_reason(text, rel, cfg, today=None):
+    """Why a page is due a re-check, or "" when it is not. One rule for lint and reflect:
+    1. superseded or `status: deprecated` -> never stale (its successor carries the claim);
+    2. OKF `stale_after` present -> it alone decides (§5.5); a value that does not parse is
+       never fresh (§11.2);
+    3. else the calendar: last checked (checked_on) more than `stale_days` ago, except in
+       `stale_exempt_dirs` and for `stale_exempt_types` (dated records: a decision, an
+       analysis or a note says what was true when written, so age alone is no reason)."""
+    fm = fm_block(text) or ""
+    status = (frontmatter_value(fm, "status") or "").strip().strip("'\"").lower()
+    if supersede_marker(text) or status == "deprecated":
+        return ""
+    raw = (frontmatter_value(fm, "stale_after") or "").strip()
+    if raw:
+        sa = _instant(raw)
+        if sa is None:
+            return f"stale_after {raw!r} does not parse as a date"
+        now = datetime.datetime.combine(today, datetime.time(), datetime.timezone.utc) if today \
+            else datetime.datetime.now(datetime.timezone.utc)
+        return f"stale_after {raw.strip(chr(39) + chr(34))} passed" if now >= sa else ""
+    if rel.startswith(tuple(cfg.get("stale_exempt_dirs") or [])):
+        return ""
+    typ = (frontmatter_value(fm, "type") or "").strip().strip("'\"")
+    if typ in (cfg.get("stale_exempt_types") or []):
+        return ""
+    seen = checked_on(fm)
+    if not seen:
+        return ""
+    try:
+        age = ((today or datetime.date.today()) - datetime.date.fromisoformat(seen)).days
+    except ValueError:
+        return ""
+    return f"{age}d" if age > int(cfg.get("stale_days") or 120) else ""
 
 
 OKF_STATUS = ("draft", "stable", "deprecated")
@@ -692,10 +732,12 @@ def trust_of(text, now=None):
     raw = (frontmatter_value(fm, "status") or "").strip().strip("'\"")
     status = raw if raw in OKF_STATUS else ("deprecated" if supersede_marker(text)
                                             else (raw + " (not an OKF status)") if raw else "stable")
-    sa = _instant(frontmatter_value(fm, "stale_after"))
+    sa_raw = (frontmatter_value(fm, "stale_after") or "").strip()
+    sa = _instant(sa_raw)
     now = now or datetime.datetime.now(datetime.timezone.utc)
     newest = max((_instant(e["at"]) for e in current), default=None)
-    return {"tier": tier, "status": status, "stale": bool(sa and now >= sa),
+    # A stale_after that does not parse is never read as fresh (OKF §5.5, §11.2).
+    return {"tier": tier, "status": status, "stale": bool((sa and now >= sa) or (sa_raw and not sa)),
             "generated": gen_at.date().isoformat() if gen_at else "",
             "verified": newest.date().isoformat() if newest else ""}
 

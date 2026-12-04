@@ -79,7 +79,8 @@ assert_contains "the legacy reviewed= is an alias of verified" 'verified: {by: "
 assert "and writes no reviewed key" "0" "$(grep -c '^reviewed:' "$OW/concepts/a.md")"
 printf '{"okf": {"actor": "process:team-wiki"}}\n' > "$OW/wiki.config.json"
 python3 "$CORE/bin/wiki-fm" set "$OW/concepts/a.md" verified=now >/dev/null
-assert_contains "okf.actor names the verifier" 'verified: {by: "process:team-wiki"' "$(cat "$OW/concepts/a.md")"
+assert_contains "okf.actor names the verifier" '{by: "process:team-wiki"' "$(cat "$OW/concepts/a.md")"
+assert_contains "beside the earlier actor's event (newest per actor)" '{by: "process:compendium", at: "2026-03-01"}' "$(cat "$OW/concepts/a.md")"
 rm "$OW/wiki.config.json"
 git -C "$OW" checkout -q -- concepts/a.md
 

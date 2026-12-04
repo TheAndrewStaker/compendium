@@ -8,15 +8,18 @@ the commit gate judges the result.
 
 Usage:
     wiki-fm get PAGE [FIELD...]
-    wiki-fm set PAGE FIELD=VALUE [FIELD=VALUE...] [--if-unset FIELD]
+    wiki-fm set PAGE FIELD=VALUE [FIELD=VALUE...] [--if-unset FIELD] [--by ACTOR]
     wiki-fm stamp PAGE [PAGE...] [--dry-run]
                                  set generated.at to now only where the body changed since
                                  HEAD (whitespace and frontmatter ignored)
 
 OKF events: `verified=now` records a re-verification (`verified: {by: "process:compendium",
 at: ...}`; `reviewed=` is an alias), `generated=<when>` sets the last meaningful change. Both
-are written on one line and replace the legacy key. The actor is `okf.actor` in
-wiki.config.json, default process:compendium; never write a human: actor for an agent's check.
+are written on one line and replace the legacy key. A verification is kept beside other
+actors' events (newest per actor), so a process re-check never erases a person's review; OKF's
+block-list form is read and rewritten as a flow list. The actor is `okf.actor` in
+wiki.config.json, default process:compendium; `--by human:<id>` records a person's own
+confirmation, and an agent never passes it.
 
 PAGE is a path, absolute or relative to the wiki root. An empty VALUE (`ask=`) removes the
 field. A VALUE starting with `[` is written as a flow list, verbatim.
@@ -82,12 +85,37 @@ def event_at(value):
     return v
 
 
-def okf_events(lines, updates, kb):
+ACTOR = re.compile(r"^(human|process|agent):\S+$")
+
+
+def merge_verified(lines, idx, by, at):
+    """Replace the `verified:` entry (one line, a flow list, or OKF's block list) at idx with the
+    page's events plus this one, keeping the newest event per actor: a process re-check never
+    erases a person's review (OKF §5.2 keeps independent checks as separate events)."""
+    end = idx + 1
+    while end < len(lines) and re.match(r"^(\s|-\s)", lines[end]):
+        end += 1
+    events = {}
+    for e in wikilib.okf_entries("\n".join(lines[idx:end]), "verified"):
+        if e.get("at") and e.get("by"):
+            events[e["by"]] = e["at"] if e["by"] not in events else max(events[e["by"]], e["at"])
+    events[by] = at
+    ordered = sorted(events.items(), key=lambda kv: str(kv[1]))
+    if len(ordered) == 1:
+        new = [wikilib.event_line("verified", by, at)]
+    else:
+        new = ["verified: [" + ", ".join(f'{{by: "{b}", at: "{a}"}}' for b, a in ordered) + "]"]
+    lines[idx:end] = new
+
+
+def okf_events(lines, updates, kb, by=None):
     """OKF event fields, written in the one-line shape: `verified=<when>` (alias: the legacy
-    `reviewed=`) records a re-verification by this process; `generated=<when>` sets the last
-    meaningful change. Each replaces its legacy key (reviewed, timestamp) if the page has one."""
+    `reviewed=`) records a re-verification by this process (or by `by`, e.g. human:<id>, which
+    only a person's own confirmation may use), kept beside other actors' events;
+    `generated=<when>` sets the last meaningful change. Each replaces its legacy key (reviewed,
+    timestamp) if the page has one."""
     updates = dict(updates)
-    actor = wikilib.okf_actor(kb) if kb else wikilib.DEFAULT_ACTOR
+    actor = by or (wikilib.okf_actor(kb) if kb else wikilib.DEFAULT_ACTOR)
     for alias, key in (("reviewed", "verified"), ("timestamp", "generated")):
         if alias in updates:
             updates.setdefault(key, updates.pop(alias))
@@ -101,13 +129,16 @@ def okf_events(lines, updates, kb):
         if idx is None and old_at is not None and value != "":
             lines.insert(old_at, "")
             idx = old_at
-        if idx is not None and idx + 1 < len(lines) and re.match(r"^\s", lines[idx + 1]):
+        if key == "verified" and idx is not None and value != "":
+            merge_verified(lines, idx, actor, event_at(value))
+            continue
+        if idx is not None and idx + 1 < len(lines) and re.match(r"^(\s|-\s)", lines[idx + 1]):
             raise SystemExit(f"wiki-fm: {key} spans several lines; edit it by hand")
         if value == "":
             if idx is not None:
                 del lines[idx]
             continue
-        by = actor
+        by = actor if key == "verified" else (wikilib.okf_actor(kb) if kb else wikilib.DEFAULT_ACTOR)
         if key == "generated" and idx is not None:
             old = wikilib.okf_entries(lines[idx], "generated")
             by = (old[0].get("by") if old else None) or actor
@@ -119,7 +150,7 @@ def okf_events(lines, updates, kb):
     return updates
 
 
-def apply(text, updates, touch, kb=None):
+def apply(text, updates, touch, kb=None, by=None):
     m = FM.match(text)
     if not m:
         raise SystemExit("wiki-fm: page has no frontmatter block")
@@ -130,7 +161,7 @@ def apply(text, updates, touch, kb=None):
             and not set(updates) <= {"verified", "reviewed"} \
             and any(l.startswith(("generated:", "timestamp:")) for l in lines):
         updates = dict(updates, generated="now")
-    updates = okf_events(lines, updates, kb)
+    updates = okf_events(lines, updates, kb, by)
     for key, value in updates.items():
         idx = next((i for i, l in enumerate(lines) if re.match(re.escape(key) + r":", l)), None)
         if idx is not None and idx + 1 < len(lines) and re.match(r"^\s+-\s", lines[idx + 1]) \
@@ -229,7 +260,9 @@ def has_value(text, key):
     return False
 
 
-def cmd_set(kb, path, rel, pairs, if_unset=None):
+def cmd_set(kb, path, rel, pairs, if_unset=None, by=None):
+    if by and not ACTOR.match(by):
+        raise SystemExit(f"wiki-fm: --by takes an OKF actor such as human:<id>, got {by!r}")
     updates = {}
     for p in pairs:
         if "=" not in p:
@@ -244,7 +277,7 @@ def cmd_set(kb, path, rel, pairs, if_unset=None):
         if if_unset and has_value(before, if_unset):
             print(f"wiki-fm: {if_unset} is already set in {rel}; nothing written", file=sys.stderr)
             return 3
-        new, _, _ = apply(before, updates, touch=True, kb=kb)
+        new, _, _ = apply(before, updates, touch=True, kb=kb, by=by)
         # Re-read immediately before writing: another session may have edited the page since.
         if open(path, encoding="utf-8").read() != before:
             continue
@@ -258,6 +291,11 @@ def cmd_set(kb, path, rel, pairs, if_unset=None):
         f"{k} ({len(v.split())}w)" if k in ("summary", "next", "ask") and v else (k if v else f"-{k}")
         for k, v in updates.items())
     print(f"set {rel}: {summary}")
+    if updates.get("verified") or updates.get("reviewed"):
+        sa = (wikilib.frontmatter_value(wikilib.fm_block(new) or "", "stale_after") or "").strip()
+        if sa and wikilib.trust_of(new)["stale"]:
+            print(f"wiki-fm: note: {rel} has stale_after {sa}, which a verification does not "
+                  "clear (OKF 5.5): move it to the next re-check date, or remove it", file=sys.stderr)
     return 0
 
 
@@ -268,6 +306,9 @@ def main():
     ap.add_argument("page", nargs="?")
     ap.add_argument("rest", nargs="*")
     ap.add_argument("--root")
+    ap.add_argument("--by", metavar="ACTOR",
+                    help="set verified=: record it as this OKF actor (human:<id> only for a "
+                         "person's own confirmation; agents never pass it)")
     ap.add_argument("--if-unset", metavar="FIELD",
                     help="set: write nothing (exit 3) when FIELD already holds a value")
     a = ap.parse_args()
@@ -286,7 +327,7 @@ def main():
         return cmd_get(path, a.rest)
     if not a.rest:
         ap.error("set needs at least one FIELD=VALUE")
-    return cmd_set(kb, path, rel, a.rest, a.if_unset)
+    return cmd_set(kb, path, rel, a.rest, a.if_unset, a.by)
 
 
 if __name__ == "__main__":

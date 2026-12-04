@@ -50,6 +50,7 @@ def type_exempt(f, b):
 
 orphan_exempt_dirs = tuple(cfg["orphan_exempt_dirs"]) + ("archive/", "sources/", "commands/")
 stale_exempt_dirs = tuple(cfg["stale_exempt_dirs"])
+stale_cfg = dict(cfg, stale_days=STALE_DAYS)   # STALE_DAYS may come from the environment
 
 
 def orphan_exempt(f, b):
@@ -247,15 +248,10 @@ for f in files:
                 issues.append(f"  NO-TYPE {f} (written in this change; add type:, e.g. concept, "
                               "entity, notes, analysis, decision-log, reference, draft)")
                 notypechanged += 1
-    seen = wikilib.checked_on(fmblock.group(1)) if fmblock else ""
-    if seen and not f.startswith(stale_exempt_dirs):
-        try:
-            age = (today - datetime.date.fromisoformat(seen)).days
-            if age > STALE_DAYS:
-                issues.append(f"  STALE {f} ({age}d)")
-                stale += 1
-        except ValueError:
-            pass
+    why = wikilib.stale_reason(text, f, stale_cfg, today) if fmblock else ""
+    if why:
+        issues.append(f"  STALE {f} ({why})")
+        stale += 1
 
 # A link target git is configured to ignore resolves for whoever wrote it and for nobody
 # else: it is absent from every clone, and search and the graph cannot see it either, since
