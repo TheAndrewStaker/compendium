@@ -228,6 +228,61 @@ SessionStart `hookSpecificOutput.additionalContext` already matches our output.
 Later harnesses, cheap with G1 (one detector line, one renderer, one manifest, fixtures): Cursor,
 Kiro, Antigravity; medium: Cline, OpenCode (JS plugin shim); Copilot CLI session-end only.
 
+**Decided 2026-12-04 (G0): Antigravity CLI is the target** (the current Google harness engineers
+use). Corrections to G1-G3 from its contract (Fable research; checked against Google's own OKF repo,
+which ships `.antigravity-plugin/plugin.json`, skills only):
+- Manifest `.antigravity-plugin/plugin.json` at the repo root; hooks in a root `hooks.json` as named
+  groups (`{"compendium":{"SessionStart":[...],"Stop":[...]}}`). No build step, no Node launcher (G3
+  withdrawn).
+- Events: SessionStart, PreToolUse, PostToolUse, PreInvocation, PostInvocation, Stop. **No
+  SessionEnd**: session-end capture does not run there; the per-turn Stop commit carries it.
+- Payloads camelCase (`conversationId`, `transcriptPath`, `hookEventName`, `continuationActive`).
+  SessionStart output `{"injectSteps":[{"systemMessage":{"systemMessage":"..."}}]}`; Stop blocks
+  with `{"decision":"continue","reason":...}` and exit 0. **A non-zero exit fails open**, so G1's
+  "exit 2 everywhere" is wrong for Antigravity: the renderer must emit the decision JSON.
+- Windows runs hook commands under `cmd.exe`: a polyglot `scripts/run-hook.cmd` (tested under cmd
+  and sh) finds Git Bash.
+- `agy plugin import claude` gives a broken result (SessionEnd dropped, outputs off-contract, exit 2
+  ignored, `.sh` under cmd): ship our own manifest.
+- Tests: G4's fixtures with Antigravity payloads and output shapes; a live run waits for an install
+  (`irm https://antigravity.google/cli/install.ps1 | iex`, Google login or `GEMINI_API_KEY`).
+
+### OKF v0.3 announcement, section by section (checked 2026-12-04)
+
+Source: the v0.3 blog post (18 Nov 2026) and `SPEC.md` at open-knowledge-format@527e81a.
+
+| Section | Compendium |
+|---|---|
+| Interoperability: YAML 1.2, CommonMark+GFM, RFC 3339; files without `type` skipped | yes; non-page files (AGENTS.md, extension output) are excluded via `corpus_exclude` |
+| Trust: only current verifications count; `team:` is machine-confirmed | yes (`wikilib.trust`, `_instant(at) >= generated.at`; only `human:` is human-reviewed) |
+| Bundles describe themselves (root `index.md` keys) | export writes them from `okf` config |
+| Lifecycle: `superseded_by`, leave a deprecated stub on a move | yes (merge-split supersedes, never deletes) |
+| One rule for links and paths (relative to the file, `/` from root, scheme = URL) | yes in lint, wikilib and export; `[[wikilinks]]` are not OKF links (§6.1): lint counts them |
+| Extensions: keep unknown keys; `x-<producer>-<name>` | yes (`wiki-fm` keeps keys; export prefixes `x-compendium-`) |
+| Versioning; deferred items (typed edges, `refuted`) | nothing to do |
+| Use cases (`usecases/`: boundary, how to link, agent behaviour, example) | the post's `usecases/` link is 404 at 527e81a; nothing published yet. Our nearest match is `external-pointer` (link to a team-owned doc, don't copy it) |
+| Agent skills okf-generate / okf-consume | not adopted wholesale (no gate, per-claim footnotes, BigQuery-first); adopt okf-consume's conflict order in the query skill; the export is consumable by okf-consume as is |
+| Visualizer (reference_agent `visualize`, not in the post) | runs on our export unchanged: home wiki 256 concepts, 944 edges; on the working tree 264 / 1031 |
+
+O1. **proposed** `external-pointer` pages put the target in OKF's `resource:` (a path field: URL or
+    path, an edge in the bundle graph) instead of `remote_url`; `lint --fix` converts; keep
+    `remote_path`/`audience` as ours. Makes a pointer OKF-native and visible to OKF tools. Home wiki
+    has no pointer pages, so the conversion only touches work wikis.
+O2. **proposed** (from the review) query skill adopts okf-consume's conflict order; export writes
+    `sources[].last_modified` for URL sources when known; `sources[].id` + `[^id]` stay optional.
+
+### Work-machine test plan (owner, 2026-12-05)
+
+W1. Codex: `/hooks` shows and trusts compendium's hooks; one turn edits a page -> committed; a broken
+    link -> refused and fixed; `commandWindows` path works from PowerShell.
+W2. Live end-to-end: `bash tests/live/claude-e2e.sh` (needs `claude` logged in; ~$0.02).
+W3. Migrate the work wiki on a branch (`/migrate`), read the verify report, merge.
+W4. Reflect: tick the home log's proposals, "apply the reflection"; then one scoped pass on the work
+    wiki; record time and accept rate.
+W5. Guidebook and Obsidian vault: `wiki pointer` one guidebook page and one vault note; confirm the
+    pointer page passes lint and the vault's own frontmatter is untouched (we never write there).
+W6. Antigravity (if allowed at work): install, `agy plugin validate` on the repo once G1 lands.
+
 ### Presentation (owner's deck)
 
 12. **done** (266a71f) Heading "Nothing is lost when a session ends" -> "Nothing written is lost when a
