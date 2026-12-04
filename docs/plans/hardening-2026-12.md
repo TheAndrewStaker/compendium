@@ -195,7 +195,8 @@ D3. **next** Two `--type concept` passes after apply; target 71 -> 45 or fewer s
     15 concepts; 5 source-settled edits applied, 6 holds recorded, 2 questions (owner answered both in
     one prompt, called the plain what/when wording "fantastic"), 3 proposals left open (one waits on a
     test). Owner time: one prompt. Concepts due a re-check 40 -> 32. Pass 2 is next.
-D4. **owner** The home wiki has no AGENTS.md; session start now says so. Re-run wiki-setup to add it.
+D4. **done** (home wiki 77f603a8, 2026-12-04: AGENTS.md from the template, create-only) The home wiki
+    had no AGENTS.md; session start said so.
 D5. **done** (home wiki b935d677: `status: stable` + a `**Decision status:**` body line, owner chose
     body over a new key; superseded pages `status: deprecated`) 8 decision pages used `status:` for
     free-text states (PORT-STATUS).
