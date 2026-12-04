@@ -9,10 +9,11 @@ A compounding, file-based knowledge wiki for AI agents, packaged for Claude Code
 shared skill tree. Pages are [OKF v0.3](https://github.com/open-knowledge-format/open-knowledge-format);
 Google's own OKF tools (validator, scanner, viewer) read the working wiki as it is, with 0 errors and
 the same trust tiers compendium computes; the export is the clean bundle for sharing. What compendium
-adds is **maintenance over time**: a commit gate that refuses a broken page, and flags on pages whose
-sources changed since they were last verified, so the wiki stays linked, cited and current. Plenty of
-tools build or lint an LLM wiki; we have found none that combines those two (see
-[docs/plans/hardening-2026-12.md](docs/plans/hardening-2026-12.md) for the comparison). Markdown + YAML frontmatter, a deterministic lint gate, agentic lexical search, and
+adds is **maintenance over time**: it keeps the wiki correct as it grows. Every commit is checked and a
+broken page is refused, and every page whose sources changed since it was last verified is flagged
+for a re-check, so the wiki stays linked, cited and current without you remembering to ask. (Other
+tools build or lint an LLM wiki; we found none that does both. Comparison:
+[docs/plans/hardening-2026-12.md](docs/plans/hardening-2026-12.md).) Markdown + YAML frontmatter, a deterministic lint gate, agentic lexical search, and
 skills for setup / migrate / ingest / query / reflect / wrap.
 
 One plugin, **`compendium`**: the wiki itself, with all the hooks. Optional layers plug in
