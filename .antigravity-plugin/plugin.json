@@ -1,0 +1,22 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "compendium",
+  "displayName": "Compendium",
+  "description": "A compounding, file-based knowledge wiki for AI agents: markdown + YAML frontmatter, deterministic lint, agentic search, and ingest/query/reflect skills. Follows Karpathy's LLM-Wiki pattern and Google's Open Knowledge Format.",
+  "skills": [
+    "./plugins/compendium/skills"
+  ],
+  "author": {
+    "name": "Andrew Staker"
+  },
+  "repository": "https://github.com/TheAndrewStaker/compendium",
+  "license": "Apache-2.0",
+  "keywords": [
+    "knowledge-base",
+    "wiki",
+    "memory",
+    "okf",
+    "llm-wiki",
+    "notes"
+  ]
+}

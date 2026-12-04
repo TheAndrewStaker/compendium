@@ -463,4 +463,5 @@ if __name__ == "__main__":
             stream.reconfigure(newline="\n")
         except (AttributeError, ValueError):
             pass
-    sys.exit(main())
+    import harness  # noqa: E402  (Antigravity's payload and output; others pass straight through)
+    sys.exit(harness.run(main, "Stop"))

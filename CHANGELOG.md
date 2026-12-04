@@ -4,6 +4,17 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ## [Unreleased]
 
+### Added
+
+- **Antigravity CLI support (untested live).** `.antigravity-plugin/plugin.json` and a root
+  `hooks.json` load the skills, the SessionStart report and the per-turn Stop commit.
+  `hooks/harness.py` translates Antigravity's camelCase payload and its output at the process
+  boundary, so the hook bodies keep one contract: session context arrives as `injectSteps`, and a
+  commit-gate block is `{"decision":"continue"}` at exit 0 (Antigravity fails open on a non-zero
+  exit). A turn the user cancelled, or one that hit an error or a limit, is never forced on.
+  Writes in Antigravity transcripts (`write_file`, `edit_file`, `run_command`) are attributed.
+  See INSTALL section 3b; section 52 is the contract.
+
 ### Migration
 
 - **Reflect sorts findings by who can settle them.** A reflection log now has `## Applied from

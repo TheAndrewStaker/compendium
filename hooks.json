@@ -1,0 +1,18 @@
+{
+  "compendium": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "bash ./plugins/compendium/hooks/session-status.sh",
+        "timeout": 30
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "bash ./plugins/compendium/hooks/auto-commit.sh",
+        "timeout": 60
+      }
+    ]
+  }
+}

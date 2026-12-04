@@ -354,15 +354,22 @@ def main():
             ctx += out + "\n\n"
 
 
-try:
-    main()
-except Exception as e:  # noqa: BLE001  (whatever was collected still reaches the session)
-    warns.append(f"session-status failed part-way ({type(e).__name__}: {e}); the rest of this "
-                 f"report is missing")
-result = {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": ctx}}
-if warns:
-    result["systemMessage"] = "wiki: " + " | ".join(warns)
-try:
-    print(json.dumps(result, ensure_ascii=False, indent=2))
-except UnicodeEncodeError:      # e.g. a lone surrogate in a payload path: escape, never drop
-    print(json.dumps(result, ensure_ascii=True, indent=2))
+def entry():
+    try:
+        main()
+    except Exception as e:  # noqa: BLE001  (whatever was collected still reaches the session)
+        warns.append(f"session-status failed part-way ({type(e).__name__}: {e}); the rest of this "
+                     f"report is missing")
+    result = {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": ctx}}
+    if warns:
+        result["systemMessage"] = "wiki: " + " | ".join(warns)
+    try:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    except UnicodeEncodeError:      # e.g. a lone surrogate in a payload path: escape, never drop
+        print(json.dumps(result, ensure_ascii=True, indent=2))
+    return 0
+
+
+# harness.run translates Antigravity's payload and output; Claude Code and Codex pass straight through.
+import harness  # noqa: E402
+sys.exit(harness.run(entry, "SessionStart"))

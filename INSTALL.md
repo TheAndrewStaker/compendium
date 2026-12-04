@@ -44,6 +44,19 @@ Check: `codex plugin list` shows `compendium@compendium` as installed and
 enabled. In Codex the git pre-commit gate and the skills work; the plugin's session hooks run
 once trusted in `/hooks`, but per-turn auto-commit stands aside there for now.
 
+## 3b. Antigravity CLI (untested on a live install)
+
+```sh
+agy plugin install https://github.com/TheAndrewStaker/compendium
+agy plugin list --json      # compendium, with its skills and the SessionStart and Stop hooks
+```
+
+Antigravity reads `.antigravity-plugin/plugin.json` and the root `hooks.json` of this repository.
+It has no plugin settings either: set `WIKI_ROOT` in the environment `agy` starts from, as for
+Codex. The hooks run `bash`, and on Windows the first `bash` on `PATH` must be Git Bash, not WSL's
+`C:\Windows\System32\bash.exe` (otherwise the hooks see WSL's home and find no wiki). Antigravity
+has no session-end event, so the per-turn Stop commit is the only capture.
+
 ## 4. Hand over
 
 Tell them to restart the harness, then say "set up my wiki" in a new session: the `wiki-setup` skill

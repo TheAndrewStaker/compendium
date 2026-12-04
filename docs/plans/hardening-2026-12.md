@@ -191,6 +191,10 @@ D2. **done, awaiting owner's ticks** Baseline reflect pass (b3fd9502, `analyses/
     Found: quoted proposals carry links relative to their target page; the gate refused the log.
     Skill now says to quote them in a code span.
 D3. **next** Two `--type concept` passes after apply; target 71 -> 45 or fewer stale, >= 50% accepted.
+    Pass 1 done 2026-12-04 (home log `reflection-2026-12-04-c`, first under V6b, Fable reviewer):
+    15 concepts; 5 source-settled edits applied, 6 holds recorded, 2 questions (owner answered both in
+    one prompt, called the plain what/when wording "fantastic"), 3 proposals left open (one waits on a
+    test). Owner time: one prompt. Concepts due a re-check 40 -> 32. Pass 2 is next.
 D4. **owner** The home wiki has no AGENTS.md; session start now says so. Re-run wiki-setup to add it.
 D5. **done** (home wiki b935d677: `status: stable` + a `**Decision status:**` body line, owner chose
     body over a new key; superseded pages `status: deprecated`) 8 decision pages used `status:` for
@@ -247,6 +251,17 @@ which ships `.antigravity-plugin/plugin.json`, skills only):
   ignored, `.sh` under cmd): ship our own manifest.
 - Tests: G4's fixtures with Antigravity payloads and output shapes; a live run waits for an install
   (`irm https://antigravity.google/cli/install.ps1 | iex`, Google login or `GEMINI_API_KEY`).
+
+**Built 2026-12-04 (G1, G2, G4; G3 withdrawn).** Contract re-checked against Google's docs by a Fable
+agent (home wiki `reference/antigravity-cli-hook-contract.md`): no plugin-root variable for hooks
+(cwd is the plugin root), Stop handlers are a flat list, Stop output is only decision + reason,
+the polyglot `.cmd` was dropped (the Windows shell is not documented). `hooks/harness.py` translates
+in and out; the bodies are unchanged except one entry line each. A Fable review found 9 issues, all
+fixed with tests: an agy env var could flip a Claude payload (shape now wins), a JSON-encoded
+`Path` and a `~` transcript path each disabled the block, a cancelled turn was forced on, a
+non-UTF-8 payload byte dropped Claude's session report, and the launcher's own early lines were
+Claude-shaped. Section 52 (39 asserts). Open: the Windows `bash` (WSL's comes first on PATH unless
+Git Bash's is), documented in INSTALL 3b; a live run is W6.
 
 ### OKF v0.3 announcement, section by section (checked 2026-12-04)
 
