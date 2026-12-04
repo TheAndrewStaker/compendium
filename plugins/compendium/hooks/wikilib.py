@@ -104,6 +104,8 @@ DEFAULTS = {
     "collision_exempt": [],
     # per-type required frontmatter fields (advisory MISSING-FIELD; Wikidata-style hints).
     # Keys are type: values; values are lists of frontmatter keys that type should carry.
+    # prose words at which a content page is reported OVERSIZE (tables and code excluded); 0 = off
+    "page_max_words": 8000,
     "type_requirements": {
         "notes": ["sources"],
         "analysis": ["sources"],

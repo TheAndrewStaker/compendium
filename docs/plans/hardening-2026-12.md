@@ -363,7 +363,8 @@ V4. **done** (TYPE-DRIFT in vocab-check, section 50; advisory, budget `type_drif
     wiki's 12 pages retyped by hand, not by a --fix) Type drift advisory: `note` on 10 pages vs `notes` on 1, `decision` 2 vs
     `decision-log` 46; `type_requirements` is keyed on `notes`, so the 10 `note` pages skip the sources
     check. Either an advisory for near-duplicate types or a `lint --fix` merge on the owner's say-so.
-V5. **proposed** Size outlier advisory: `initiatives/mcp-midi-control.md` (17k words, 107 outbound
+V5. **done** (OVERSIZE in lint-core, `page_max_words` 8000, tables and code excluded, mostly-table
+    pages are data; section 51; home wiki: 1 page) Size outlier advisory: `initiatives/mcp-midi-control.md` (17k words, 107 outbound
     links) and `reference/movie-collection.md` (21k words) are god-pages the graph shows and lint
     does not; merge-split exists for this.
 V6. **done** (section 49, `evals/reflect-lanes.example.md`; Fable's revised rule; no

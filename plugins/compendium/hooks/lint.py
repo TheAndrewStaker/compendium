@@ -82,6 +82,8 @@ RULES = (
     ("nav-only", "core", CORE_ + ("navonly",), "nav_only", "  NAV-ONLY ", "report",
      "a page linked only from indexes and landmarks: no content page cites it "
      "(listed for pages this change writes; hooks/orphans.py lists all)"),
+    ("oversize", "core", CORE_ + ("oversize",), "oversize", "  OVERSIZE ", "report",
+     "a content page whose prose passed page_max_words (tables and code do not count)"),
     ("stale-pointers", "core", CORE_ + ("staleptr",), None, "  STALE-POINTER ", "report",
      "a live link to a superseded page"),
     ("chains", "core", CORE_ + ("chain",), None, "  CHAIN ", "report",
@@ -124,7 +126,7 @@ RULES = (
 )
 BUDGETS = ("orphan", "islands", "missed_links", "collision", "unindexed", "deadend",
            "external_missing", "ignored_targets", "rubber_stamp", "missed_links_added",
-           "okf_status", "unknown_type", "uncheckable_sources_added", "wikilinks", "no_type_changed", "yaml_parse", "nav_only", "type_drift")
+           "okf_status", "unknown_type", "uncheckable_sources_added", "wikilinks", "no_type_changed", "yaml_parse", "nav_only", "type_drift", "oversize")
 assert set(BUDGETS) == {r[3] for r in RULES if r[3]}
 
 

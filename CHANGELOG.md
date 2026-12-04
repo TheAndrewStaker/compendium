@@ -300,6 +300,11 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ### Added
 
+- **OVERSIZE: a page that outgrew one subject.** A content page whose prose passes
+  `page_max_words` (default 8000; 0 = off) is reported with the remedy (split by subject with
+  merge-split, or move dated history to `archive/`). Table rows and code blocks are not prose, and
+  a page that is mostly table is data, never flagged. Advisory, budget `oversize`. On the home wiki
+  it names one page (a 17k-word status log), not the 21k-word catalogue.
 - **Query: which page wins when pages disagree.** `wiki-query --trust <page>...` lists the
   pages most trustworthy first (current status, then tier, then not stale, then the later
   `generated`), the order OKF consumers such as okf-consume apply, and names a check that

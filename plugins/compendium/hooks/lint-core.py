@@ -18,6 +18,7 @@ Standalone: python3 hooks/lint-core.py [WIKI_ROOT]
 Ends with a machine line (all counts on one line):
     CORE broken= unresolved= badyaml= notype= stale= orphan= collision= unindexed=
          missingfield= deadend= staleptr= chain= external= extmissing= ignored= navonly=
+         oversize=
 """
 import datetime
 import os
@@ -90,6 +91,8 @@ def yaml_error(fm_text):
         return f"{where}: {getattr(e, 'problem', None) or 'not valid YAML'}"
     return None if isinstance(data, dict) else "frontmatter is not a key: value mapping"
 missingfield = deadend = staleptr = chain = external = extmissing = ignored = navonly = 0
+oversize = 0
+prose = {}          # file -> (prose words, share of body lines that are table rows)
 
 content_dirs = tuple(cfg["content_dirs"])
 collision_stop = {s.lower() for s in cfg["collision_exempt"]}
@@ -155,6 +158,12 @@ for f in files:
     # raw sources still resolve for inbound-link purposes; only the failure is not ours.
     raw_layer = f.startswith("sources/")
     is_index = b == "index.md" and f.startswith(content_dirs)
+    body = re.sub(r"\A---\n.*?\n---\n", "", text, count=1, flags=re.S)
+    body = re.sub(r"(?ms)^```.*?^```", "", body)
+    rows = [ln for ln in body.splitlines() if ln.strip()]
+    table = [ln for ln in rows if ln.lstrip().startswith("|")]
+    prose[f] = (sum(len(ln.split()) for ln in rows if not ln.lstrip().startswith("|")),
+                len(table) / len(rows) if rows else 0.0)
     if is_index:
         for cd in content_dirs:
             if f.startswith(cd):
@@ -308,6 +317,20 @@ for f in files:
         issues.append(f"  DEADEND {f} (no outgoing wiki links)")
         deadend += 1
 
+# oversize: a content page whose prose outgrew one subject. An agent reads a page whole, so a
+# 17k-word page costs ~23k tokens for any one fact in it, and search ranks the whole page for every
+# subject it mentions. Prose only: table rows and code blocks do not count, and a page that is
+# mostly table is data (a catalogue), scaled by content, never flagged. Advisory; 0 turns it off.
+max_words = cfg.get("page_max_words", 8000)
+max_words = max_words if isinstance(max_words, int) and not isinstance(max_words, bool) else 8000
+for f in files:
+    words, table_share = prose.get(f, (0, 0.0))
+    if (max_words > 0 and content_page(f, os.path.basename(f)) and f not in superseded
+            and table_share < 0.5 and words > max_words):
+        issues.append(f"  OVERSIZE {f} ({words} words of prose, over page_max_words {max_words}; "
+                      f"split it by subject (merge-split), or move dated history to archive/)")
+        oversize += 1
+
 # nav-only: a content page that is linked, but only from navigation (an index.md, a landmark such
 # as STATE or KNOWLEDGE, a journal or archive page): no other content page cites it. The orphan
 # gate is met by one index line, so it proves a page can be found, not that the pages about its
@@ -374,4 +397,4 @@ print(f"CORE broken={broken} unresolved={unresolved} badyaml={badyaml} notype={n
       f"notypechanged={notypechanged} yamlold={yamlold} "
       f"stale={stale} orphan={orphan} collision={collision} unindexed={unindexed} "
       f"missingfield={missingfield} deadend={deadend} staleptr={staleptr} chain={chain} "
-      f"external={external} extmissing={extmissing} ignored={ignored} navonly={navonly}")
+      f"external={external} extmissing={extmissing} ignored={ignored} navonly={navonly} oversize={oversize}")
