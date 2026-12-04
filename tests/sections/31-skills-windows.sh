@@ -27,6 +27,12 @@ assert_contains "Claude Code imports the contract rather than copying it" '@<wik
   "$(cat "$CORE/skills/wiki-setup/SKILL.md")"
 assert_contains "wrap reports uncommitted pages it did not write" "status --porcelain" \
   "$(cat "$CORE/skills/wrap/SKILL.md")"
+assert_contains "wrap is offered when the user signals the session is ending" "signals the session is ending" \
+  "$(cat "$CORE/skills/wrap/SKILL.md")"
+assert_contains "the contract says to file findings as you go" "File durable findings as pages as you go" \
+  "$(cat "$CORE/templates/tree/AGENTS.md")"
+assert_contains "and names wrap as the end-of-session sweep" "if the user signals they are finishing" \
+  "$(cat "$CORE/templates/tree/AGENTS.md")"
 assert_contains "INSTALL.md installs Claude Code from GitHub" "claude plugin marketplace add TheAndrewStaker/compendium" "$(cat "$ROOT/INSTALL.md")"
 assert_contains "INSTALL.md installs Codex from GitHub" "codex plugin marketplace add TheAndrewStaker/compendium" "$(cat "$ROOT/INSTALL.md")"
 assert_contains "the README points agents at INSTALL.md" "INSTALL.md" "$(cat "$ROOT/README.md")"

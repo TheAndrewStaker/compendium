@@ -8,8 +8,9 @@ never a bare `python3`: the launcher finds a real Python 3 on macOS, Linux and W
 - **Consult it first.** On any question the wiki might answer, read `<wiki>/KNOWLEDGE.md` (the entry
   map and conventions), search with `bash "<wiki>/hooks/wiki-python.sh" "<wiki>/bin/wiki-query" <terms>`, and cite the pages you
   used.
-- **File durable findings as pages** in the folder for their type, each linked from that folder's
-  `index.md`. The commit gate refuses a page that nothing links to.
+- **File durable findings as pages as you go**, in the folder for their type, each linked from that
+  folder's `index.md`. The commit gate refuses a page that nothing links to. The `wrap` skill files
+  what is left at the end; if the user signals they are finishing and has not run it, offer it once.
 - **Change frontmatter with** `bash "<wiki>/hooks/wiki-python.sh" "<wiki>/bin/wiki-fm" set <page> field=value`:
   it moves `generated` on a content edit, records `verified=now` for a re-check, and refuses
   what the gate would reject.

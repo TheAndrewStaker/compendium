@@ -1,0 +1,173 @@
+# Hardening plan, December 2026 (living)
+
+Tracked recommendations from the 2026-12-04 review: session-end capture, hook budgets across
+harnesses, the extension seam after the core-only split, and the 2026-12-07 presentation. Each
+item has a status: **done**, **approved**, **proposed** (needs the owner's call), **later**.
+Update this file in the same change that moves an item.
+
+## Measurements behind the decisions (2026-12-04, Windows, home wiki clone: 259 pages)
+
+| What | Result |
+|---|---|
+| Work-tracking extension steps, each (board, initiative-check, queue-expire, log-guard, status) | 0.06-0.29 s (median 0.06-0.11 s) |
+| Core lint, the commit gate | **5.7 s median, 7.9 s max** |
+| Stop hook, clean / with an edit | 0.43 s / 4.2 s |
+| SessionStart | 1.7 s |
+| Near-duplicate pages (same folder, title/slug token overlap >= 0.34) | 3 pairs, all supersede pairs that link each other |
+| Lint: collisions / orphans / missed links / unindexed | 0 / 0 / 0 / 0 |
+| Lint: stale pages | **118 of 259 (46%)**; drift 11; stale pointers 4; islands 2 |
+
+Remeasured with the current core engine (commit 1a1d5ea), work tracking unlisted, 272 pages:
+
+| What | Result |
+|---|---|
+| Stop hook, clean / with an edit (gate + commit + push) | **0.31 s / 2.9 s** (was 0.43 / 4.2) |
+| SessionStart | 1.7 s median (2.6 s max) |
+| Full lint | 4.6 s |
+| Engine refresh with `worktrack` still listed | **every commit refused** (item 7a) |
+| STALE today | 118: concept 56, decision-log 23, analysis 13, note 8, entity 6, reference 6, other 6 |
+| STALE exempting analysis/decision/note types | 95 (the wiki's `decision-log` type is not in that list) |
+| ... also exempting `decision-log` | 72 |
+| Stale page ages | all 121-153 days: one cohort written in July crossed 120 days together |
+| Pages using OKF `stale_after` | 0 |
+
+Reading: duplication is not the problem in this wiki; staleness is, and about 40% of the stale
+count is noise from a calendar rule that flags dated records (item 5a). The extension steps are cheap;
+core lint is what spends the hook budget. The duplication check is title-based: two pages on one
+topic under unrelated titles need `reflect` to find.
+
+## Hook budgets across harnesses (checked 2026-12-04; sources in the review transcript)
+
+| Harness | Start / turn end | Session end | Units | Concurrency |
+|---|---|---|---|---|
+| Claude Code | 600 s default | 1.5 s budget, raised by a hook's timeout up to 60 s | s | parallel |
+| Codex | 600 s default | 1 s default, 3 s max | s | parallel |
+| Gemini CLI | 60 s default | not awaited | **ms** | parallel unless `sequential` |
+| Copilot CLI | 30 s | 30 s | s (`timeoutSec`) | in order |
+| Cursor / Cline SDK | ~5 s (terminal) / 3 s | fire-and-forget / ~3 s | s | - |
+| git pre-commit | no limit | - | - | - |
+
+Every harness fails open on a timeout: the hook is killed, its output dropped, the session goes on.
+So a timeout never blocks; a Stop hook killed mid-run silently loses the gate's block message.
+Budget rule for core: session end < 1 s (detach the work); start and turn end well under the 30 s
+floor of the supported harnesses; set every timeout explicitly per manifest (Gemini in ms).
+
+## Items
+
+### Session-end capture
+
+1. **done** Contract (`templates/tree/AGENTS.md`): file durable findings as you go; `wrap` files the
+   rest; offer it once when the user signals they are finishing. Test: section 31.
+2. **done** `wrap` skill description: offer it when the user signals the session is ending. Test:
+   section 31.
+3. **proposed (revised after review)** `wrap` step, type-aware, wrap only (the contract already says
+   "consult first" and "link instead of duplicating"; wrap is the one filing path with no lookup).
+   As first worded ("if a page covers it, update that page") it would fold a new dated review into
+   an old analysis and lose the snapshot. Replace `skills/wrap/SKILL.md` "link, don't duplicate" with:
+   "**Look before you file.** Run `wiki-query <subject>` for each item. A concept or entity that
+   already has a page: update that page (one home per fact). An analysis, decision or note is a
+   dated record: write a new page and link the earlier one; if it replaces the earlier conclusion,
+   set `superseded_by:` on the earlier page. Never overwrite a dated record." Test: two string
+   asserts in section 31. A lint advisory for title-overlap duplicates: skip (on the home wiki every
+   hit would be a legitimate supersede pair).
+4. **proposed** Positive test for the post-compaction capture pointer (`session-status.py`, source
+   `compact` and `clear`). Until it exists, do not claim it in the talk.
+5. **proposed** Contract changes do not reach existing wikis: the home wiki has no `AGENTS.md`
+   (older engine). Decide: `wiki-vendor --install` reports a stale or missing contract, or the
+   owner adds it by hand via `wiki-setup` (re-run fills gaps).
+5a. **proposed, high value** Make STALE type-aware. It is a pure calendar check today (older than
+   `stale_days`, `hooks/lint-core.py:250-256`; only `stale_exempt_dirs` skip it, home wiki: `journal/`
+   only), which contradicts the template's own "Staleness (no calendar sweeps)" (`KNOWLEDGE.md`).
+   Home wiki's 118 stale: concepts 56, decisions 25, analyses 13, notes 8, reference 6, entities 6,
+   other 4. Decisions, analyses and notes age by design: about 47 of the 118 are noise, and the only
+   way to clear one is `verified=now`, which invites rubber-stamping. Fix: by default exempt
+   dated-record types (`decision`, `analysis`, `note`/`source-summary`) and pages carrying
+   `superseded_by`; configurable. Deterministic, fixture-testable; home wiki drops to about 71.
+5b. **proposed** The real backlog is about 56 concepts: `reflect` takes 15 pages a run and wrap
+   re-checks only pages whose source changed this session, so nothing works through them. Decide a
+   path (several reflect passes before the talk, or a wrap step "re-check up to N oldest stale pages
+   you touched the subject of").
+5c. **Reflect: never run on the home wiki** (0 reflection logs, 0 reflect commits in 458; ~43
+   wraps). Why: nothing prompts it (`reflect_nudge_days` default 0); it cannot lower the stale count
+   (Phase B stamps `verified` only on pages it edited, so "checked, still holds" is never recorded);
+   its "oldest" slot sorts by `generated`, not last check (`reflect-scope.py:64`), so the same pages
+   return every run; free-text sources show up as ORPHANED paths and never clear; two invocations
+   plus a log edit is heavy. Today's scope (14 pages) is half analyses and notes. Proposed, ranked:
+   - R1 record "checked, still holds": Phase A lists no-change pages with one evidence quote each;
+     one batch checkbox sets `verified=now`. Skill text. Test: fixture pass drops STALE by the scope.
+   - R2 fix scope: sort by last check (`checked_on`), draw from type-aware STALE (5a), `--type` and
+     `--cap`, stop reading free-text sources as paths. ~30 lines + fixture; two runs give disjoint sets.
+   - R3 inline mode: <= 5 proposals shown in chat, confirmed, applied in one commit; the log stays for
+     larger passes and real contradictions. Wrap gets a mini re-check of up to 3 stale pages on the
+     session's subject (extends wrap step 3).
+   - R4 Codex fallback for the subagent step: review inline, one page at a time, cap 6. Verify on the
+     work machine.
+   - R5 event-based nudge (pages changed since the last reflection), not a clock; default on.
+   Against the sources: matches Karpathy's lint checks (contradictions, superseded claims, missing
+   pages, cross-refs, data gaps) and adds a human gate and contradiction classes; diverges on
+   whole-wiki cadence (scoped) and staleness (OKF has no calendar rule: only `stale_after` and
+   recorded `verified` events); lacks Karpathy's "suggest next questions and sources".
+   Dogfood: home, one as-is pass now for a baseline (minutes, proposals, accept rate), then R1+R2+5a
+   and two concept passes; target stale 118 -> ~72 -> <= 45, >= 50% accepted, <= 10 min per pass.
+   Work: `reflect_nudge_days: 14`, reflect after each ingest, one Codex pass.
+6. **later** A "nothing filed this session" nudge, only if dogfooding shows misses. If built: at
+   session start (once, previous transcript), never a per-turn transcript scan at Stop.
+
+### Extension seam and budgets
+
+7. **proposed** Per-step time limits in `hooks/ext.py`: `check` 10 s, fails closed (`EXT-TIMEOUT`);
+   `pre-commit-generate` 10 s, skipped with a warning; `session-context` / `stop` 2 s, dropped with a
+   warning. Measured steps take <= 0.3 s, so the limits leave 7-30x headroom. Contract line: slower
+   work is started detached by the extension, which owns its own queuing. Test in section 32 with a
+   sleeping fixture step.
+8. **proposed** Fix `auto-commit.py:18`: Claude Code's documented SessionEnd budget is raised by a
+   hook's timeout (up to 60 s), so our `timeout: 30` gives 30 s. Detaching stays right (Codex: 3 s
+   max; Gemini does not wait).
+9. **proposed** Core lint speed is the budget item (5.7-7.9 s on 259 pages). Stop with an edit runs
+   it. Fine for Claude Code, Codex, Gemini, Copilot; a measured target for larger wikis is needed.
+
+7a. **proposed, before any push** An old extension payload + new core refuses every commit
+   (measured: home wiki clone, `EXT-CRASH worktrack ... failing closed`; old payload prints
+   `INIT-FAIL=0`). Fail-closed is right, but the message gives no way out. Add to EXT-CRASH /
+   EXT-API / EXT-MISSING: "to turn it off, remove '<name>' from extensions in wiki.config.json".
+   Test in section 32. Handoff warns the work machine (done in `compendium-worktrack/HANDOFF.md`).
+
+### Codex and other harnesses
+
+10. **proposed, before the talk** README, INSTALL and the deck say "Codex has no session hooks".
+    Fact (Codex docs + source, Dec 2026): Codex auto-discovers our `hooks/hooks.json` (same format,
+    sets `CLAUDE_PLUGIN_ROOT` for compatibility) and runs it once the user trusts it in `/hooks`
+    (again after every plugin update). Today `auto-commit.py` deliberately no-ops on Codex payloads
+    (`0b0ea6c`). Reword: "In Codex the commit gate and skills work; session start runs; per-turn
+    auto-commit is not on yet."
+11. **proposed, test at work** Make Codex first-class. Checklist from the Codex source:
+    - Windows: Codex runs hooks in the session shell (PowerShell or cmd), never bash; add
+      `commandWindows` entries that call Git Bash or the Python launcher explicitly.
+    - Stop output: Codex's Stop schema has no `hookSpecificOutput` (additionalProperties false);
+      emit `systemMessage`, or `decision:block` + `reason`; exit 2 + stderr works as in Claude.
+    - SessionEnd: max 3 s, default 1 s, `reason` always `other`; payload has no `turn_id`/`model`,
+      so our Codex detection misses it; detect by transcript path (`rollout-*.jsonl`).
+    - Transcript is Codex rollout JSONL (not stable, may be null): page attribution
+      (`session-touched.py`) and the compaction capture pointer need a Codex reader or a fallback
+      (e.g. attribute by mtime since session start).
+    - `source` can be `fork`; `CLAUDE_PLUGIN_OPTION_WIKI_ROOT` is never set (use `$WIKI_ROOT`).
+    - Tests: payload fixtures for both shapes on all three events; a real run on the work machine.
+    Closes "in Codex, /wrap is the only capture path". Gemini after (timeouts in ms).
+
+### Presentation (owner's deck)
+
+12. **proposed** Heading "Nothing is lost when a session ends" -> "Nothing written is lost when a
+    session ends" (the tests show the narrower claim).
+13. **proposed** Wrap line: "Commits are automatic: every turn, whatever the agent wrote is checked
+    and committed. At the end of a session I run /wrap, and the agent decides what from the session
+    is worth keeping and files it. I pick the moment; it does the judgment."
+14. **proposed** Remove the add-on from the deck (6 spots: the worktrack-setup step, "pull, health,
+    board", "Brief (add-on)", "two plugins", the "Brief + board" card, "Show the work board").
+15. **proposed** Optional honest number: on a 259-page wiki, 0 orphans, 0 collisions, 0 missed links;
+    46% of pages are due a re-check (what `reflect` and `stale-source` are for).
+
+### Home wiki and the add-on
+
+16. **approved, pending** Turn work tracking off on the home wiki (clone first), uninstall the
+    add-on on this laptop.
+17. **done** Add-on handoff: `compendium-worktrack/HANDOFF.md`, CHANGELOG "Core stands alone".

@@ -3,7 +3,8 @@ name: wrap
 description: >-
   End-of-session wrap-up — synthesize this session's durable findings into the wiki, file
   decisions, update STATE if focus changed, lint, and commit. Use when the user says /wrap,
-  asks to wrap up the session, or wants findings filed before ending.
+  asks to wrap up the session, or wants findings filed before ending; offer it (once) when the
+  user signals the session is ending ("done for today", "signing off") and findings are unfiled.
 ---
 
 # Wrap: file the session's durable findings
