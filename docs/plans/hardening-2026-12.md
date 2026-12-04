@@ -192,8 +192,9 @@ D2. **done, awaiting owner's ticks** Baseline reflect pass (b3fd9502, `analyses/
     Skill now says to quote them in a code span.
 D3. **next** Two `--type concept` passes after apply; target 71 -> 45 or fewer stale, >= 50% accepted.
 D4. **owner** The home wiki has no AGENTS.md; session start now says so. Re-run wiki-setup to add it.
-D5. **owner** 8 decision pages use `status:` for free-text states (PORT-STATUS); rename to another key
-    (e.g. `decision_status`) by hand; lint --fix does not guess.
+D5. **done** (home wiki b935d677: `status: stable` + a `**Decision status:**` body line, owner chose
+    body over a new key; superseded pages `status: deprecated`) 8 decision pages used `status:` for
+    free-text states (PORT-STATUS).
 
 ### Gemini, Antigravity and a harness adapter (research 2026-12-04)
 
@@ -406,6 +407,16 @@ V6. **done** (section 49, `evals/reflect-lanes.example.md`; Fable's revised rule
       clock claim vs an unverified 60-day-old hub page: no edit, exactly one question).
     - Seen in 723eb3c: the MPC answer went into three pages (am4, rc-505mk2, rig-current); it belongs
       on rig-current only, with pointers.
+    - **First pass with lanes (home wiki, reflection-2026-12-04-b):** the "go" and the one
+      owner-intent question (fractal-midi repo visibility) worked. Three misses, fixed as V6b (**done**, section 49 pins):
+      (1) the owner asked of the proposals "are these old todo items?": two were the page
+      contradicting its own primary source (a wrong count, a wrong milestone claim), labelled
+      `genuine-contradiction`, so they fell to proposals. A page vs its own cited or found source,
+      with the source quoted, is a correction, not a judgment: route it to apply. Keep
+      genuine-contradiction for two wiki pages disagreeing. (2) Do not ask the owner to tick holds;
+      the agent records them (evidence is checked by the script). (3) A question about something the
+      agent did on the owner's behalf (public launch posts) must say what it is and when, or the
+      owner cannot recognise it.
 
 ### The thesis, checked (Fable, 2026-12-04)
 
@@ -435,8 +446,15 @@ W1. Codex: `/hooks` shows and trusts compendium's hooks; one turn edits a page -
     link -> refused and fixed; `commandWindows` path works from PowerShell.
 W2. Live end-to-end: `bash tests/live/claude-e2e.sh` (needs `claude` logged in; ~$0.02).
 W3. Migrate the work wiki on a branch (`/migrate`), read the verify report, merge.
-W4. Reflect: tick the home log's proposals, "apply the reflection"; then one scoped pass on the work
-    wiki; record time and accept rate.
+W4. **Dogfood reflect on the work wiki (owner's ask, 2026-12-04).** The home log is done (two
+    passes, 2026-12-04). The work wiki has many more analyses, so it is the better test of the three
+    lanes (V6, V6b): run `/reflect` there more than once, e.g. a default pass, then `--type analysis`.
+    Per pass record in this plan: scope size and time; applied / questions / proposals / holds counts;
+    edits reverted afterwards; any question or proposal the owner could not answer or did not
+    understand (the home passes found three such misses, V6b). Expect analyses to contradict each
+    other more often than home concepts did: that is the real `genuine-contradiction` case, so check
+    it routes to proposals in plain words. Fix the skill where it misroutes; add the case to section 49
+    or `evals/reflect-lanes.example.md`.
 W5. Guidebook and Obsidian vault: `wiki pointer` one guidebook page and one vault note; confirm the
     pointer page passes lint and the vault's own frontmatter is untouched (we never write there).
 W6. Antigravity (if allowed at work): install, `agy plugin validate` on the repo once G1 lands.

@@ -43,11 +43,14 @@ page at a time, scope capped at 6 (`--cap 6`), findings written to the log as yo
 one-word **confidence**: confirmed / reported / inferred / unconfirmed, the **evidence** (`evidence:
 <token>`: the URL, commit id, or file path and line the claim rests on, read this pass), and a **lane**.
 Every `contradiction` finding also
-carries a **classification**, exactly one of: `genuine-contradiction` (the pages disagree about the same
-fact at the same time) · `version-difference` (both were true, at different times; the world moved) ·
+carries a **classification**, exactly one of: `genuine-contradiction` (two wiki pages disagree about the
+same fact at the same time) · `version-difference` (both were true, at different times; the world moved) ·
 `scope-difference` (both true, over different populations/conditions) · `terminology-difference` (same
 fact, different words) · `unresolved-uncertainty` (not enough evidence to call it either way) — plus a
-one-line reason for the call.
+one-line reason for the call. **A page that disagrees with its own primary source is not a
+contradiction**: it is a correction, kind `stale-superseded`, and the source settles it (a wrong count
+against the source table, a wrong claim against the issue's timeline). `contradiction` is for two wiki
+pages that disagree, where no artifact read this pass settles which is right.
 
 **Lane: the first rule that matches wins.**
 1. **ask** — the claim is about present-tense state outside any file (test: could it be false tomorrow
@@ -86,15 +89,20 @@ broken. The body has these headings, in this order (omit an empty one):
 - `## Applied from sources` — one checkbox per apply-lane edit: page, current, proposed, why, and
   `evidence: <token>` on the item's line.
 - `## Questions for the owner` — at most 3 per pass, one per fact, each about the world, carrying the
-  wiki's claim and its date, e.g. "The wiki says the Circuit Tracks has been the rig's clock master since
+  wiki's claim and its date. Say what the thing is and when it happened, in words that need no wiki
+  context: the owner may not recognise a page's name or something an agent did on their behalf ("two
+  public posts announcing the SPD-SX kit tool, recorded as posted 2026-07-09 on r/edrums and VDrums", not
+  "the launch posts"). Always allow "I don't know what this is"; that answer is information too (the
+  record may be wrong). E.g. "The wiki says the Circuit Tracks has been the rig's clock master since
   2026-07-22 (rig page, last updated 2026-09-30). Still true? yes / no, it is now ___ / in flux / not
   sure". Below each, the pages that state the fact. More than 3: keep the rest for the next pass.
 - `## Proposals` — one checkbox per propose-lane edit, grouped by page. Group contradiction findings by
   **classification**: `genuine-contradiction` and `version-difference` get a normal edit-proposal checkbox
   each; `scope-difference`, `terminology-difference`, and `unresolved-uncertainty` are listed under their
   own sub-headings, unchecked and with no proposed edit, for the user to judge.
-- `## Checked, still holds` — one checkbox per holds page with its quote and `evidence: <token>`, plus
-  one batch checkbox ("record all of these as verified").
+- `## Checked, still holds` — one line per holds page with its quote and `evidence: <token>`. Holds
+  ride on the applied lane's "go" (the evidence check, not the owner, vouches for them); the owner is
+  never asked to tick them one by one.
 
 Check the evidence before writing anything further:
 ```bash
@@ -107,8 +115,11 @@ YYYY-MM-DD"). Nothing in the wiki has changed yet.
 
 ### A4. Report and ask
 In one message: the log's path; the **Applied from sources** edits as a short list (page, old → new,
-evidence); the **questions**, numbered; and the count of proposals and holds. Ask for one "go" for the
-applied lane (the user may strike items) and for answers to the questions. Then end the turn: write
+evidence) and the number of holds it will record; the **questions**, numbered; and each **proposal** in
+plain words: what is on the page now, what would change, and why it needs the owner (a rewrite of the
+page's conclusion, a retitle, two pages that disagree). Never present a proposal by its finding kind
+alone, and never as a list the owner must decode. Ask for one "go" for the applied lane and holds (the
+user may strike items) and for answers to the questions. Then end the turn: write
 nothing for the questions until they are answered. The wiki's Stop hook may commit and push at the end of
 a turn, so there is no window between writing and publishing: the "go" comes before the edits are written.
 
@@ -116,14 +127,14 @@ With a question tool (Claude Code's AskUserQuestion), put the questions in one c
 plain chat (Codex), number them in the final message. Non-interactive (`claude -p`, `codex exec`, a
 scheduled run): stop after A3; the questions wait in the log, and nothing is guessed.
 
-**Small pass (inline):** when the pass has at most 5 proposals (the holds batch counts as one; applied
-edits and questions do not count) and no `genuine-contradiction`, skip the log: show everything in chat
+**Small pass (inline):** when the pass has at most 5 proposals (applied edits, holds and questions do
+not count) and no `genuine-contradiction`, skip the log: show everything in chat
 and ask once. On the user's yes, apply as Phase B does. Larger passes and genuine contradictions keep the log.
 
 ## Phase B — APPLY
 When the user says go (applied lane), answers questions, or ticks proposals:
 1. Read the reflection log. Act on **Applied from sources** items the user did not strike, on answered
-   questions, and on **Proposals** and holds items checked `- [x]`. Run `reflect-log-check.py` again; a
+   questions, on **Proposals** checked `- [x]`, and on every holds line (they ride on the go). Run `reflect-log-check.py` again; a
    failing item is not applied.
 2. Commit the applied lane **on its own** ("Reflect YYYY-MM-DD: N source-settled edits"), with
    `wiki-commit`, and report its id and the undo: `git revert <id>`, or `git checkout <id>^ -- <page>`
@@ -140,9 +151,9 @@ When the user says go (applied lane), answers questions, or ticks proposals:
    entry. Other pages that stated the fact point to the home page instead of repeating it, so the fact
    cannot go stale in several places. "In flux" is an answer: say so on the home page and set OKF
    `stale_after:` on it for a near re-check. An answer is not a review of the page: never `--by human:`.
-5. For each checked **holds** item (or all of them, when the batch box is checked): record
-   `wiki-fm set <page> verified=now`. The actor stays the process (`okf.actor`): ticking a box is
-   not a person reviewing the page, so never `--by human:`. A page with a passed `stale_after:` is
+5. For each **holds** line that passed the evidence check: record `wiki-fm set <page> verified=now`.
+   The actor stays the process (`okf.actor`): the "go" is not a person reviewing the page, so never
+   `--by human:`. A page with a passed `stale_after:` is
    not cleared by this; propose a new date or its removal as an edit instead.
 6. For an extension's finding kind, apply it as that extension's `AGENTS.md` section says.
 7. Mark each applied item `- [x] APPLIED`, and each answered question with its answer.

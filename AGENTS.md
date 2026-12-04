@@ -52,6 +52,10 @@ machine-specific paths. This applies to code, comments, examples, fixtures, docu
 The maintainer dogfoods this repository through live skill links. Improvements found in daily use should
 be made here, kept generic, and verified before commit.
 
+Open work and its status live in `docs/plans/hardening-2026-12.md`. Read it at the start of a session on
+another machine: its W items are the checks that machine owes, including dogfooding `reflect` on a larger
+wiki and recording each pass there.
+
 1. Read the relevant skill and deterministic scripts before changing behavior.
 2. Run `bash tests/run.sh` (all sections in parallel; `bash tests/run.sh <substr>` runs only
    matching sections, `--list` lists them). Add assertions for new behavior to the matching

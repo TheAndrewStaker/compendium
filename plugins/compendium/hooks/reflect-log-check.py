@@ -67,7 +67,8 @@ def main():
         if h:
             section = h.group(1).lower()
             continue
-        if not section.startswith(CHECKED) or not re.match(r"^\s*- \[[ xX]\]", ln):
+        # every list item in a checked section: applied edits are checkboxes, holds are plain lines
+        if not section.startswith(CHECKED) or not re.match(r"^\s*- ", ln):
             continue
         if re.search(r"record all of these", ln, re.I):    # the batch box carries no claim
             continue

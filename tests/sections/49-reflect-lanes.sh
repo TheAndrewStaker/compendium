@@ -48,6 +48,8 @@ assert "a holds item with no evidence fails" "1" "$rc"
 assert_contains "naming the gap" "no \`evidence:\`" "$out"
 log '# Reflection' '## Checked, still holds' '- [ ] concepts/c.md evidence: STATE.md'
 assert "a root landmark page is not evidence either" "1" "$($CHK "$L" "$LW" >/dev/null; echo $?)"
+log '# Reflection' '## Checked, still holds' '- concepts/c.md "claim" evidence: concepts/other.md'
+assert "a plain holds line (no checkbox) is checked too" "1" "$($CHK "$L" "$LW" >/dev/null; echo $?)"
 
 echo "--- the applied lane is one commit; reverting it restores the tree byte for byte ---"
 printf -- '---\ntype: concept\ntitle: C\ndescription: A test page.\n---\nOld claim.\n' > "$LW/concepts/c.md"
@@ -70,7 +72,12 @@ assert_contains "at most 3 questions" "at most 3 per pass" "$R"
 assert_contains "the evidence check runs before commit" "reflect-log-check.py" "$R"
 assert_contains "the go comes before the edits (Stop hook pushes)" "the \"go\" comes before the edits are written" "$R"
 assert_contains "the applied lane is its own commit, with the undo" "git revert <id>" "$R"
+assert_contains "a page vs its own source is a correction, not a contradiction" "disagrees with its own primary source" "$R"
 assert_contains "an answer lands on one home page" "An answer lands on the fact's home page only" "$R"
 assert_contains "non-interactive runs never guess" "nothing is guessed" "$R"
+assert_contains "holds ride on the go, never ticked one by one" "never asked to tick them one by one" "$R"
+assert_contains "a question says what the thing is and when" "Say what the thing is and when it happened" "$R"
+assert_contains "\"I don't know what this is\" is an answer" "I don't know what this is" "$R"
+assert_contains "proposals in plain words, never by kind alone" "Never present a proposal by its finding kind" "$R"
 
 finish
