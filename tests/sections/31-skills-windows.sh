@@ -29,6 +29,8 @@ assert_contains "wrap reports uncommitted pages it did not write" "status --porc
   "$(cat "$CORE/skills/wrap/SKILL.md")"
 assert_contains "wrap is offered when the user signals the session is ending" "signals the session is ending" \
   "$(cat "$CORE/skills/wrap/SKILL.md")"
+assert_contains "wrap looks before it files" "Look before you file" "$(cat "$CORE/skills/wrap/SKILL.md")"
+assert_contains "and never overwrites a dated record" "Never overwrite a dated record" "$(cat "$CORE/skills/wrap/SKILL.md")"
 assert_contains "the contract says to file findings as you go" "File durable findings as pages as you go" \
   "$(cat "$CORE/templates/tree/AGENTS.md")"
 assert_contains "and names wrap as the end-of-session sweep" "if the user signals they are finishing" \

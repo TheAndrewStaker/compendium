@@ -106,10 +106,35 @@ setrun run crash.py
 out=$(bash "$H/lint.sh" "$XW" 2>&1); rc=$?
 assert "a check that ends without its summary line fails closed" "2" "$rc"
 assert_contains "and says so" "EXT-CRASH demo" "$out"
+assert_contains "and names the way out" "remove \"demo\" from \"extensions\" in wiki.config.json" "$out"
 cp "$M.good" "$M"; setrun run nowhere.py
 out=$(bash "$H/lint.sh" "$XW" 2>&1); rc=$?
 assert "a missing check script fails closed" "2" "$rc"
 assert_contains "naming it" "EXT-MISSING demo" "$out"
+assert_contains "and the way out" "remove \"demo\" from \"extensions\"" "$out"
+
+echo "--- time limits: a hung step (and its grandchild) is stopped ---"
+cp "$M.good" "$M"
+t0=$(date +%s)
+out=$(DEMO_HANG=check WIKI_EXT_TIMEOUT=1 bash "$H/lint.sh" "$XW" 2>&1); rc=$?
+t1=$(date +%s)
+assert "a check past its limit fails closed" "2" "$rc"
+assert_contains "with EXT-TIMEOUT" "EXT-TIMEOUT demo: check step 1 ran past 1s" "$out"
+assert "and the gate does not wait for the hung tree (< 15 s)" "yes" "$([ $((t1 - t0)) -lt 15 ] && echo yes || echo no)"
+t0=$(date +%s)
+out=$(printf '{"hook_event_name":"Stop"}' | DEMO_HANG=stop WIKI_EXT_TIMEOUT=1 python3 "$H/ext.py" run stop "$XW" 2>&1); rc=$?
+t1=$(date +%s)
+assert "a stop step past its limit does not fail the hook" "0" "$rc"
+assert_contains "it is dropped with a warning" "EXT-TIMEOUT demo: stop step 1" "$out"
+assert "promptly (< 15 s)" "yes" "$([ $((t1 - t0)) -lt 15 ] && echo yes || echo no)"
+out=$(DEMO_HANG=generate WIKI_EXT_TIMEOUT=1 python3 "$H/ext.py" run pre-commit-generate "$XW" 2>&1); rc=$?
+assert "a generate step past its limit is skipped" "0" "$rc"
+assert_contains "with a warning" "EXT-TIMEOUT demo: pre-commit-generate step 1" "$out"
+python3 - "$H" <<'PY'
+import sys; sys.path.insert(0, sys.argv[1]); import ext
+assert ext.LIMITS == {"pre-commit-generate": 10, "check": 10, "session-context": 2, "stop": 2}, ext.LIMITS
+PY
+assert "the default limits are 10 s in the gate, 2 s per turn" "0" "$?"
 for api in 2 '"1"' true; do
   cp "$M.good" "$M"; setrun api "$api"
   out=$(bash "$H/lint.sh" "$XW" 2>&1); rc=$?

@@ -15,8 +15,8 @@ Contract (tests/sections/13, 20, 23, 24, 27, 28, 37, 42):
 - Extension stop steps (hooks/ext.py) report once per stop chain, after the commit: Stop
   additionalContext on a clean exit, or appended to an exit-2 block.
 - auto_push: push only when HEAD is ahead of its upstream; failure is a breadcrumb only.
-- SessionEnd runs under a short harness budget (1.5 s by default; a plugin's timeout does not
-  raise it). It logs start/end to <git-dir>/compendium/session-end.log, and when the tree is
+- SessionEnd runs under a short harness budget (Claude Code: 1.5 s, raised by the hook's own
+  timeout up to 60 s; Codex: 1 s, at most 3 s; Gemini does not wait). It logs start/end to <git-dir>/compendium/session-end.log, and when the tree is
   dirty it hands the commit to a detached worker and returns.
 """
 import io

@@ -25,7 +25,11 @@ Phases, in core's order:
   session-context      session start, read-only. stdin = hook payload; stdout = text or JSON
                        {"context","warn"}.
   stop                 once per stop chain, before auto-commit. stdin = hook payload; stdout =
-                       JSON {"context","warn","block"}. Be quick; start slow work detached.
+                       JSON {"context","warn","block"}.
+Time limits per step: 10 s for pre-commit-generate and check, 2 s for session-context and stop
+(LIMITS). A step past its limit is stopped with its process tree: a check fails closed, any other
+step is skipped with a warning. Slower work: start it detached and own its queuing.
+Every failure names the way out: fix the extension, or unlist it.
 Anything else (a git post-commit hook, a CLI, validation before a write) is the extension's own.
 An extension gates its own features: in its scripts, or by leaving the step out of ext.json.
 
@@ -46,6 +50,10 @@ import wikilib  # noqa: E402
 API = 1
 PHASES = ("pre-commit-generate", "check", "session-context", "stop")
 JSON_PHASES = ("session-context", "stop")
+# Seconds per step. The gate phases run inside git commit (no limit of its own) and the Stop hook;
+# the per-turn phases share the harness's turn budget (30 s is the smallest among supported
+# harnesses). Measured steps take <= 0.3 s. A check past its limit fails closed.
+LIMITS = {"pre-commit-generate": 10, "check": 10, "session-context": 2, "stop": 2}
 SUMMARY_RE = re.compile(r"^EXT (\S+) fail=(\d+) warn=(\d+)((?: [\w.-]+=\d+)*)\s*$")
 
 
@@ -56,6 +64,40 @@ def _config_get(cfg, dotted):
             return ""
         cur = cur.get(part)
     return "" if cur is None or isinstance(cur, (dict, list)) else str(cur)
+
+
+def off_hint(name, man=None):
+    """How to turn an extension off: every gate failure names the way out."""
+    keys = (man or {}).get("enabled_by") or []
+    if keys:
+        return f"to turn it off, unset {', '.join(keys)} in wiki.config.json"
+    return f"to turn it off, remove \"{name}\" from \"extensions\" in wiki.config.json"
+
+
+def run_step(cmd, kb, env, payload, limit):
+    """(returncode, stdout, stderr, timed_out). A step past its limit is killed with its whole
+    process tree, so a grandchild holding the pipes cannot keep the hook waiting."""
+    kw = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" \
+        else {"start_new_session": True}
+    p = subprocess.Popen(cmd, cwd=kb, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                         stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", **kw)
+    try:
+        out, err = p.communicate(payload, timeout=limit)
+        return p.returncode, out, err, False
+    except subprocess.TimeoutExpired:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
+        else:
+            import signal
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except OSError:
+                p.kill()
+        try:
+            out, err = p.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            out, err = "", ""
+        return None, out or "", err or "", True
 
 
 def discover(kb, cfg):
@@ -75,7 +117,8 @@ def discover(kb, cfg):
         except (OSError, ValueError) as e:
             if name in listed:
                 out.append((name, d, None, f"EXT-MISSING {name}: listed in wiki.config.json "
-                            f"\"extensions\" but its ext.json is missing or unreadable ({e})"))
+                            f"\"extensions\" but its ext.json is missing or unreadable ({e}); "
+                            f"reinstall it, or {off_hint(name)}"))
             continue
         if name not in listed:      # a built-in runs only when its config key is set
             keys = man.get("enabled_by") or []
@@ -84,7 +127,7 @@ def discover(kb, cfg):
         problem = None
         if man.get("api") != API or isinstance(man.get("api"), bool):
             problem = (f"EXT-API {name}: declares api {man.get('api')!r}; this core runs api "
-                       f"{API}. Update the extension, or remove \"{name}\" from \"extensions\"")
+                       f"{API}. Update the extension, or {off_hint(name, man)}")
         out.append((name, d, man, problem))
     return out
 
@@ -157,10 +200,16 @@ def run_phase(phase, kb, repo=""):
         for i, step in enumerate(steps):
             cmd, err = command(step, d, kb, cfg)
             if err:
-                problem(f"EXT-MISSING {name}: {phase} step {i + 1}: {err}")
+                problem(f"EXT-MISSING {name}: {phase} step {i + 1}: {err}; {off_hint(name, man)}")
                 continue
-            r = subprocess.run(cmd, cwd=kb, env=env, capture_output=True, text=True,
-                               encoding="utf-8", errors="replace", input=payload)
+            limit = float(os.environ.get("WIKI_EXT_TIMEOUT") or LIMITS[phase])
+            code, out, errout, timed_out = run_step(cmd, kb, env, payload, limit)
+            if timed_out:
+                verdict = "failing closed" if phase == "check" else "skipped"
+                problem(f"EXT-TIMEOUT {name}: {phase} step {i + 1} ran past {limit:g}s and was "
+                        f"stopped; {verdict}. Start slow work detached; {off_hint(name, man)}")
+                continue
+            r = subprocess.CompletedProcess(cmd, code, out, errout)
             if phase == "pre-commit-generate":
                 sys.stderr.write(r.stdout + r.stderr)
                 for o in step.get("outputs") or []:
@@ -175,7 +224,8 @@ def run_phase(phase, kb, repo=""):
                 if m is None or m.group(1) != name:
                     print(f"  EXT-CRASH {name}: check step {i + 1} ended without its "
                           f"'EXT {name} fail=<n> warn=<n>' line (exit {r.returncode}); "
-                          f"failing closed", file=sys.stderr)
+                          f"failing closed. Update the extension, or {off_hint(name, man)}",
+                          file=sys.stderr)
                     if r.stderr.strip():
                         print(r.stderr.rstrip(), file=sys.stderr)
                     rc = 2

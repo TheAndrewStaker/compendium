@@ -60,7 +60,10 @@ codex plugin marketplace add TheAndrewStaker/compendium
 codex plugin add compendium@compendium
 ```
 
-Codex has no session hooks, so there only the git pre-commit gate and CLI-driven steps run.
+In Codex the git pre-commit gate and the skills work. Codex also runs this plugin's
+`hooks/hooks.json` once you trust it in `/hooks` (and again after each update), but the Stop and
+SessionEnd hook stands aside there for now, so wiki changes are committed by `wiki-commit` and the
+gate, not after every turn.
 
 Update with `codex plugin marketplace upgrade compendium`, then restart Codex so it rebuilds the skill
 catalog.

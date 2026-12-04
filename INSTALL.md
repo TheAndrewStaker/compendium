@@ -41,7 +41,8 @@ Codex plugins have no settings, so the wiki path comes from the shell. With thei
 `${ZDOTDIR:-$HOME}/.zshenv`; for bash, `~/.bash_profile`), once, without changing anything else in the file.
 
 Check: `codex plugin list` shows `compendium@compendium` as installed and
-enabled. In Codex only the git pre-commit gate and CLI-driven steps run; there are no session hooks.
+enabled. In Codex the git pre-commit gate and the skills work; the plugin's session hooks run
+once trusted in `/hooks`, but per-turn auto-commit stands aside there for now.
 
 ## 4. Hand over
 
