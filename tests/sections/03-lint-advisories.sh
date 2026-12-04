@@ -156,4 +156,14 @@ assert_contains "alias-vs-title collision flagged" 'COLLISION "Gizmo Framework"'
 assert "fenced supersede example is not a superseded page" "0" "$(printf '%s\n' "$core" | grep -c 'STALE-POINTER notes/docsup-linker.md')"
 git -C "$W" rm -qf concepts/gizmo.md concepts/gizmo2.md notes/gizmo-note.md notes/docsup.md notes/docsup-linker.md >/dev/null 2>&1
 
+echo "--- a manual lint names the pages it could not see yet (untracked) ---"
+printf -- '---\ntype: concept\ntitle: Fresh: colon\n---\nNew.\n' > "$W/concepts/fresh.md"
+out=$(bash "$H/lint.sh" "$W" 2>&1); rc=$?
+assert "an untracked page does not fail the manual lint" "0" "$rc"
+assert_contains "but it is named, not hidden under OK" "NOT-YET-CHECKED concepts/fresh.md" "$out"
+assert_contains "and the verdict says so" "new page(s) not checked until staged" "$out"
+out=$(WIKI_CHECK_INDEX=1 bash "$H/lint.sh" "$W" 2>&1)
+assert "the commit gate does not print it" "0" "$(printf '%s\n' "$out" | grep -c NOT-YET-CHECKED)"
+rm -f "$W/concepts/fresh.md"
+
 finish

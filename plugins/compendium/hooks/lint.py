@@ -357,6 +357,16 @@ def main(argv):
     if whys:
         print(f"{R}FAIL{Z} ({'; '.join(whys)})")
         return rc
+    # Every check reads tracked files, so a page written this turn is invisible to a manual lint
+    # until wiki-commit stages it: say so rather than let "OK" cover it (a new page's bad YAML
+    # first showed at the commit, 2026-12-04). Not at the gate: there it is staged and checked.
+    new = [] if os.environ.get("WIKI_CHECK_INDEX") == "1" else untracked_pages(kb)
+    if new:
+        print("\n".join(f"  NOT-YET-CHECKED {p} (untracked; wiki-commit checks it when it stages it)"
+                        for p in new))
+        print(f"{G}OK{Z} (hard checks clean on tracked pages; {len(new)} new page(s) not checked "
+              f"until staged)")
+        return 0
     print(f"{G}OK{Z} (hard checks clean; warnings advisory)")
     return 0
 
@@ -417,6 +427,20 @@ def large_files(kb):
         if mb > limit:
             found.append((rel, mb))
     return found, limit
+
+
+def untracked_pages(kb):
+    """Untracked, not-ignored .md files under the content dirs: pages written but not yet staged."""
+    dirs = wikilib.load_config(kb).get("content_dirs") or []
+    if not dirs or not isinstance(dirs, list):
+        return []
+    r = subprocess.run(["git", "-C", kb, "rev-parse", "--git-dir"], capture_output=True)
+    if r.returncode != 0:
+        return []
+    out = subprocess.run(["git", "ls-files", "-z", "--others", "--exclude-standard", "--", *dirs],
+                         cwd=kb, capture_output=True, text=True, encoding="utf-8",
+                         errors="replace").stdout
+    return sorted(f for f in out.split("\0") if f.endswith(".md"))
 
 
 def ignored_pages(kb, cfg):
