@@ -3,7 +3,7 @@
 that nothing was lost.
 
     wiki-migrate check  WIKI   read-only: engine era, pages, legacy fields, unparseable YAML,
-                               work-tracking use, and what `apply` will do (prints counts and
+                               the extensions it lists, and what `apply` will do (prints counts and
                                labels only: no titles, paths of pages, or page text)
     wiki-migrate start  WIKI [--worktree [DIR]]
                                on a clean tree: create branch migrate/<date>, record the base
@@ -199,15 +199,6 @@ def engine_era(kb):
     return "current", f"VENDOR.manifest {ver}"
 
 
-def extensions_needed(kb):
-    """[(name, fix)] for features moved out of core that this wiki uses but does not run yet:
-    ext.py's transition table decides (core never names an add-on itself)."""
-    spec = importlib.util.spec_from_file_location("wiki_ext", os.path.join(HOOKS, "ext.py"))
-    ext = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(ext)
-    return ext.legacy_unregistered(kb, wikilib.load_config(kb))
-
-
 def yaml_failures(kb, files):
     try:
         import yaml  # noqa: F401
@@ -236,18 +227,16 @@ def cmd_check(kb):
             legacy[k] += bool(re.search(rf"^{k}:", fm, re.M))
         t = (re.search(r"^type:\s*(\S+)", fm, re.M) or [None, "(none)"])[1]
         types[t] = types.get(t, 0) + 1
-    needed = extensions_needed(kb)
+    exts = wikilib.load_config(kb).get("extensions") or []
     bad = yaml_failures(kb, files)
     dirty = sh("git", "status", "--porcelain", cwd=kb).stdout.strip()
     print(f"engine: era {era} ({what})")
     print(f"pages: {len(files)}  types: {json.dumps(dict(sorted(types.items(), key=lambda x: -x[1])))}")
     print("legacy fields (pages): " + ", ".join(f"{k}={v}" for k, v in legacy.items()))
     print("frontmatter a YAML parser rejects: " + ("? (PyYAML not installed)" if bad is None else str(bad)))
-    print("extensions used but not set up: " + ("; ".join(f"{n} ({fix})" for n, fix in needed) or "none"))
+    print("extensions listed: " + (", ".join(map(str, exts)) if isinstance(exts, list) and exts else "none"))
     print(f"working tree: {'clean' if not dirty else 'has uncommitted changes: commit them first'}")
     steps = ["wiki-migrate start", "wiki-migrate apply"]
-    for n, _ in needed:
-        steps.insert(1, f"set up {n} (see above)")
     steps.append("wiki-migrate verify, then read the report and merge the branch")
     print("plan: " + " -> ".join(steps))
     if bad:
@@ -367,8 +356,8 @@ def cmd_apply(kb):
     # commit, and a dropped branch would lose it.
     stopped = read_marker(kb, base, br)
     if dirty(kb) and not stopped:
-        print("wiki-migrate: this checkout has changes apply did not make. If the work-tracking "
-              "setup was refused by the gate, fix what it named and run its --finish again; "
+        print("wiki-migrate: this checkout has changes apply did not make. If an add-on's "
+              "setup was refused by the gate, fix what it named and finish that setup; "
               "otherwise another session or a hand edit made them: commit or stash them first. "
               "apply commits only its own work.", file=sys.stderr)
         return 1

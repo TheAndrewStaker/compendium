@@ -11,15 +11,9 @@ the export is checked by OKF's own validator (0 errors). What compendium adds is
 that run on every commit, not only when you ask, so the wiki stays linked, cited and current. Markdown + YAML frontmatter, a deterministic lint gate, agentic lexical search, and
 skills for setup / migrate / ingest / query / reflect / wrap.
 
-One marketplace, two plugins:
-
-- **`compendium`**: the wiki itself, with all the hooks.
-- **`compendium-worktrack`** (optional add-on): work tracking on top of the wiki. It covers
-  initiatives with a validated schema, a generated board in `STATE.md`, an owner queue, a
-  journal, a log guard and the `brief` skill. It registers no hooks of its own: core runs it as an
-  extension, so a wiki without it runs none of its code. Until one release after 0.2, core's
-  migration check still looks at `initiatives/`, `journal/` and `open-asks/` at each Stop for
-  signs of the old built-in version (`extensions_declined` turns it off).
+One plugin, **`compendium`**: the wiki itself, with all the hooks. Optional layers plug in
+as extensions (see Configuration); none ships here, and a wiki that enables none runs no
+extension code.
 
 The model-neutral entry point is `bin/wiki`: `status`, `query`, `health`, `eval`, `lint` (`--fix`), `fm`, `stage`, `pointer`, and
 `okf` expose the deterministic substrate without requiring either agent harness.
@@ -53,7 +47,6 @@ On Windows, install Git for Windows and Python 3.8+, and use Git Bash.
 ```
 /plugin marketplace add TheAndrewStaker/compendium
 /plugin install compendium@compendium
-/plugin install compendium-worktrack@compendium     # optional: work tracking
 ```
 
 Update with `/plugin marketplace update compendium`. Auto-update is off by default for third-party
@@ -65,7 +58,6 @@ manifests carry no `version`, so every commit is an update.
 ```
 codex plugin marketplace add TheAndrewStaker/compendium
 codex plugin add compendium@compendium
-codex plugin add compendium-worktrack@compendium      # optional: work tracking
 ```
 
 Codex has no session hooks, so there only the git pre-commit gate and CLI-driven steps run.
@@ -95,10 +87,6 @@ marketplace add`.
 4. **Ask later.** A new session consults the wiki before answering and cites the page it used.
 5. **The gate keeps it connected.** A page nothing links to is held back from the commit; the next session
    is told which page and links it from its folder's `index.md`.
-6. **Track work (optional).** With the add-on installed, say "set up work tracking". The
-   `worktrack-setup` skill registers the extension in the wiki and adds `initiatives/`,
-   `open-asks/`, the board and a work-tracking section to the wiki's `AGENTS.md`. Then say "brief me
-   on X" at the start of a session.
 
 ### Quick start (Codex)
 
@@ -127,10 +115,10 @@ Pages are OKF v0.3 natively, a superset at the MUST level: Markdown + YAML front
 ## What it does (the lifecycle)
 
 1. **Set up** — the `wiki-setup` skill scaffolds a wiki from `templates/` (type-dir tree, `KNOWLEDGE.md` schema/index, `STATE.md`, allowlist `.gitignore`, `wiki.config.json`), installs the wiki's **own copies** of the lint scripts into `<wiki>/hooks/` (a bare clone lints without the plugin), asks fixed questions in one form: the location, your name, which tools should know about the wiki (Claude Code's `CLAUDE.md` gets one line pointing at the wiki's `AGENTS.md` contract; Codex and Obsidian are optional), and whether to back it up to a private git address you give (default: this computer only). Git with the pre-commit gate (`core.hooksPath hooks`) is always set up and commits stay local; nothing is pushed unless you add a remote and turn on `auto_push`. Everything else gets a stated default (topology `single-wiki`; ask for `hub-and-spokes` if team docs live in team repos). Consent-first: every mutation of pre-existing state is asked first.
-2. **Upgrade an existing wiki** — the `migrate` skill (`bin/wiki-migrate`) brings a wiki on any earlier engine, back to the first July 2026 layout, up to this one on a `migrate/<date>` branch: `check` (read-only, counts only), `start`, the work-tracking setup when the wiki uses it, `apply` (engine refresh, then OKF field names, each committed through the gate), and `verify`, which compares the base with the result (page text identical apart from line endings and repointed engine links, every frontmatter key and value kept, other files kept, no lint counter rising, the commit gate, the OKF export, lint time) and writes a PASS/FAIL report. The owner merges. Tested from five engine eras (section 41).
+2. **Upgrade an existing wiki** — the `migrate` skill (`bin/wiki-migrate`) brings a wiki on any earlier engine, back to the first July 2026 layout, up to this one on a `migrate/<date>` branch: `check` (read-only, counts only), `start`, `apply` (engine refresh, then OKF field names, each committed through the gate), and `verify`, which compares the base with the result (page text identical apart from line endings and repointed engine links, every frontmatter key and value kept, other files kept, no lint counter rising, the commit gate, the OKF export, lint time) and writes a PASS/FAIL report. The owner merges. Tested from five engine eras (section 41).
 3. **Migrate existing docs** — the `wiki-init` skill populates the wiki from a doc pile via a multi-agent Workflow: deterministic scan → classification manifest with a **mandatory human approval gate** → fan-out drafting onto a **git review branch** → dedupe/cross-link/lint fan-in → user merges to apply. Create-only and reversible; also covers adopt (coworker's existing config dir) and clone (wiki exists elsewhere) entry paths.
 3. **Run the daily loop** —
-   - **SessionStart**: `hooks/session-status.sh` states the wiki root and injects health warnings, what enabled extensions contribute (with work tracking: the generated board and a resume block for each initiative bound to the session's repository) and per-org `status.d/*.sh` drop-ins into every session. A `reflect_nudge_days` config key can also warn when reflect hasn't run recently, and a lint-history delta line lists which advisory counters changed since the last run.
+   - **SessionStart**: `hooks/session-status.sh` states the wiki root and injects health warnings, what enabled extensions contribute, and per-org `status.d/*.sh` drop-ins into every session. A `reflect_nudge_days` config key can also warn when reflect hasn't run recently, and a lint-history delta line lists which advisory counters changed since the last run.
    - **Query**: the `query` skill (index-first, link-walk, answer with citations, file the answer back) on top of `bin/wiki-query` lexical search, which down-ranks superseded and archived pages (`superseded_downrank` in `wiki.config.json`) so a stale page can't outscore the page that replaced it.
    - **Ingest**: `ingest-source` (articles/PDFs/books) and `meeting-notes` (a transcript you bring, such as a Teams or Zoom `.vtt`; the plugin does not transcribe) treat all acquired text as untrusted data, copy immutable bytes into `sources/` (committed, so citations survive a clone; a file over `large_file_mb`, default 25 MB, is moved instead into the gitignored `sources-media/` and only its text is committed), record SHA-256 provenance in `.compendium/ingest-ledger.jsonl`, write cross-linked synthesis pages, and require one explicit ADD/UPDATE/DELETE/NOOP operation per page touched.
    - **Reflect**: scoped, reversible staleness/contradiction pass — proposals to a dated log, applied only after user confirmation. `hooks/reflect-scope.py` bounds each pass; `hooks/stale-source.py` flags pages whose `synthesized_from:` source changed (`--due` lists every page whose source's last commit is newer than the page's `reviewed:`/`timestamp:`, with no cursor, so a flag clears only when a re-verification is recorded; session start and `wrap` surface it, and reflect's scope includes it); each contradiction finding carries a classification (`genuine-contradiction`, `version-difference`, `scope-difference`, `terminology-difference`, or `unresolved-uncertainty`), and only the first two produce an edit proposal by default.
@@ -144,10 +132,7 @@ Pages are OKF v0.3 natively, a superset at the MUST level: Markdown + YAML front
 
 ## What's here
 
-Core lives in `plugins/compendium/`; the paths below are relative to it. The add-on lives in
-`plugins/compendium-worktrack/`: its `ext/worktrack/` payload (board, initiative gate and
-validator, queue expiry, journal, log guard), `bin/worktrack` (setup, status, caps), the
-`worktrack-setup` and `brief` skills, and the templates for its sections.
+The plugin lives in `plugins/compendium/`; the paths below are relative to it.
 
 - `hooks/` — the deterministic engine: `lint.sh` → `lint.py` (one interpreter running `lint-core.py`, `graph-check.py`, `missed-links.py`, `wanted-pages.py`, `vocab-check.py` for an optional `types:` vocabulary and newly added free-text citations), `stage-source.py`, `stale-source.py`, `reflect-scope.py`, `rewrite-links.py`, and lifecycle hooks `session-status.sh` / `auto-commit.sh` / `pre-commit`. All read per-wiki settings from `wiki.config.json` via `wikilib.py`; no host-specific assumptions.
 - `bin/wiki-query` — deterministic BM25 lexical search (no model, no network): `wiki-query [--type T] [--tag T] [--path DIR] [--since DATE] [--neighbors] [--limit N] [--detail | --json] TERMS`, one ranked row per hit by default; `--detail` adds each hit's best line, heading and the fields that matched; words are stemmed (Porter2, stdlib only); `--backlinks PAGE` lists the pages linking to a page (relative links and `[[wikilinks]]`, outside code); `bin/wiki-eval` scores it against labelled questions (`tests/search-eval`); `--catalog` to (re)write `catalog.tsv`, `--health` for a deterministic index-size recall tripwire. **Indexes git-tracked pages only** (`git ls-files`; `sources/` excluded) — a page is findable once committed, which the auto-commit hook does each turn; in a wiki that is not a git repo, search returns nothing.
@@ -161,10 +146,10 @@ validator, queue expiry, journal, log guard), `bin/worktrack` (setup, status, ca
 
 Three seams, each matched to its consumer:
 
-- **Per-machine (paths):** the plugin's `userConfig.WIKI_ROOT` (defaults to `~/wiki`); scripts also honor `$WIKI_ROOT` and an explicit argv path. `wiki.config.json` may add `plugin_root` (a plugin checkout, for the two-way vendor check) and `repos_root` (where the repositories named in an initiative's `repos:` are checked out, for `brief`).
-- **Per-user, content-coupled:** `wiki.config.json` at the wiki root (content dirs, orphan exemptions, missed-link stoplist, thresholds, `advisory_budgets` including the per-commit `missed_links_added`, `okf` export identities, and `extensions`) — versioned with the content. The work-tracking add-on reads its own settings (`initiative_schema` with `required_at_status` and `active_max`, `log_guard`, `aims`), either at the top level or under a `"worktrack"` block.
+- **Per-machine (paths):** the plugin's `userConfig.WIKI_ROOT` (defaults to `~/wiki`); scripts also honor `$WIKI_ROOT` and an explicit argv path. `wiki.config.json` may add `plugin_root` (a plugin checkout, for the two-way vendor check) and `repos_root` (where your repositories are checked out, for extensions that read them).
+- **Per-user, content-coupled:** `wiki.config.json` at the wiki root (content dirs, orphan exemptions, missed-link stoplist, thresholds, `advisory_budgets` including the per-commit `missed_links_added`, `okf` export identities, and `extensions`) — versioned with the content.
 - **Per-org:** drop-in extension dirs (`status.d/*.sh` for session-start context injection); nothing host-specific in core.
-- **Extensions:** optional layers (work tracking, signals, your own) register an `ext.json` and run through `hooks/ext.py` at fixed phases of the commit, Stop and session-start lifecycle, plus `fm-validate` inside `wiki-fm set`, in an order core controls. A wiki-resident extension lives in `.wiki/ext/<name>/` and is enabled by listing it under `"extensions"` in `wiki.config.json`; it reaches core's library only through `wikilib.STABLE_API`. See `AGENTS.md` for the boundary rule.
+- **Extensions:** an optional layer (the built-in `signals`, or your own) registers an `ext.json` and runs through `hooks/ext.py` at four points core controls: `pre-commit-generate` and `check` inside the commit gate, `session-context` at session start, `stop` once per turn. A wiki-resident extension lives in `.wiki/ext/<name>/` and is enabled by listing it under `"extensions"` in `wiki.config.json`; it reaches core's library only through `wikilib.STABLE_API`. With nothing enabled, no extension process starts (tested). The contract is the docstring of `hooks/ext.py`; see `AGENTS.md` for the boundary rule.
 
 ## One wiki or many? (topology)
 
@@ -185,7 +170,7 @@ The core loop (setup → migrate → ingest/query/reflect/wrap, lint gate, auto-
 
 ```sh
 bash tests/run.sh           # golden assertions; must end PASS=n FAIL=0
-claude plugin validate .    # marketplace check (and plugins/compendium, plugins/compendium-worktrack)
+claude plugin validate .    # marketplace check (and plugins/compendium)
 bash tests/install-smoke.sh # install as a user would (needs the claude CLI; isolated config dir)
 bash tests/new-user.sh      # walk the quick start with live sessions (needs a login; spends tokens)
 ```

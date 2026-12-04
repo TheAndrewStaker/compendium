@@ -1,8 +1,7 @@
 # compendium — contributor guide (for AI agents and humans)
 
 This is a generic, open-source-bound, dual-harness agent plugin: a compounding knowledge wiki based on
-the Karpathy LLM-Wiki pattern and Google OKF. It ships as two plugins from one marketplace, `compendium`
-(core) and `compendium-worktrack` (the work-tracking add-on). Docs name the repository
+the Karpathy LLM-Wiki pattern and Google OKF. It ships as one plugin, `compendium`. Docs name the repository
 `TheAndrewStaker/compendium`; the owner renames it from `llm-wiki-plugin` at the 0.2 merge (GitHub
 redirects the old URL).
 
@@ -29,27 +28,9 @@ What that means in practice, and what to protect:
   engine links; every frontmatter key and value kept; other files kept; no lint counter rises). A change that would make an existing wiki fail that is a breaking change.
 - **No agent required in the loop.** Everything deterministic runs from a shell or CI.
 
-**The work-tracking add-on applies the same idea to work: work state is data, checked like pages.**
-Most agent work tracking lives in chat history and is lost when the session ends; here it lives in
-the wiki and survives sessions, agents and machines.
-
-- **An initiative is an outcome you own** whose end state spans sessions and carries state (a next
-  step, a wait, a verification). Research is an `analysis` linked from it; a one-session fix is a
-  journal line. Its state is frontmatter (`assignment_status`, `next`, `waiting_on`, `priority`),
-  validated at commit like any other gate, and changed with `wiki-fm`, which refuses what the gate
-  would reject.
-- **Derived views are generated, never hand-edited:** the `STATE.md` board ranks initiatives from
-  their frontmatter, so it cannot disagree with them.
-- **The owner decides; agents record.** Priority changes only on the owner's explicit statement,
-  dated; the owner queue holds what needs the owner and expires what no longer does, visibly and
-  reversibly.
-- **Work must leave a trace.** The log guard notices a session that committed elsewhere without
-  writing anything to the wiki; `brief` starts a session from recorded facts plus a read-only check
-  of what changed on its own.
-- **Optional and hookless.** Core runs it as an extension; a wiki without it runs none of its code.
-  Core names it only in transition data (`hooks/ext.py` LEGACY, `bin/wiki-fm` MOVED), removed one
-  release after 0.2; until then that check reads `initiatives/`, `journal/` and `open-asks/` at
-  each Stop in a wiki that has not declined it.
+**Core stands alone.** Optional layers are extensions that a wiki opts into; with none enabled,
+none of their code runs and no process is started for them (a test checks). Work tracking was
+one; it now lives in its own repository and is not part of this product.
 
 Claims in docs and talks must be ones the tests show. Use "checked by OKF's own validator: 0 errors",
 not "superset of OKF at the MUST level" (any Markdown file with `type:` qualifies) or "we only add
@@ -95,24 +76,23 @@ be made here, kept generic, and verified before commit.
 
 ## Core and extensions: the boundary rule
 
-The core is the wiki: setup, adoption, frontmatter, the lint gate, links and dates. Work tracking
-(initiatives, the board, queues, the journal, the log guard) and other optional layers are
-**extensions**, run by `hooks/ext.py` through the phases of contract v1 (documented in that file;
-the plan is `docs/plans/core-worktrack-split.md`).
+The core is the wiki: setup, adoption, frontmatter, the lint gate, links and dates. Optional
+layers are **extensions**, run by `hooks/ext.py` (api 1, documented in its docstring) at four
+points core owns: `pre-commit-generate` and `check` inside the commit gate, `session-context` at
+session start, `stop` once per turn. Anything else an extension needs (its own git hook, a CLI,
+validation before a write) is the extension's own.
 
-- Core lifecycle scripts (`pre-commit`, `lint.sh`, `auto-commit.sh`, `session-status.sh`) never
-  name an extension, its scripts, its config keys or its gate codes. They call `ext.py` at fixed
-  points. A test enforces this.
+- Core names no add-on anywhere in its tree: not an extension, its scripts, its config keys or
+  its gate codes. Lifecycle scripts call `ext.py` at the fixed points. A test scans the whole tree
+  (`tests/sections/34-split-boundary.sh`).
+- Off costs nothing: with no extension enabled, no extension process starts and the runner makes
+  no git call (`tests/sections/32-ext.sh`, tripwires). Keep it that way when adding a phase.
 - An extension reaches core only through the contract (phases, JSON channels, the runner's
   environment) and `wikilib.STABLE_API`. Adding a name there is cheap; changing one is breaking.
 - No PostToolUse hooks: work that needs a session's history reads the transcript at Stop.
-- Layout: `plugins/compendium/` is core (all hooks), `plugins/compendium-worktrack/` is the
-  hookless work-tracking add-on. Its `ext/worktrack/` payload is vendored into a wiki's
-  `.wiki/ext/worktrack/` by `bin/worktrack setup`; its `hooks/wiki-python.sh` is a byte copy of
-  core's (a test checks). Signals ship as a built-in opt-in extension (`hooks/ext/signals/`).
-- The only places core may name an add-on are transition data: `LEGACY` in `hooks/ext.py` and
-  `MOVED` in `bin/wiki-fm`, both removed one release after the 0.2 cutover. A test scans the
-  whole core tree (`tests/sections/34-split-boundary.sh`).
+- Layout: `plugins/compendium/` is the plugin. Signals ship as a built-in opt-in extension
+  (`hooks/ext/signals/`), on when `signals` is configured. Tests use a fixture extension
+  (`tests/fixtures/ext-demo/`).
 
 ## Versioning
 

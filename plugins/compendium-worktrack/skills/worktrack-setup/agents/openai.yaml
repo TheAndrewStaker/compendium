@@ -1,4 +1,0 @@
-interface:
-  display_name: "Work tracking setup"
-  short_description: "Set up or refresh work tracking in a knowledge wiki"
-  default_prompt: "Use $worktrack-setup to set up work tracking in my wiki."

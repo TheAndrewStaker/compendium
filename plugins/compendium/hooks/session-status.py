@@ -131,12 +131,6 @@ def main():
         ctx += ("Wiki changes are NOT being committed: they fail the wiki's commit gate. Fix these "
                 "first (or tell the user what is needed), then the next turn commits them:\n"
                 f"{body}\n\n")
-    # An extension step that commits on its own (stop-pre-commit) and failed leaves its stderr here.
-    for xerr in sorted(glob.glob(os.path.join(gitdir, "compendium", "ext-*.err"))) if gitdir else []:
-        if os.path.getsize(xerr) > 0:
-            xname = os.path.basename(xerr)[len("ext-"):-len(".err")]
-            warns.append(f"extension {xname}: a step at Stop is FAILING (see {xerr.replace(os.sep, '/')}) "
-                         f"-- its commit was refused and rolled back")
     if os.path.isfile(os.path.join(KB, ".push-failed")):
         warns.append(f"wiki push is FAILING (see {KB}/.push-failed) -- commits are local-only")
     # Vendored engine against the plugin: a plugin change this wiki lacks, or a local edit not yet upstream.
@@ -219,8 +213,9 @@ def main():
     # 2. Extensions' session context (hooks/ext.py, phase session-context), e.g. a work board. They
     # read what is on disk; pre-commit regenerates generated files, so session start stays read-only.
     # They get the session's repo name (the main repository's name even inside a linked worktree:
-    # the common git dir's parent) and the hook payload.
-    if os.path.isfile(os.path.join(HERE, "ext.py")):
+    # the common git dir's parent) and the hook payload. Nothing enabled: nothing runs, no git call.
+    import ext
+    if ext.discover(KB, wikilib.load_config(KB)):
         rc, common = git("rev-parse", "--git-common-dir", cwd=os.getcwd())
         repo = ""
         if rc == 0 and common:

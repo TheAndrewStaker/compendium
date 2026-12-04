@@ -9,8 +9,8 @@
 #   clean   nothing changed this turn
 #   edit    one content page gained a line (the hook commits it, then pushes)
 # Prints min / median / max wall milliseconds per case, and the plugin commit measured.
-# --refresh first brings the clone's vendored engine (and the work-tracking payload, when the
-# wiki has it) up to this checkout, so the gate measured is this checkout's, not the wiki's.
+# --refresh first brings the clone's vendored engine up to this checkout, so the gate measured
+# is this checkout's, not the wiki's.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HOOK="$ROOT/plugins/compendium/hooks/auto-commit.sh"
@@ -39,10 +39,7 @@ if [ "$REFRESH" = 1 ]; then
   # CLAUDECODE unset in the subshell, not with `env -u`: on Windows `env` cannot start the
   # python3 that Git Bash resolves (an app-execution alias), so "env python3" fails there.
   ( unset CLAUDECODE; cd "$W" && python3 "$ROOT/plugins/compendium/bin/wiki-vendor" --install "$W" >/dev/null \
-    && if [ -d .wiki/ext/worktrack ]; then
-         python3 "$ROOT/plugins/compendium-worktrack/bin/worktrack" setup --stage --root "$W" >/dev/null \
-         && python3 "$ROOT/plugins/compendium-worktrack/bin/worktrack" setup --finish --root "$W" >/dev/null
-       else python3 bin/wiki-commit -m "bench: refresh engine" --all >/dev/null; fi ) \
+    && python3 bin/wiki-commit -m "bench: refresh engine" --all >/dev/null ) \
     || { echo "refresh failed"; exit 1; }
   git -C "$W" push -q
 fi

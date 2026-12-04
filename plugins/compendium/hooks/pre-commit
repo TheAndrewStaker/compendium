@@ -41,7 +41,15 @@ fi
 
 # Extensions regenerate their generated files (and stage them) before linting, so the lint and
 # the commit see fresh output, not stale (contract phase pre-commit-generate; see hooks/ext.py).
-if [ -f "$H/ext.py" ] && [ -x "$PY" ]; then
+# Only when the config could enable one (an "extensions" list, or the built-in signals key):
+# read with a builtin, so a wiki without extensions starts no process here.
+cfgtxt=""; IFS= read -r -d '' cfgtxt < "$KB/wiki.config.json" 2>/dev/null
+case "$cfgtxt" in
+  *'"extensions": []'*) case "$cfgtxt" in *'"signals"'*) ext_on=1 ;; *) ext_on="" ;; esac ;;
+  *'"extensions"'*|*'"signals"'*) ext_on=1 ;;
+  *) ext_on="" ;;
+esac
+if [ -n "$ext_on" ] && [ -f "$H/ext.py" ] && [ -x "$PY" ]; then
   "$PY" "$H/ext.py" run pre-commit-generate "$KB" || true
 fi
 

@@ -9,7 +9,7 @@
     "pre-commit-generate": [
       {"run": "{engine}/signals-board.py {root} --write --index",
        "outputs": ["{config:signals.dir}/index.md"]},
-      {"run": "{engine}/signals-board.py {root} --check --index", "stream": "stderr"}
+      {"run": "{engine}/signals-board.py {root} --check --index"}
     ],
     "session-context": [
       {"run": "{engine}/signals-board.py {root} --due"}

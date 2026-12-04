@@ -21,8 +21,6 @@ assert_contains "wiki-setup tells Codex users to export WIKI_ROOT" 'export WIKI_
   "$(cat "$CORE/skills/wiki-setup/SKILL.md")"
 assert "the scaffold ships the AGENTS.md contract" "yes" "$([ -f "$CORE/templates/tree/AGENTS.md" ] && echo yes || echo no)"
 assert "the contract never sends agents to the retired STATE.md Inbox" "0" "$(grep -ci 'inbox' "$CORE/templates/tree/AGENTS.md")"
-# journal-append moved to the work-tracking add-on; its AGENTS.md section carries the instruction.
-assert_contains "the contract records notes with journal-append" "journal-append.sh" "$(cat "$WT/templates/agents-section.md")"
 assert_contains "the contract changes work state with wiki-fm" "wiki-fm" "$(cat "$CORE/templates/tree/AGENTS.md")"
 assert_contains "wiki-setup escapes spaces in the import path" 'escaped as' "$(cat "$CORE/skills/wiki-setup/SKILL.md")"
 assert_contains "Claude Code imports the contract rather than copying it" '@<wiki>/AGENTS.md' \
@@ -50,11 +48,8 @@ assert "and strips CRLF from Windows Python output" "0" "$(printf '%s' "$out" | 
 printf '#!/bin/sh\n"%s" "$@"\n' "$REALPY" > "$WB/bin/python"; chmod +x "$WB/bin/python"
 PATH="$(pathdir "$WB/bin"):$PATH" "$CORE/hooks/wiki-python.sh" -c 'import sys; sys.exit(7)'; rc=$?
 assert "and keeps the interpreter's exit status" "7" "$rc"
-out=$(bash "$X/journal-append.sh" "C:/no such wiki" "10:00 · x · y" 2>&1)
-assert_contains "journal-append accepts a drive-letter root" "does not exist" "$out"
-for f in "$X/log-guard.py" "$CORE/bin/wiki-fm"; do
-  assert "$(basename "$f") compares wiki paths with forward slashes" "1" "$(grep -c 'relpath(.*).replace(os.sep, "/")' "$f" | awk '{print ($1>0)}')"
-done
+assert "wiki-fm compares wiki paths with forward slashes" "1" \
+  "$(grep -c 'relpath(.*).replace(os.sep, "/")' "$CORE/bin/wiki-fm" | awk '{print ($1>0)}')"
 assert "session-status reads hook input without select()" "0" "$(grep -c 'select' "$CORE/hooks/session-status.sh")"
 python3 "$CORE/bin/wiki-scaffold" "$WB/w/fresh" >/dev/null
 assert "a scaffolded wiki pins LF line endings" "yes" "$([ -f "$WB/w/fresh/.gitattributes" ] && echo yes || echo no)"

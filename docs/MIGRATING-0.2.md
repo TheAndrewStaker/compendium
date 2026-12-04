@@ -1,5 +1,11 @@
 # Migrating to 0.2: compendium and the work-tracking add-on
 
+> **Update, 2026-12-04: work tracking no longer ships here.** The `compendium-worktrack` add-on
+> moved to its own repository and is not part of this marketplace. The work-tracking steps below
+> (6, 8-10 and the add-on lines of the others) apply only with that add-on, installed from its
+> own repository. Without it, `wiki-migrate apply` removes the old engine's work-tracking files
+> (unedited ones only) and the initiative, queue and journal pages stay as ordinary pages.
+
 0.2 does two things at once:
 
 - **Rename.** The plugin and its marketplace were `llm-wiki-plugin@llm-wiki-plugin`. They are now

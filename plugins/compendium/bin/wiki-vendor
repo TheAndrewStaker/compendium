@@ -11,17 +11,13 @@ The set is derived here, once, and everything else reads the manifest.
 
     wiki-vendor --manifest            rewrite hooks/VENDOR.manifest from the working tree
     wiki-vendor --check               exit 1 if the manifest is stale (CI / tests)
-    wiki-vendor --install WIKI_ROOT [--force-core-only]
+    wiki-vendor --install WIKI_ROOT
                                       copy the set into a wiki, manifest included
 
 --install also removes what the previous install delivered and this one does not: a file the
 wiki's old VENDOR.manifest lists, the new set omits, and whose content still matches the old
 manifest is deleted; an edited one is kept and reported as VENDOR-ORPHAN. It never touches
 .wiki/ (extension payloads belong to their add-ons).
-
---install refuses (exit 3) when the wiki shows a legacy extension it does not run (see LEGACY
-in hooks/ext.py): re-vendoring would delete the old engine's copy of it while nothing
-replaces it. Run the add-on's setup first, or pass --force-core-only to drop it on purpose.
 
 Ends with: VENDOR files=<n> version=<v> [STALE|OK|INSTALLED]
 """
@@ -40,10 +36,6 @@ MANIFEST = os.path.join(ROOT, "hooks", "VENDOR.manifest")
 NOT_VENDORED = {"auto-commit.sh", "auto-commit.py", "session-status.sh", "session-touched.py", "hooks.json",
                 "VENDOR.manifest"}
 BIN = ["wiki-query", "wiki-eval", "wiki-okf", "wiki-links", "wiki-fm", "wiki-commit"]
-
-
-# Git hook names a wiki may already use for itself; the engine's copy runs <name>.local.
-GIT_HOOKS = {"hooks/post-commit"}
 
 
 def version():
@@ -94,36 +86,12 @@ def render():
     return "\n".join(lines) + "\n"
 
 
-def decline(kb, names):
-    """Record a deliberate core-only choice in wiki.config.json, so the legacy warning and this
-    refusal stop; listing the extension in "extensions" later re-enables it."""
-    path = os.path.join(kb, "wiki.config.json")
-    try:
-        with open(path, encoding="utf-8") as fh:
-            cfg = json.load(fh)
-    except (OSError, ValueError):
-        cfg = {}
-    if not isinstance(cfg, dict):
-        print("wiki-vendor: wiki.config.json is not an object; choice not recorded", file=sys.stderr)
-        return
-    have = cfg.get("extensions_declined")
-    have = have if isinstance(have, list) else []
-    cfg["extensions_declined"] = have + [n for n in names if n not in have]
-    with open(path, "w", encoding="utf-8", newline="\n") as fh:
-        json.dump(cfg, fh, indent=2)
-        fh.write("\n")
-    for n in names:
-        print(f"wiki-vendor: {n} dropped on purpose (recorded as extensions_declined in "
-              f"wiki.config.json)")
-
-
 def main():
     ap = argparse.ArgumentParser(add_help=True)
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--manifest", action="store_true")
     g.add_argument("--check", action="store_true")
     g.add_argument("--install", metavar="WIKI_ROOT")
-    ap.add_argument("--force-core-only", action="store_true")
     a = ap.parse_args()
     want = render()
     n = len(vendored_set())
@@ -147,17 +115,6 @@ def main():
     if not os.path.isdir(kb):
         print(f"wiki-vendor: no such wiki root: {kb}", file=sys.stderr)
         return 2
-    sys.path.insert(0, os.path.join(ROOT, "hooks"))
-    import ext  # noqa: E402
-    stuck = ext.legacy_unregistered(kb, ext.wikilib.load_config(kb))
-    if stuck and a.force_core_only:
-        decline(kb, [name for name, _ in stuck])
-    elif stuck:
-        for name, fix in stuck:
-            print(f"wiki-vendor: refused: {ext.legacy_message(name, fix)}", file=sys.stderr)
-        print("Re-vendoring core now would remove the old engine's copy of it. Set it up "
-              "first, or rerun with --force-core-only to drop it.", file=sys.stderr)
-        return 3
     old = read_manifest(os.path.join(kb, "hooks", "VENDOR.manifest"))
     new_set = vendored_set()
     for sub in ("hooks", "bin"):
@@ -167,8 +124,7 @@ def main():
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         # Leave a file whose content already matches (line endings aside): rewriting it only
         # churns its stat, and under core.autocrlf git then lists it as modified with no diff.
-        if os.path.isfile(dst) and sha(dst) != sha(p) and rel not in old \
-                and (old or rel in GIT_HOOKS):
+        if os.path.isfile(dst) and sha(dst) != sha(p) and old and rel not in old:
             # The wiki's own file where the engine now ships one: keep it beside, never lose it.
             keep = dst + ".local"
             if os.path.exists(keep):
@@ -176,8 +132,7 @@ def main():
                       "already exists; merge them by hand, then rerun", file=sys.stderr)
                 return 1
             os.replace(dst, keep)
-            print(f"VENDOR-KEPT {rel}: the wiki's own file moved to {rel}.local"
-                  + (" (the engine's hook runs it)" if rel in GIT_HOOKS else ""))
+            print(f"VENDOR-KEPT {rel}: the wiki's own file moved to {rel}.local")
         if not (os.path.isfile(dst) and sha(dst) == sha(p)):
             shutil.copy2(p, dst)
     removed = cleanup(kb, old, {rel for rel, _ in new_set})

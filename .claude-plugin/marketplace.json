@@ -10,12 +10,6 @@
       "source": "./plugins/compendium",
       "description": "Ingest, query, reflect, and lint a markdown knowledge wiki. Ships lifecycle hooks, deterministic lint, and a lexical search CLI.",
       "license": "Apache-2.0"
-    },
-    {
-      "name": "compendium-worktrack",
-      "source": "./plugins/compendium-worktrack",
-      "description": "Work tracking for the wiki: initiatives with a validated schema, a generated STATE board, an owner queue, a journal and a log guard. Add-on; installs the core plugin with it.",
-      "license": "Apache-2.0"
     }
   ]
 }

@@ -4,8 +4,8 @@ description: >-
   Bring an existing wiki on an older engine (any earlier llm-wiki-plugin or compendium version)
   up to this one on a git branch, then check nothing was lost with a verification report the
   user reads before merging. Use when session start or wiki-vendor says the engine is old,
-  when work tracking "is not running", when the user says "migrate my wiki", "upgrade the
-  wiki", "move my work wiki to compendium", or after installing compendium over an old wiki.
+  when the user says "migrate my wiki", "upgrade the wiki", "move my work wiki to compendium",
+  or after installing compendium over an old wiki.
 ---
 
 # migrate: upgrade a wiki on a branch, then verify
@@ -21,7 +21,7 @@ M() { bash "${CLAUDE_PLUGIN_ROOT}/hooks/wiki-python.sh" "${CLAUDE_PLUGIN_ROOT}/b
 
 ## 1. Check (read-only)
 `M check <wiki>`. Show the user its lines: the engine era, page and type counts, legacy fields,
-pages a YAML parser rejects, work-tracking use, and the plan. It prints counts and labels only,
+pages a YAML parser rejects, the extensions the wiki lists, and the plan. It prints counts and labels only,
 so it is safe to paste even from a work machine. If the working tree is not clean, stop: the
 user commits or discards first. Ask: "Migrate on a branch now? Nothing is merged until you have
 read the report."
@@ -34,14 +34,12 @@ files and gate, so an editor, Obsidian or another agent session using it is not 
 Use plain `M start <wiki>` (branch switched in place, `<dir>` is `<wiki>`) only if the user
 asks for it.
 
-## 3. Add-ons, only if check lists "extensions used but not set up"
-A feature that moved out of core into an add-on is still in use here. Follow the fix `check`
-printed for it (install the add-on if needed, then run its setup skill with `<dir>` as the wiki
-root: it otherwise takes the root session start printed, which is the wiki's own checkout),
-with `WIKI_CORE_LIB="${CLAUDE_PLUGIN_ROOT}/hooks"` set so its setup reads this core's defaults
-even when the wiki's engine is too old to carry them. If the user does not want that feature,
-skip this step: `apply` will refuse, and the user decides on
-`wiki-vendor --install <dir> --force-core-only`, which drops it on purpose.
+## 3. Add-ons, only if the user uses one
+Core ships no add-on. If the wiki used a feature an older engine carried (for example work
+tracking) and the user wants to keep it, ask them to install that add-on and run its own setup
+on `<dir>` now, with `WIKI_CORE_LIB="${CLAUDE_PLUGIN_ROOT}/hooks"` set. Otherwise `apply`
+removes the old engine's copies of those files (unedited ones only; an edited one is kept and
+named) and the feature stops; its pages stay as ordinary pages.
 
 ## 4. Apply
 `M apply <dir>`: refreshes the engine, then converts frontmatter to OKF v0.3 names

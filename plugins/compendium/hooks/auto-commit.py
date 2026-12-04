@@ -39,8 +39,8 @@ CORE_CODES = ("BROKEN LINK", "UNRESOLVED", "BADYAML", "PORT-DUPKEY", "PORT-TAB",
               "PORT-STATUS", "UNKNOWN-TYPE", "UNCHECKABLE-ADDED", "ORPHAN", "UNINDEXED",
               "DEADEND", "MISSED-LINK-ADDED", "IGNORED-TARGET", "LARGE-FILE", "WIKILINK",
               "NO-TYPE")
-FIX_HINT = ("Fix them now: frontmatter with wiki-fm set <page> <field>=<value> (it validates\n"
-            "before writing); a missing index line, link or target by editing the page named.")
+FIX_HINT = ("Fix them now: frontmatter with wiki-fm set <page> <field>=<value>; a missing index\n"
+            "line, link or target by editing the page named.")
 
 
 def git(*args, env=None):
@@ -194,7 +194,7 @@ class Run:
         sys.stderr.write("\n".join(msg) + "\n")
         return 2
 
-    def commit(self, lint_h, gre, can_block, guard_msg):
+    def commit(self, gre, can_block, guard_msg):
         """The dirty-tree path. Returns an exit code to stop with, or None to carry on."""
         kb, failed = self.kb, os.path.join(self.kb, ".auto-commit-failed")
         fd, view = tempfile.mkstemp(prefix="wiki-auto-index.")
@@ -205,12 +205,7 @@ class Run:
             git("read-tree", "HEAD", env=ienv)
             git("add", "-A", env=ienv)
             lint_args = {"GIT_INDEX_FILE": view, "WIKI_CHECK_INDEX": "1", "WIKI_LINT_GATE_ONLY": "1"}
-            if lint_h == HERE:
-                out = run_script(os.path.join(HERE, "lint.py"), kb, env=lint_args)[0]
-            else:   # a legacy wiki engine judges its own gates
-                out = subprocess.run(["bash", os.path.join(lint_h, "lint.sh"), kb],
-                                     capture_output=True, text=True, encoding="utf-8",
-                                     errors="replace", env=dict(os.environ, **lint_args)).stdout
+            out = run_script(os.path.join(HERE, "lint.py"), kb, env=lint_args)[0]
             fails = [l for l in out.splitlines() if gre.match(l)]
             if fails:
                 files = gate_pages(fails)
@@ -234,7 +229,7 @@ class Run:
         # above. A page the commit gate then names is held back like any other, and the rest
         # commits; only a failure that names no committed page is reported as one.
         msg = f"session auto-save: wiki findings ({time.strftime('%Y-%m-%d')})"
-        cenv = {"WIKI_LINT_GATE_ONLY": "1", "WIKI_LINT_HOOKS": lint_h}
+        cenv = {"WIKI_LINT_GATE_ONLY": "1", "WIKI_LINT_HOOKS": HERE}
         wc = os.path.join(HERE, "..", "bin", "wiki-commit")
         committed, out = False, ""
         for _ in range(4):
@@ -395,7 +390,7 @@ def body(kb, gd, event, stop_active, transcript, raw, worker, se_log):
     auto_commit = bool(cfg.get("auto_commit", True))
     auto_push = bool(cfg.get("auto_push", False))
 
-    # Extension stop steps see the payload, once per stop chain; SessionEnd runs its own phase.
+    # Extension stop steps see the payload, once per stop chain.
     guard_msg = warn = block = ""
     if event == "Stop" and not stop_active:
         try:
@@ -403,8 +398,6 @@ def body(kb, gd, event, stop_active, transcript, raw, worker, se_log):
         except ValueError:
             res = {}
         guard_msg, warn, block = res.get("context") or "", res.get("warn") or "", res.get("block") or ""
-    elif event == "SessionEnd" and not worker:
-        ext("run", "session-end", kb, stdin=raw)
     if not auto_commit:
         return finish(0, guard_msg, warn, block)
 
@@ -412,9 +405,6 @@ def body(kb, gd, event, stop_active, transcript, raw, worker, se_log):
     if not take_lock(lock):
         return finish(0, guard_msg, warn, block)
     try:
-        # Extension steps that commit on their own (e.g. a daily expiry), inside the lock.
-        if event == "Stop":
-            ext("run", "stop-pre-commit", kb)
         dirty, upstream, ahead = status(kb)
         failed = os.path.join(kb, ".auto-commit-failed")
         if not dirty:
@@ -428,14 +418,9 @@ def body(kb, gd, event, stop_active, transcript, raw, worker, se_log):
             if not take_lock(lock):
                 return 0
         if dirty:
-            # The engine that judges: normally this plugin's; while a wiki still runs a legacy
-            # extension inside its own vendored engine, only that engine knows its gates.
-            lint_h = HERE
-            if os.path.isfile(os.path.join(kb, "hooks", "lint.sh")) and ext("legacy", kb).strip():
-                lint_h = os.path.join(kb, "hooks")
             run = Run(kb, gd, event, transcript)
             can_block = event == "Stop" and not stop_active
-            stop = run.commit(lint_h, gate_re(kb), can_block, guard_msg)
+            stop = run.commit(gate_re(kb), can_block, guard_msg)
             if stop is not None:
                 return stop if stop == 2 else finish(stop, guard_msg, warn, block)
             hook_rc = 0

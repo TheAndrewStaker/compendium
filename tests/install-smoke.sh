@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install the plugins the way a new user does, then prove they work from the installed copy; and
+# Install the plugin the way a new user does, then prove they work from the installed copy; and
 # walk the 0.2 rename path (docs/MIGRATING-0.2.md steps 4-6) from an old single-plugin install.
 # Opt-in (needs the `claude` CLI; no network, no login): bash tests/install-smoke.sh
 #
@@ -8,13 +8,12 @@
 # catches unquoted hook commands.
 #
 # Checks:
-# - the local marketplace lists both plugins; installing the add-on alone pulls in core
-#   (dependency); core registers every skill and 3 hook events, the add-on its 2 skills and none;
+# - the local marketplace lists core alone; core registers every skill and 3 hook events;
 # - the installed SessionStart and Stop hooks work against a wiki scaffolded from the installed copy;
 # - a git-hosted install receives a new commit (no manifest version, so each commit is a version);
 # - rename path: an old `llm-wiki-plugin@llm-wiki-plugin` install (the last single-plugin commit),
-#   then the new marketplace and both plugins, then the old one uninstalled: only the new plugins
-#   are enabled (no hook runs twice), and WIKI_ROOT is read from `compendium@compendium`.
+#   then the new marketplace and plugin, then the old one uninstalled: only the new plugin is
+#   enabled (no hook runs twice), and WIKI_ROOT is read from `compendium@compendium`.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 command -v claude >/dev/null || { echo "install-smoke: no claude CLI on PATH -> skipped"; exit 0; }
@@ -35,21 +34,19 @@ commit() { git -C "$1" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/n
 # What would ship: tracked and not-yet-added files, ignored ones excluded, as they are on disk.
 SRC="$S/src/repo"; mkdir -p "$SRC"
 git -C "$ROOT" ls-files -z --cached --others --exclude-standard | (cd "$ROOT" && xargs -0 tar cf -) | (cd "$SRC" && tar xf -)
-CORE="$SRC/plugins/compendium"; WT="$SRC/plugins/compendium-worktrack"
+CORE="$SRC/plugins/compendium"
 
 echo "--- local marketplace install ---"
 claude plugin marketplace add "$SRC" >/dev/null 2>&1; check "marketplace add" "0" "$?"
-claude plugin install compendium-worktrack@compendium >/dev/null 2>&1; check "install the add-on" "0" "$?"
+claude plugin install compendium@compendium >/dev/null 2>&1; check "install core" "0" "$?"
 list=$(claude plugin list 2>&1)
-has "installing the add-on installs core (dependency)" "compendium@compendium" "$list"
+has "core is installed" "compendium@compendium" "$list"
+lacks "and nothing else from this marketplace" "compendium-worktrack" "$list"
 details=$(claude plugin details compendium@compendium 2>&1)
 nskills=$(find "$CORE/skills" -mindepth 2 -maxdepth 2 -name SKILL.md | wc -l | tr -d ' ')
 has "core: all $nskills skills registered" "Skills ($nskills)" "$details"
 has "core: three hook events registered" "Hooks (3)" "$details"
 for d in "$CORE"/skills/*/; do s=$(basename "$d"); has "core skill $s listed" "$s" "$details"; done
-wdetails=$(claude plugin details compendium-worktrack@compendium 2>&1)
-has "add-on: its 2 skills registered" "Skills (2)" "$wdetails"
-has "add-on: no hooks" "Hooks (0)" "$wdetails"
 
 echo "--- installed hooks run as the harness runs them ---"
 W="$S/my wiki"
@@ -74,9 +71,6 @@ echo "smoke" > "$W/notes/smoke.md"
 rc=$?
 check "Stop hook runs from a spaced path (no 126/127)" "yes" "$([ "$rc" -ne 126 ] && [ "$rc" -ne 127 ] && echo yes || echo no)"
 git -C "$W" add -A; git -C "$W" -c user.name=t -c user.email=t@t commit -qm smoke >/dev/null 2>&1
-out=$(python3 "$WT/bin/worktrack" setup --stage --root "$W" 2>&1) && \
-  out=$(python3 "$WT/bin/worktrack" setup --finish --root "$W" 2>&1)
-check "worktrack setup from the installed add-on" "0" "$?"
 
 echo "--- git-hosted install: updates reach the user ---"
 G="$S/hosted"; mkdir -p "$G/mkt/.claude-plugin"; cp -R "$CORE" "$G/plugin"
@@ -89,7 +83,7 @@ C="$CLAUDE_CONFIG_DIR/plugins/cache/smoke/compendium"
 echo change > "$G/plugin/SMOKE"; git -C "$G/plugin" add -A; commit "$G/plugin" v2
 claude plugin update compendium@smoke >/dev/null 2>&1
 check "a new commit is delivered" "1" "$(ls "$C"/*/SMOKE 2>/dev/null | wc -l | tr -d ' ')"
-for m in "$CORE" "$WT"; do
+for m in "$CORE"; do
   if python3 -c 'import json,sys; sys.exit("version" in json.load(open(sys.argv[1])))' \
        "$m/.claude-plugin/plugin.json"; then
     ok "$(basename "$m"): the Claude manifest carries no version (commit is the version)"
@@ -118,7 +112,6 @@ else
   echo '{"WIKI_ROOT":"/old/root"}' | claude plugin configure llm-wiki-plugin@llm-wiki-plugin --values-stdin >/dev/null 2>&1
   claude plugin marketplace add "$SRC" >/dev/null 2>&1; check "new marketplace added beside the old" "0" "$?"
   claude plugin install compendium@compendium >/dev/null 2>&1; check "install compendium" "0" "$?"
-  claude plugin install compendium-worktrack@compendium >/dev/null 2>&1; check "install the add-on" "0" "$?"
   echo "{\"WIKI_ROOT\":\"$W\"}" | claude plugin configure compendium@compendium --values-stdin >/dev/null 2>&1
   check "configure the new install" "0" "$?"
   both=$(claude plugin list 2>&1)
@@ -127,7 +120,6 @@ else
   list=$(claude plugin list 2>&1)
   lacks "the old plugin is gone (no hook runs twice)" "llm-wiki-plugin@" "$list"
   has "compendium is installed" "compendium@compendium" "$list"
-  has "the add-on is installed" "compendium-worktrack@compendium" "$list"
   root=$(python3 - "$CLAUDE_CONFIG_DIR/settings.json" <<'EOF'
 import json, sys
 c = json.load(open(sys.argv[1])).get("pluginConfigs", {})

@@ -78,21 +78,19 @@ assert_contains "vendored wiki-query searches its own wiki" "notes/z.md" "$vq"
 assert "vendored wikilib resolves its own wiki" "$VW" "$(cd / && WIKI_ROOT="$W" python3 -c "import sys; sys.path.insert(0, '$VW/hooks'); import wikilib; print(wikilib.resolve_root().replace(chr(92), '/'))")"
 rm -rf "$(dirname "$VW")"
 
-echo "--- a wiki's own post-commit hook is kept as post-commit.local and still runs ---"
+echo "--- a wiki's own post-commit hook is left alone by a refresh and still runs ---"
 PW="$(mktemp -d)/wiki"; python3 "$CORE/bin/wiki-scaffold" "$PW" >/dev/null 2>&1
 git -C "$PW" init -q; git -C "$PW" config user.name t; git -C "$PW" config user.email t@t
 git -C "$PW" config core.hooksPath hooks
 printf '#!/bin/sh\necho own >> "$(git rev-parse --show-toplevel)/own.log"\n' > "$PW/hooks/post-commit"; chmod +x "$PW/hooks/post-commit"
 printf 'own.log\n' >> "$PW/.gitignore"
-sed -i.bak '/hooks\/post-commit$/d' "$PW/hooks/VENDOR.manifest"; rm -f "$PW/hooks/VENDOR.manifest.bak"   # an engine that shipped none
+before=$(cat "$PW/hooks/post-commit")
 out=$(python3 "$CORE/bin/wiki-vendor" --install "$PW" 2>&1); rc=$?
 assert "the refresh succeeds" "0" "$rc"
-assert_contains "and says where the wiki's hook went" "VENDOR-KEPT hooks/post-commit" "$out"
-assert "the wiki's hook is intact beside the engine's" "own" "$(grep -o own "$PW/hooks/post-commit.local" | head -1)"
+assert "the engine ships no post-commit hook" "0" "$(grep -c 'hooks/post-commit' "$PW/hooks/VENDOR.manifest")"
+assert "the wiki's own hook is untouched" "$before" "$(cat "$PW/hooks/post-commit")"
 git -C "$PW" add -A; git -C "$PW" commit -qm one --no-verify
-assert "the engine's hook runs the wiki's own after a commit" "own" "$(cat "$PW/own.log" 2>/dev/null)"
-out=$(python3 "$CORE/bin/wiki-vendor" --install "$PW" 2>&1)
-assert "a second refresh leaves both alone" "0" "$(printf '%s' "$out" | grep -c VENDOR-KEPT)"
+assert "and still runs after a commit" "own" "$(cat "$PW/own.log" 2>/dev/null)"
 rm -rf "$(dirname "$PW")"
 
 finish

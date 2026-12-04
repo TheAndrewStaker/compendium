@@ -1,18 +1,14 @@
 #!/usr/bin/env python3
-"""wiki-fm — read and write a page's frontmatter fields, validated before anything is written.
+"""wiki-fm — read and write a page's frontmatter fields.
 
 The one path agents should use to change frontmatter. `set` applies every field=value pair to
-the page's frontmatter as one edit, moves OKF `generated.at` to now when the page carries
-`generated:` (or a legacy `timestamp:`, which it converts), and
-asks each enabled extension's fm-validate step (hooks/ext.py) whether the result may be
-written. An extension can refuse the whole edit (printing why) or add fields of its own; keys
-you set always win. A validator that fails is skipped with a note: the commit gate stays
-authoritative. On success the page is written atomically and the extensions' generated files
-are refreshed (pre-commit-generate, without staging).
+the page's frontmatter as one edit and moves OKF `generated.at` to now when the page carries
+`generated:` (or a legacy `timestamp:`, which it converts). The page is written atomically;
+the commit gate judges the result.
 
 Usage:
     wiki-fm get PAGE [FIELD...]
-    wiki-fm set PAGE FIELD=VALUE [FIELD=VALUE...] [--no-generate]
+    wiki-fm set PAGE FIELD=VALUE [FIELD=VALUE...] [--if-unset FIELD]
     wiki-fm stamp PAGE [PAGE...] [--dry-run]
                                  set generated.at to now only where the body changed since
                                  HEAD (whitespace and frontmatter ignored)
@@ -22,9 +18,6 @@ at: ...}`; `reviewed=` is an alias), `generated=<when>` sets the last meaningful
 are written on one line and replace the legacy key. The actor is `okf.actor` in
 wiki.config.json, default process:compendium; never write a human: actor for an agent's check.
 
-`--no-board` is an alias of `--no-generate`. Two former subcommands remain for one release as
-stubs that name their new home in an extension (see MOVED).
-
 PAGE is a path, absolute or relative to the wiki root. An empty VALUE (`ask=`) removes the
 field. A VALUE starting with `[` is written as a flow list, verbatim.
 
@@ -32,9 +25,7 @@ Root resolution: --root, else the git toplevel of an existing PAGE path, else
 $CLAUDE_PLUGIN_OPTION_WIKI_ROOT, else $WIKI_ROOT, else ~/wiki.
 """
 import argparse
-import contextlib
 import datetime
-import io
 import os
 import re
 import subprocess
@@ -43,14 +34,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "hooks"))
 import wikilib  # noqa: E402
-import ext  # noqa: E402
 
-# Transition data (remove one release after 0.2, with hooks/ext.py LEGACY): subcommands that
-# moved to an extension's CLI, and where.
-MOVED = {
-    "caps": "run `worktrack caps` (the work-tracking add-on's bin/worktrack)",
-    "backfill-next": "run `worktrack backfill-next` (the work-tracking add-on's bin/worktrack)",
-}
 FM = re.compile(r"^---\n(.*?)\n---", re.S)
 BARE = re.compile(r"^[A-Za-z0-9_.:/#@+-]+$")
 
@@ -183,17 +167,6 @@ def cmd_get(path, fields):
     return 0
 
 
-def validate(kb, rel, updates, fm_pre, fm_new):
-    """Ask the extensions. Returns (their updates, refusal text or None)."""
-    payload = {"root": kb, "rel": rel, "old_fm": wikilib.previous_frontmatter(kb, rel),
-               "pre_fm": fm_pre, "new_fm": fm_new, "updates": updates}
-    extra, blocks, notes = ext.fm_validate(kb, payload)
-    for n in notes:
-        print(f"wiki-fm: {n}", file=sys.stderr)
-    extra = {k: v for k, v in extra.items() if k not in updates}
-    return extra, ("\n".join(blocks) if blocks else None)
-
-
 def write_atomic(path, text):
     tmp = f"{path}.wiki-fm.{os.getpid()}"
     try:
@@ -256,7 +229,7 @@ def has_value(text, key):
     return False
 
 
-def cmd_set(kb, path, rel, pairs, generate, if_unset=None):
+def cmd_set(kb, path, rel, pairs, if_unset=None):
     updates = {}
     for p in pairs:
         if "=" not in p:
@@ -271,15 +244,7 @@ def cmd_set(kb, path, rel, pairs, generate, if_unset=None):
         if if_unset and has_value(before, if_unset):
             print(f"wiki-fm: {if_unset} is already set in {rel}; nothing written", file=sys.stderr)
             return 3
-        new, fm_new, fm_pre = apply(before, updates, touch=True, kb=kb)
-        extra, block = validate(kb, rel, updates, fm_pre, fm_new)
-        if block:
-            print(f"wiki-fm: refused, {rel} would fail the commit gate; nothing written.",
-                  file=sys.stderr)
-            print(block, file=sys.stderr)
-            return 1
-        if extra:
-            new, _, _ = apply(new, extra, touch=False, kb=kb)
+        new, _, _ = apply(before, updates, touch=True, kb=kb)
         # Re-read immediately before writing: another session may have edited the page since.
         if open(path, encoding="utf-8").read() != before:
             continue
@@ -293,30 +258,19 @@ def cmd_set(kb, path, rel, pairs, generate, if_unset=None):
         f"{k} ({len(v.split())}w)" if k in ("summary", "next", "ask") and v else (k if v else f"-{k}")
         for k, v in updates.items())
     print(f"set {rel}: {summary}")
-    if generate:
-        # Refresh generated files (a board, an index) now, quietly; the commit stages them.
-        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            try:
-                ext.run_phase("pre-commit-generate", kb, stage=False)
-            except Exception:
-                pass
     return 0
 
 
 def main():
     ap = argparse.ArgumentParser(prog="wiki-fm", add_help=True)
-    ap.add_argument("cmd", choices=["get", "set", "stamp", "caps", "backfill-next"])
+    ap.add_argument("cmd", choices=["get", "set", "stamp"])
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("page", nargs="?")
     ap.add_argument("rest", nargs="*")
     ap.add_argument("--root")
-    ap.add_argument("--no-generate", "--no-board", dest="no_generate", action="store_true")
     ap.add_argument("--if-unset", metavar="FIELD",
                     help="set: write nothing (exit 3) when FIELD already holds a value")
     a = ap.parse_args()
-    if a.cmd in MOVED:
-        print(f"wiki-fm {a.cmd} moved: {MOVED[a.cmd]}", file=sys.stderr)
-        return 2
     if not a.page:
         ap.error("PAGE is required")
     if a.cmd == "stamp":
@@ -332,7 +286,7 @@ def main():
         return cmd_get(path, a.rest)
     if not a.rest:
         ap.error("set needs at least one FIELD=VALUE")
-    return cmd_set(kb, path, rel, a.rest, not a.no_generate, a.if_unset)
+    return cmd_set(kb, path, rel, a.rest, a.if_unset)
 
 
 if __name__ == "__main__":

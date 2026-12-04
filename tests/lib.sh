@@ -1,49 +1,28 @@
 # Shared test helpers. Every file in tests/sections/ sources this first; tests/run.sh runs the
 # sections (in parallel by default). Sourcing it gives a section:
-#   ROOT (repo), CORE (plugins/compendium), H (core hooks dir), WT (plugins/compendium-worktrack),
-#   X (the worktrack extension payload, $WT/ext/worktrack), wt_enable, Q (wiki-query command), CR
-#   (a literal carriage return), pathdir, assert / assert_contains / finish, and a fresh commit-1
-#   fixture wiki in $W, exported as WIKI_ROOT.
+#   ROOT (repo), CORE (plugins/compendium), H (core hooks dir), Q (wiki-query command), CR (a
+#   literal carriage return), pathdir, exe_stub, assert / assert_contains / finish, and a fresh
+#   commit-1 fixture wiki in $W, exported as WIKI_ROOT.
 # A section must create every other piece of state it uses: sections never share state.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CORE="$ROOT/plugins/compendium"
 H="$CORE/hooks"
-WT="$ROOT/plugins/compendium-worktrack"
-X="$WT/ext/worktrack"
-# Payload scripts run straight from $X find core's wikilib here (the runner sets it in a wiki).
-export WIKI_CORE_LIB="$H"
-
-# wt_enable <wiki>: turn work tracking on the way setup does, minus the template edits, so a
-# fixture keeps the exact AGENTS.md/STATE.md it wrote: copy the payload to .wiki/ext/worktrack/,
-# list "worktrack" under "extensions", add initiatives/ and open-asks/ to content_dirs and
-# prose_dirs (from core's defaults when the config does not set them). Run it after the fixture
-# writes its wiki.config.json. The real setup is tested on its own (tests/sections/36-*).
-wt_enable() {
-  mkdir -p "$1/.wiki/ext/worktrack"
-  cp "$X"/*.py "$X"/*.sh "$X"/ext.json "$1/.wiki/ext/worktrack/"
-  python3 - "$1" "$H" <<'PY'
+# demo_enable <wiki>: install the fixture extension (tests/fixtures/ext-demo, one step per phase)
+# the way an add-on's setup would: copy it to .wiki/ext/demo/ and list "demo" under "extensions".
+# Its scripts append "<phase>" to $DEMO_TRACE when that is set, so a test can see what ran.
+demo_enable() {
+  mkdir -p "$1/.wiki/ext/demo"
+  cp "$ROOT/tests/fixtures/ext-demo/"* "$1/.wiki/ext/demo/"
+  python3 - "$1" <<'PY'
 import json, os, sys
-kb, hooks = sys.argv[1], sys.argv[2]
-sys.path.insert(0, hooks)
-import wikilib
-p = os.path.join(kb, "wiki.config.json")
+p = os.path.join(sys.argv[1], "wiki.config.json")
 try:
     cfg = json.load(open(p, encoding="utf-8"))
 except FileNotFoundError:
     cfg = {}
-eff = wikilib.load_config(kb)
-ext = cfg.get("extensions") or []
-if "worktrack" not in ext:
-    ext.append("worktrack")
-cfg["extensions"] = ext
-for key in ("content_dirs", "prose_dirs"):
-    cur = list(cfg.get(key) or eff[key])
-    for d in ("initiatives/", "open-asks/"):
-        if d not in cur:
-            cur.append(d)
-    cfg[key] = cur
+cfg["extensions"] = list(dict.fromkeys((cfg.get("extensions") or []) + ["demo"]))
 with open(p, "w", encoding="utf-8", newline="\n") as fh:
     json.dump(cfg, fh, indent=2)
 PY

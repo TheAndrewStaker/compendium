@@ -1,94 +1,129 @@
 #!/usr/bin/env bash
-# extension contract v1 (hooks/ext.py): boundary, discovery, api range, fail-closed checks.
-# Sourced setup (tests/lib.sh) gives ROOT, H, Q, CR, pathdir, assert helpers and the commit-1
-# fixture wiki in $W; everything else this file uses, it creates.
+# The extension seam (hooks/ext.py, api 1): core runs no add-on; an enabled extension runs at
+# four phases, in core's order; anything wrong with one fails closed in the gate; and with
+# nothing enabled, no extension process starts anywhere (the additive-only rule).
+# Fixture: tests/fixtures/ext-demo (demo_enable in tests/lib.sh).
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib.sh"
 
-# ==== extension contract v1 (hooks/ext.py) ====
-echo "--- boundary: core lifecycle scripts name no add-on script ---"
-for f in pre-commit lint.sh auto-commit.sh session-status.sh; do
-  hits=$(grep -nE 'board\.py|initiative-check|queue-expire|log-guard|journal-append|signals-board|worktrack|initiative_schema|open-asks|parse_aims|queue_owner|INIT-FAIL' "$H/$f" || true)
-  assert "$f names no add-on" "" "$hits"
-done
+echo "--- boundary: core ships no add-on ---"
+assert "the repository holds one plugin" "compendium" "$(ls "$ROOT/plugins")"
+assert "the marketplace lists only core" "./plugins/compendium" \
+  "$(python3 -c 'import json,sys; print(" ".join(p["source"] for p in json.load(open(sys.argv[1]))["plugins"]))' "$ROOT/.claude-plugin/marketplace.json")"
+assert "core ships no git post-commit hook" "no" "$([ -e "$H/post-commit" ] && echo yes || echo no)"
+assert "the only built-in extension is signals" "signals" "$(ls "$H/ext")"
 
-echo "--- ext.py: discovery, api range, fail-closed check, wiki-resident extension ---"
 XW="$(mktemp -d)/wiki"
-mkdir -p "$XW"/{notes,hooks,.wiki/ext/demo}
-cp -r "$H"/* "$XW/hooks/" 2>/dev/null
+mkdir -p "$XW"/{notes,hooks,bin}
+cp -r "$H"/* "$XW/hooks/"; cp "$CORE"/bin/* "$XW/bin/"
 chmod +x "$XW"/hooks/*.sh "$XW"/hooks/*.py "$XW/hooks/pre-commit" 2>/dev/null
 printf -- '---\ntype: index\ntitle: K\n---\n[n](notes/n.md)\n' > "$XW/KNOWLEDGE.md"
 printf -- '---\ntype: notes\ntitle: N\n---\nx [k](../KNOWLEDGE.md)\n' > "$XW/notes/n.md"
+printf '{}\n' > "$XW/wiki.config.json"
 git -C "$XW" init -q; git -C "$XW" config user.name t; git -C "$XW" config user.email t@t
-printf '{}\n' > "$XW/wiki.config.json"
-# worktrack is no longer a built-in: it is listed only once its add-on registers it in the wiki.
-assert "an unregistered add-on is not listed" "" "$(python3 "$H/ext.py" list "$XW" | grep '^worktrack')"
-wt_enable "$XW"
-assert_contains "a registered wiki-resident add-on is listed" "worktrack" "$(python3 "$H/ext.py" list "$XW")"
-printf '{}\n' > "$XW/wiki.config.json"
-assert "an opt-in built-in is off without its config key" "" "$(python3 "$H/ext.py" list "$XW" | grep '^signals')"
+git -C "$XW" config core.hooksPath hooks
+git -C "$XW" add -A; git -C "$XW" commit -qm init --no-verify
+export DEMO_TRACE="$(dirname "$XW")/trace"
+PAYLOAD='{"hook_event_name":"Stop","stop_hook_active":false,"transcript_path":""}'
+stop_hook() { printf '%s' "$PAYLOAD" | env -u CLAUDECODE CLAUDE_PLUGIN_OPTION_WIKI_ROOT="$XW" bash "$H/auto-commit.sh"; }
+start_hook() { printf '{}' | CLAUDE_PLUGIN_ROOT="$CORE" CLAUDE_PLUGIN_OPTION_WIKI_ROOT="$XW" bash "$H/session-status.sh"; }
+
+echo "--- nothing enabled: no extension process starts ---"
+# Tripwire: the fixture's files are present but not listed, so any run of them is a leak.
+mkdir -p "$XW/.wiki/ext/demo"; cp "$ROOT/tests/fixtures/ext-demo/"* "$XW/.wiki/ext/demo/"
+: > "$DEMO_TRACE"
+printf '\nedit one\n' >> "$XW/notes/n.md"
+git -C "$XW" add -A; git -C "$XW" commit -qm "plain commit" >/dev/null 2>&1
+start_hook >/dev/null 2>&1
+printf '\nedit two\n' >> "$XW/notes/n.md"; stop_hook >/dev/null 2>&1
+bash "$H/lint.sh" "$XW" >/dev/null 2>&1
+assert "an unlisted extension never runs (commit, session start, Stop, lint)" "" "$(cat "$DEMO_TRACE")"
+assert "ext.py lists nothing" "" "$(python3 "$H/ext.py" list "$XW")"
+# In-process: every phase returns at once without starting a process or calling git.
+out=$(python3 - "$H" "$XW" <<'PY'
+import io, subprocess, sys
+sys.path.insert(0, sys.argv[1])
+import ext
+def boom(*a, **k):
+    raise AssertionError("process started")
+subprocess.run = subprocess.Popen = boom
+sys.stdin = io.StringIO("{}")
+print([ext.run_phase(p, sys.argv[2]) for p in ext.PHASES], ext.gate_codes(sys.argv[2]))
+PY
+)
+assert "every phase is a no-op in-process: no spawn, no git" "[0, 0, 0, 0] []" "$out"
 printf '{"signals": {"dir": "signals/"}}\n' > "$XW/wiki.config.json"
-assert_contains "and on with it" "signals" "$(python3 "$H/ext.py" list "$XW")"
-cat > "$XW/.wiki/ext/demo/check.py" <<'EOF'
-import os, sys
-n = int(open(os.path.join(os.environ["WIKI_EXT_DIR"], "fails")).read() or 0)
-for i in range(n):
-    print(f"  DEMO-FAIL notes/n.md demo failure {i}")
-print(f"EXT demo fail={n} warn=0 demo-fail={n}")
-EOF
-printf '0' > "$XW/.wiki/ext/demo/fails"
-mkdemo() { printf '{"api": %s, "name": "demo", "gate_codes": ["DEMO-FAIL"], "fail_message": "demo gate", "phases": {"check": [{"run": "%s"}], "session-context": [{"run": "ctx.py", "label": "DEMO:"}]}}\n' "$1" "${2:-check.py}" > "$XW/.wiki/ext/demo/ext.json"; }
-printf 'print("demo context")\n' > "$XW/.wiki/ext/demo/ctx.py"
-mkdemo 1
-printf '{"extensions": ["demo"]}\n' > "$XW/wiki.config.json"
+assert_contains "a built-in runs only once its config key is set" "signals" "$(python3 "$H/ext.py" list "$XW")"
+printf '{}\n' > "$XW/wiki.config.json"
+git -C "$XW" add -A; git -C "$XW" commit -qm "back to plain" --no-verify
+
+echo "--- enabled: each phase runs at its point in core's order ---"
+demo_enable "$XW"
+git -C "$XW" add -A; git -C "$XW" commit -qm "enable demo" >/dev/null 2>&1
 assert_contains "a listed wiki-resident extension is discovered" "demo	1	" "$(python3 "$H/ext.py" list "$XW")"
-assert_contains "its gate codes join the gate" "DEMO-FAIL" "$(python3 "$H/ext.py" gate-codes "$XW")"
+assert "its gate codes join the gate" "DEMO-FAIL" "$(python3 "$H/ext.py" gate-codes "$XW")"
+assert "the commit ran generate before the check" "generate check" "$(tr '\n' ' ' < "$DEMO_TRACE" | sed 's/ $//')"
+assert "and committed the generated file" "demo pages: 0" "$(git -C "$XW" show HEAD:DEMO.md)"
+: > "$DEMO_TRACE"
+ctx=$(start_hook 2>/dev/null)
+assert_contains "session start carries its context" "demo: 0 page(s)" "$ctx"
+printf '\nedit three\n' >> "$XW/notes/n.md"
+out=$(stop_hook 2>/dev/null)
+assert_contains "Stop carries its context, with the payload" "demo stop Stop" "$out"
+assert "Stop committed the edit" "" "$(git -C "$XW" status --porcelain -- notes)"
+touch "$XW/DEMO-BLOCK"
+out=$(printf '%s' "$PAYLOAD" | python3 "$H/ext.py" run stop "$XW")
+assert_contains "a stop step can block" '"block": "demo block"' "$out"
+rm -f "$XW/DEMO-BLOCK"
+
+echo "--- the gate: an extension's failures refuse the commit; anything wrong fails closed ---"
 out=$(bash "$H/lint.sh" "$XW" 2>&1); rc=$?
 assert "a clean extension check passes the lint" "0" "$rc"
-assert_contains "and its counter joins the summary" "demo-fail:0" "$out"
-printf '2' > "$XW/.wiki/ext/demo/fails"
+assert_contains "and its counter joins the summary" "pages:0" "$out"
+printf '\ndemo-bad\n' >> "$XW/notes/n.md"
 out=$(bash "$H/lint.sh" "$XW" 2>&1); rc=$?
 assert "extension gate failures fail the lint" "1" "$rc"
-assert_contains "with the extension's lines" "DEMO-FAIL notes/n.md demo failure 1" "$out"
-assert_contains "and its fail message" "FAIL (demo gate)" "$out"
-out=$(WIKI_LINT_GATE_ONLY=1 bash "$H/lint.sh" "$XW" 2>&1)
-assert_contains "gate-only output names the extension's gate lines" "DEMO-FAIL notes/n.md" "$out"
-printf '0' > "$XW/.wiki/ext/demo/fails"
+assert_contains "with the extension's lines" "DEMO-FAIL notes/n.md contains demo-bad" "$out"
+assert_contains "and its fail message" "FAIL (demo gate failures" "$out"
+assert_contains "gate-only output names them too" "DEMO-FAIL notes/n.md" "$(WIKI_LINT_GATE_ONLY=1 bash "$H/lint.sh" "$XW" 2>&1)"
+git -C "$XW" add -A; git -C "$XW" commit -qm "bad" >/dev/null 2>&1; rc=$?
+assert "the commit gate refuses it" "1" "$rc"
+git -C "$XW" checkout -q -- notes/n.md 2>/dev/null; git -C "$XW" reset -q
+M="$XW/.wiki/ext/demo/ext.json"
+cp "$M" "$M.good"
+setrun() { python3 - "$M" "$1" "$2" <<'PY'
+import json, sys
+p, key, val = sys.argv[1], sys.argv[2], sys.argv[3]
+m = json.load(open(p))
+if key == "api":
+    m["api"] = json.loads(val)
+else:
+    m["phases"]["check"][0]["run"] = val
+json.dump(m, open(p, "w"))
+PY
+}
 printf 'import sys; sys.exit(3)\n' > "$XW/.wiki/ext/demo/crash.py"
-mkdemo 1 crash.py
+setrun run crash.py
 out=$(bash "$H/lint.sh" "$XW" 2>&1); rc=$?
 assert "a check that ends without its summary line fails closed" "2" "$rc"
 assert_contains "and says so" "EXT-CRASH demo" "$out"
-mkdemo 1 nowhere.py
+cp "$M.good" "$M"; setrun run nowhere.py
 out=$(bash "$H/lint.sh" "$XW" 2>&1); rc=$?
 assert "a missing check script fails closed" "2" "$rc"
 assert_contains "naming it" "EXT-MISSING demo" "$out"
-mkdemo 2
-out=$(bash "$H/lint.sh" "$XW" 2>&1); rc=$?
-assert "an api newer than core fails closed" "2" "$rc"
+for api in 2 '"1"' true; do
+  cp "$M.good" "$M"; setrun api "$api"
+  out=$(bash "$H/lint.sh" "$XW" 2>&1); rc=$?
+  assert "api $api fails closed" "2" "$rc"
+done
 assert_contains "with EXT-API and the fix" "remove \"demo\" from \"extensions\"" "$out"
-mkdemo '"one"'
-out=$(bash "$H/lint.sh" "$XW" 2>&1); rc=$?
-assert "a non-integer api fails closed" "2" "$rc"
-mkdemo 1
-out=$(WIKI_EXT_TEST_API=2:1,2 bash "$H/lint.sh" "$XW" 2>&1); rc=$?
-assert "an older api a later core still supports runs" "0" "$rc"
-assert_contains "with a deprecation warning" "EXT-API-DEPRECATED demo" "$out"
-out=$(WIKI_EXT_TEST_API=3:2,3 bash "$H/lint.sh" "$XW" 2>&1); rc=$?
-assert "an api the core dropped fails closed" "2" "$rc"
 rm -rf "$XW/.wiki/ext/demo"
 out=$(bash "$H/lint.sh" "$XW" 2>&1); rc=$?
 assert "a listed extension whose files are gone fails closed" "2" "$rc"
 assert_contains "with EXT-MISSING" "EXT-MISSING demo" "$out"
+assert_contains "and session start says so instead of failing" "EXT-MISSING demo" "$(start_hook 2>/dev/null)"
 printf '{}\n' > "$XW/wiki.config.json"
 out=$(bash "$H/lint.sh" "$XW" 2>&1); rc=$?
 assert "unlisting the extension is the way out" "0" "$rc"
-mkdir -p "$XW/.wiki/ext/demo"; printf 'print("demo context")\n' > "$XW/.wiki/ext/demo/ctx.py"
-printf '{"api": 1, "name": "demo", "phases": {"session-context": [{"run": "ctx.py", "label": "DEMO:"}]}}\n' > "$XW/.wiki/ext/demo/ext.json"
-printf '{"extensions": ["demo"]}\n' > "$XW/wiki.config.json"
-out=$(printf '{}' | python3 "$H/ext.py" run session-context "$XW")
-assert_contains "session-context plain text becomes labelled context" '"context": "DEMO:\ndemo context"' "$out"
-out=$(printf '{}' | python3 "$H/ext.py" run stop "$XW")
-assert "a phase an extension does not register prints nothing" "" "$out"
 rm -rf "$(dirname "$XW")"
 
 finish

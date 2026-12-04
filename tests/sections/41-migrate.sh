@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
 # wiki-migrate from every engine era a real wiki may still carry, through the same steps the
-# migrate skill runs: check -> start -> worktrack setup -> apply -> verify. Each era's wiki is
+# migrate skill runs: check -> start -> apply -> verify. Each era's wiki is
 # built with that era's own engine (git archive of a historical commit), holds the pages that
 # broke earlier migrations (a Windows path, a citation with section numbers, a non-ASCII title,
 # an initiative), and must verify with every check PASS. Then a tampered migration must FAIL.
 # Sourced setup (tests/lib.sh) gives ROOT, CORE, assert helpers.
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib.sh"
 
-WTBIN="$ROOT/plugins/compendium-worktrack/bin/worktrack"
 M() { python3 "$CORE/bin/wiki-migrate" "$@"; }
 
 build() { # build <ref> <wiki>: a wiki whose engine is the one at <ref>
@@ -24,8 +23,8 @@ build() { # build <ref> <wiki>: a wiki whose engine is the one at <ref>
   rm -rf "$(dirname "$old")"
   mkdir -p "$w/concepts" "$w/initiatives" "$w/sources" "$w/entities"
   printf -- '---\ntype: index\ntitle: K\ntimestamp: 2026-01-01\n---\n[a](concepts/a.md) [b](concepts/b.md) [i](initiatives/index.md) [s](STATE.md) [z](entities/zed.md)\n' > "$w/KNOWLEDGE.md"
-  # An empty source list, and an entity an initiative names without linking (the initiative
-  # folders are scanned once work tracking is set up, so the base must be judged that way too).
+  # An empty source list, and an entity an initiative page names without linking. Core ships
+  # no work tracking: the old engine's copy goes, and the initiative pages stay ordinary pages.
   printf -- '---\ntype: entity\ntitle: Zedcorp\ntimestamp: 2026-01-01\nsynthesized_from: []\n---\nAn entity [k](../KNOWLEDGE.md).\n' > "$w/entities/zed.md"
   printf -- '---\ntype: state\ntitle: S\ntimestamp: 2026-01-01\n---\nFocus.\n' > "$w/STATE.md"
   printf 'raw\n' > "$w/sources/s.md"
@@ -62,13 +61,8 @@ migrate() { # migrate <label> <ref>
   w="$(mktemp -d)/wiki"; build "$ref" "$w"
   local drift0; drift0=$(drift "$w")
   out=$(M check "$w" 2>&1)
-  assert_contains "[$label] check names the work-tracking step" "set up worktrack" "$out"
+  assert_contains "[$label] check plans start, apply, verify" "plan: wiki-migrate start -> wiki-migrate apply" "$out"
   M start "$w" >/dev/null 2>&1
-  out=$(M apply "$w" 2>&1); rc=$?
-  assert "[$label] apply waits for work tracking (exit 3)" "3" "$rc"
-  WIKI_CORE_LIB="$CORE/hooks" python3 "$WTBIN" setup --stage --root "$w" >/dev/null 2>&1
-  python3 "$CORE/bin/wiki-vendor" --install "$w" >/dev/null 2>&1
-  python3 "$WTBIN" setup --finish --root "$w" >/dev/null 2>&1
   out=$(M apply "$w" 2>&1); rc=$?
   assert "[$label] apply succeeds through the gate" "0" "$rc"
   [ "$rc" = 0 ] || printf '%s\n' "$out" | tail -15
@@ -102,27 +96,17 @@ echo "--- --worktree: the wiki's own checkout is left alone ---"
 w="$(mktemp -d)/wiki"; build pre-split "$w"
 git -C "$w" config core.hooksPath "$w/hooks"     # an absolute gate path, as some setups have
 python3 -c "import json,sys; p=sys.argv[1]; c=json.load(open(p)); c['agent_commit_guard']=True; json.dump(c,open(p,'w'),indent=2)" "$w/wiki.config.json"
-printf '\nThe board comes from [hooks/board.py](../hooks/board.py), run as `hooks/board.py`.\n' >> "$w/entities/zed.md"
-printf '\nRegenerate with `hooks/board.py`.\n' >> "$w/STATE.md"
-git -C "$w" commit -qam "agent commit guard on; a page links an engine file" --no-verify
+git -C "$w" commit -qam "agent commit guard on" --no-verify
 head0=$(git -C "$w" rev-parse HEAD)
 out=$(M start "$w" --worktree 2>&1)
 wt=$(printf '%s\n' "$out" | sed -n 's/.* dir=//p')
 assert "start prints the worktree dir" "$(dirname "$w")/wiki-migrate-$(date +%F)" "$wt"
-WIKI_CORE_LIB="$CORE/hooks" python3 "$WTBIN" setup --stage --root "$wt" >/dev/null 2>&1
-python3 "$CORE/bin/wiki-vendor" --install "$wt" >/dev/null 2>&1
-out=$(CLAUDECODE=1 python3 "$WTBIN" setup --finish --root "$wt" 2>&1)
-assert_contains "finish repoints a link to a moved engine file" "RELINKED entities/zed.md" "$out"
-assert_contains "to the file's new place" "[.wiki/ext/worktrack/board.py](../.wiki/ext/worktrack/board.py)" \
-  "$(cat "$wt/entities/zed.md")"
-assert "and commits it with the setup" "" "$(git -C "$wt" status --porcelain)"
 out=$(CLAUDECODE=1 M apply "$wt" 2>&1); rc=$?
 assert "apply succeeds in the worktree, from an agent shell under the commit guard" "0" "$rc"
 [ "$rc" = 0 ] || printf '%s\n' "$out" | tail -15
 out=$(M verify "$wt" 2>&1); rc=$?
 assert "every verify check passes in the worktree" "0" "$rc"
 [ "$rc" = 0 ] || printf '%s\n' "$out" | grep -E '^\| |^- ' | head -20
-assert_contains "the repointed link is listed, not judged" "link to a moved engine file: entities/zed.md" "$out"
 assert "the wiki's branch did not move" "$(git -C "$w" symbolic-ref --short HEAD 2>/dev/null) $head0" \
   "$(git -C "$w" symbolic-ref --short HEAD) $(git -C "$w" rev-parse HEAD)"
 assert "the wiki's gate path is untouched" "$w/hooks" "$(git -C "$w" config core.hooksPath)"
@@ -133,9 +117,6 @@ git -C "$w" worktree remove --force "$wt"; rm -rf "$(dirname "$w")"
 echo "--- a migration that changed a page's text fails verify ---"
 w="$(mktemp -d)/wiki"; build pre-split "$w"
 M start "$w" >/dev/null 2>&1
-WIKI_CORE_LIB="$CORE/hooks" python3 "$WTBIN" setup --stage --root "$w" >/dev/null 2>&1
-python3 "$CORE/bin/wiki-vendor" --install "$w" >/dev/null 2>&1
-python3 "$WTBIN" setup --finish --root "$w" >/dev/null 2>&1
 M apply "$w" >/dev/null 2>&1
 printf 'A line nobody asked for.\n' >> "$w/concepts/b.md"
 git -C "$w" add -A; git -C "$w" commit -qm "tamper" --no-verify
@@ -148,13 +129,8 @@ assert "apply on a finished migration refuses" "1" "$rc"
 assert_contains "and points at verify" "already applied" "$out"
 rm -rf "$(dirname "$w")"
 
-# Helpers for the cases below: the skill's work-tracking step, and folding a change into the
-# migration's own commit (so drift, which skips that commit, cannot be what notices it).
-setup_wt() {
-  WIKI_CORE_LIB="$CORE/hooks" python3 "$WTBIN" setup --stage --root "$1" >/dev/null 2>&1
-  python3 "$CORE/bin/wiki-vendor" --install "$1" >/dev/null 2>&1
-  python3 "$WTBIN" setup --finish --root "$1" >/dev/null 2>&1
-}
+# Helpers for the cases below: folding a change into the migration's own commit (so drift,
+# which skips that commit, cannot be what notices it).
 amend() { git -C "$1" commit -qa --amend --no-edit --no-verify; }
 edit() { python3 -c "import sys; p=sys.argv[1]; t=open(p,encoding='utf-8').read(); assert sys.argv[2] in t, sys.argv[2]; open(p,'w',encoding='utf-8',newline='\n').write(t.replace(sys.argv[2], sys.argv[3]))" "$@"; }
 
@@ -162,7 +138,7 @@ echo "--- verify catches a lost value, a lost STATE line and a lost non-page fil
 w="$(mktemp -d)/wiki"; build pre-split "$w"
 printf 'raw text\n' > "$w/sources/t.txt"; printf '\nKeep this line.\n' >> "$w/STATE.md"
 git -C "$w" add -A; git -C "$w" commit -qm "more" --no-verify
-M start "$w" >/dev/null 2>&1; setup_wt "$w"; M apply "$w" >/dev/null 2>&1
+M start "$w" >/dev/null 2>&1; M apply "$w" >/dev/null 2>&1
 edit "$w/concepts/b.md" "a title strict YAML rejects" "a changed title"
 edit "$w/STATE.md" "Keep this line." ""
 git -C "$w" rm -q sources/t.txt; amend "$w"
@@ -175,7 +151,7 @@ rm -rf "$(dirname "$w")"
 
 echo "--- apply runs only on the migration branch ---"
 w="$(mktemp -d)/wiki"; build pre-split "$w"; main=$(git -C "$w" rev-parse --abbrev-ref HEAD)
-M start "$w" >/dev/null 2>&1; setup_wt "$w"; git -C "$w" checkout -q "$main"
+M start "$w" >/dev/null 2>&1; git -C "$w" checkout -q "$main"
 before=$(git -C "$w" rev-parse HEAD)
 out=$(M apply "$w" 2>&1); rc=$?
 assert "apply on another branch exits 1" "1" "$rc"
@@ -192,7 +168,7 @@ if python3 -c "import yaml" 2>/dev/null; then
   printf 'See [c](concepts/c.md).\n' >> "$w/KNOWLEDGE.md"
   git -C "$w" add -A; GIT_COMMITTER_DATE=2026-02-05T12:00:00 git -C "$w" commit -qm "c" --no-verify
   drift0=$(drift "$w")
-  M start "$w" >/dev/null 2>&1; setup_wt "$w"
+  M start "$w" >/dev/null 2>&1
   out=$(M apply "$w" 2>&1); rc=$?
   assert "apply stops at the gate" "1" "$rc"
   assert_contains "naming the page" "concepts/c.md" "$out"
@@ -225,7 +201,7 @@ printf -- '---\ntype: concept\ntitle: Both\ntimestamp: 2026-02-01\ngenerated: {b
 printf -- '---\ntype: concept\ntitle: Rich\nsynthesized_from:\n  - path: ../sources/s.md\n    note: pages 3-9\n  - a.md\n---\nSee [a](a.md).\n' > "$w/concepts/rich.md"
 printf 'See [c](concepts/café.md), [l](concepts/latin.md), [b](concepts/both.md), [r](concepts/rich.md).\n' >> "$w/KNOWLEDGE.md"
 git -C "$w" add -A; git -C "$w" commit -qm "edge pages" --no-verify
-M start "$w" >/dev/null 2>&1; setup_wt "$w"
+M start "$w" >/dev/null 2>&1
 out=$(M apply "$w" 2>&1); rc=$?
 assert "apply succeeds" "0" "$rc"
 [ "$rc" = 0 ] || printf '%s\n' "$out" | tail -8
@@ -251,7 +227,6 @@ gd=$(git -C "$w" rev-parse --absolute-git-dir)
 printf 'okf\n0000\nmigrate/old\n' > "$gd/compendium-migrate-stopped"
 M start "$w" >/dev/null 2>&1
 assert "start clears an earlier run's marker" "no" "$([ -e "$gd/compendium-migrate-stopped" ] && echo yes || echo no)"
-setup_wt "$w"
 base=$(head -1 "$gd/compendium-migrate")
 printf 'okf\n%s\nmigrate/another\n' "$base" > "$gd/compendium-migrate-stopped"
 printf 'raw\n' > "$w/sources/wip.txt"
@@ -268,7 +243,7 @@ w="$(mktemp -d)/wiki"; build pre-split "$w"
 printf -- '---\ntype: concept\ntitle: Two\nsynthesized_from:\n  - a.md\n  - b.md\n---\nSee [a](a.md).\n' > "$w/concepts/two.md"
 printf 'See [t](concepts/two.md).\n' >> "$w/KNOWLEDGE.md"
 git -C "$w" add -A; git -C "$w" commit -qm two --no-verify
-M start "$w" >/dev/null 2>&1; setup_wt "$w"; M apply "$w" >/dev/null 2>&1
+M start "$w" >/dev/null 2>&1; M apply "$w" >/dev/null 2>&1
 edit "$w/concepts/two.md" '  - resource: "b.md"' ""; amend "$w"
 out=$(M verify "$w" 2>&1); rc=$?
 assert "a source dropped from the converted list fails verify" "1" "$rc"
@@ -277,7 +252,7 @@ rm -rf "$(dirname "$w")"
 
 echo "--- apply refuses a change it did not make ---"
 w="$(mktemp -d)/wiki"; build pre-split "$w"
-M start "$w" >/dev/null 2>&1; setup_wt "$w"
+M start "$w" >/dev/null 2>&1
 printf 'raw\n' > "$w/sources/wip.txt"
 before=$(git -C "$w" rev-parse HEAD)
 out=$(M apply "$w" 2>&1); rc=$?
@@ -291,7 +266,7 @@ echo "--- in place, under the agent commit guard: apply and verify both commit -
 w="$(mktemp -d)/wiki"; build pre-split "$w"
 python3 -c "import json,sys; p=sys.argv[1]; c=json.load(open(p)); c['agent_commit_guard']=True; json.dump(c,open(p,'w'),indent=2)" "$w/wiki.config.json"
 git -C "$w" commit -qam guard --no-verify
-M start "$w" >/dev/null 2>&1; setup_wt "$w"
+M start "$w" >/dev/null 2>&1
 out=$(CLAUDECODE=1 M apply "$w" 2>&1); rc=$?
 assert "apply in an agent shell with the guard on" "0" "$rc"
 out=$(CLAUDECODE=1 M verify "$w" 2>&1); rc=$?

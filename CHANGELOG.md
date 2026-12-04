@@ -20,6 +20,29 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
   terminal commit and at auto-commit, and the core refresh refuses (`--force-core-only` overrides).
   Moving the settings under `"worktrack"` is optional; do it only once every machine runs the new
   plugins.
+- **Core stands alone (2026-12-04): work tracking left this repository.** The add-on and its
+  tests moved, with history, to a private repository of their own (`compendium-worktrack`); the
+  marketplaces list only `compendium`. Nothing of it runs in core: the post-commit hook,
+  the old-wiki detection (`LEGACY`, `wiki-vendor --force-core-only`, `extensions_declined`) and the
+  `wiki-fm caps`/`backfill-next` stubs are gone. Migrating an old wiki without the add-on removes
+  the old engine's work-tracking files (unedited ones only); its initiative, queue and journal
+  pages stay ordinary pages.
+- **The extension seam is four points, and off costs nothing (api 1, `hooks/ext.py`, 498 → ~190
+  lines).** Phases: `pre-commit-generate` and `check` inside the commit gate, `session-context`
+  at session start, `stop` once per turn. Dropped: `session-end` (no consumer), `stop-pre-commit`,
+  `post-commit` and `fm-validate` (an extension does that work itself: its own git hook or CLI),
+  and the step options `if_exists`, `label`, `stdin` (the payload always goes to JSON phases),
+  `stream`/`stderr` (generate output goes to stderr), `index`, `once_per`, `skip_exit`, the
+  `{repo}`/`{ext}` placeholders (`WIKI_REPO` is exported) and the api deprecation window (api
+  must be 1). With no extension enabled, the pre-commit hook starts no process for it, session
+  start makes no git call for it, and every phase returns before any spawn; section 32 checks
+  this with tripwires and a fixture extension (`tests/fixtures/ext-demo/`). `wiki-fm set` no
+  longer asks extensions before writing; the commit gate judges the result.
+  **For the work-tracking add-on** (its repository's next change): move `stop-pre-commit` steps
+  (queue expiry) into `stop` with their own once-a-day stamp; replace `fm-validate` with the add-on's
+  own `set` command; install its own `post-commit` git hook for issue sync; read `WIKI_REPO`
+  instead of `--repo {repo}`; list `STATE.md` under the board step's `outputs` (was `index`); print plain context instead of
+  `label`, and check `if_exists` in its scripts.
 
 ### Changed
 
