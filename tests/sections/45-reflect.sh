@@ -108,6 +108,7 @@ assert_contains "reflect records pages that still hold, with evidence" "Checked,
 assert_contains "no evidence, no holds" "No evidence, no \"holds\"" "$R"
 assert_contains "a ticked box is not a human review" "never \`--by human:\`" "$R"
 assert_contains "small passes run inline" "Small pass (inline)" "$R"
+assert_contains "quoted proposals keep their links out of the gate" "in a code span" "$R"
 assert_contains "a harness without subagents reviews inline, capped" "If the harness has no subagents" "$R"
 assert_contains "reflect can take one type at a time" "--type concept" "$R"
 assert_contains "wrap re-checks up to 3 stale pages on the session's subject" "mini re-check" "$WR"

@@ -183,6 +183,18 @@ O10. **optional** `generated.at` date-only on 259 pages (§5 SHOULD date-time); 
     - Tests: payload fixtures for both shapes on all three events; a real run on the work machine.
     Closes "in Codex, /wrap is the only capture path". Gemini after (timeouts in ms).
 
+### Dogfood (home wiki, 2026-12-04)
+D1. **done** Engine refreshed (b2ffc2f); `lint --fix` stripped 10 subdirectory index frontmatters (d8b17839).
+D2. **done, awaiting owner's ticks** Baseline reflect pass (b3fd9502, `analyses/reflection-2026-12-04.md`):
+    ~4 min end to end, 13 proposals across 9 pages (2 broken sources, 3 contradictions, 5
+    superseded, 2 data gaps, 1 crosslink), 7 holds with evidence. Accept rate measured on apply.
+    Found: quoted proposals carry links relative to their target page; the gate refused the log.
+    Skill now says to quote them in a code span.
+D3. **next** Two `--type concept` passes after apply; target 71 -> 45 or fewer stale, >= 50% accepted.
+D4. **owner** The home wiki has no AGENTS.md; session start now says so. Re-run wiki-setup to add it.
+D5. **owner** 8 decision pages use `status:` for free-text states (PORT-STATUS); rename to another key
+    (e.g. `decision_status`) by hand; lint --fix does not guess.
+
 ### Gemini, Antigravity and a harness adapter (research 2026-12-04)
 
 Owner: first-class Gemini after the talk; research and tooling for all harnesses first.

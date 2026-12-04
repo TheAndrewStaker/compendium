@@ -52,7 +52,7 @@ subagent and put its findings in the same log.
 ### A3. Write the reflection log (the reversible artifact)
 Write to `analyses/reflection-YYYY-MM-DD.md` (do NOT touch target pages). Frontmatter `type: analysis`,
 `title`, `generated`, `sources:` = the scope list. Body: one **checkbox per proposed change**,
-grouped by page, quoting current + proposed + why + confidence. Group contradiction findings by
+grouped by page, quoting current + proposed + why + confidence. Put quoted text that contains a markdown link in a code span: its links are relative to the target page, not to `analyses/`, and the gate would read them as broken. Group contradiction findings by
 **classification**: `genuine-contradiction` and `version-difference` get a normal edit-proposal checkbox
 each (these are the only two that produce edit proposals by default); `scope-difference`,
 `terminology-difference`, and `unresolved-uncertainty` are listed under their own headings, unchecked and
