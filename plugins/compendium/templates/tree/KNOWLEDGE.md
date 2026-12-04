@@ -12,7 +12,7 @@ type-named folders, versioned in git. File paths are identity; relative links ar
 - **Frontmatter** is OKF v0.3; only `type:` is required. The agent writes `title`,
   `description`, `tags`; `sources:` (`- resource:` entries the freshness check watches);
   `generated` (last *meaningful* change); `verified` (a re-check that changed nothing). Our
-  additions: `aliases` (search, collisions, missed links) and a few per-type keys (the plugin's
+  additions: `aliases` (search, collisions) and a few per-type keys (the plugin's
   `docs/frontmatter-fields.md`). `wiki lint --fix` converts OKF v0.1 `timestamp` and our old
   `reviewed`, `synthesized_from`.
 - **Types:** `entity`, `concept`, `notes` (source summaries), `analysis`, `decision-log`,

@@ -1,3 +1,4 @@
+<meta charset="utf-8">
 <title>Compendium Workflows</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -79,8 +80,36 @@ ol li .chip{justify-content:center;padding:1px 0;margin-top:1px}
 .src summary{cursor:pointer;font-weight:600;color:var(--ink)}
 .src li{overflow-wrap:anywhere}
 .src a{color:var(--blue)}
+.tabs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--rule);padding:10px max(5vw,16px) 0;display:flex;gap:4px}
+.tabs button{font:inherit;font-weight:800;font-size:15px;color:var(--mute);background:none;border:0;border-bottom:4px solid transparent;padding:6px 14px 8px;cursor:pointer}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--red)}
+.tabs button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.panel[hidden]{display:none}
+.fgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:28px}
+@media(min-width:1100px){.fgrid{grid-template-columns:minmax(0,.8fr) minmax(0,1.6fr);align-items:start}.fside{position:sticky;top:64px}}
+.sample{background:var(--card);border:1px solid var(--rule);border-radius:14px;padding:16px 18px;font:13.5px/1.6 ui-monospace,Consolas,monospace;white-space:pre;overflow-x:auto}
+.sample .k{font-weight:700}
+.sample .g-okf{color:var(--blue)}.sample .g-trust{color:var(--green)}.sample .g-ours{color:light-dark(#9a6b00,var(--amber))}
+.fgroup{margin-bottom:26px}
+.fgroup h3{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+.fgroup h3 i{width:14px;height:14px;border-radius:4px;background:var(--c);display:inline-block}
+.fgroup>p{color:var(--mute);font-size:14.5px;margin:0 0 8px}
+.ft{border-collapse:collapse;width:100%;min-width:720px;font-size:14px;line-height:1.4;table-layout:fixed}
+.ft col.c1{width:150px}.ft col.c2{width:36%}.ft col.c3{width:118px}
+.ft th{text-align:left;font-size:12.5px;color:var(--mute);font-weight:600;border-bottom:2px solid var(--c);padding:6px 10px 5px 0}
+.ft td{border-bottom:1px solid var(--rule);padding:8px 10px 8px 0;vertical-align:top}
+.ft td:first-child{font:700 13.5px/1.4 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+.ft td.who{white-space:nowrap}
+.ft td.who .chip{margin:0 4px 4px 0}
+.ft td.exp{color:var(--mute);font-size:13px}
+.ft .ex{display:block;color:var(--mute);font-size:13px;margin-top:2px}
 </style>
 
+<nav class="tabs" role="tablist" aria-label="Views">
+  <button role="tab" id="t-workflows" data-tab="workflows" aria-controls="p-workflows" aria-selected="true">Workflows</button>
+  <button role="tab" id="t-fields" data-tab="fields" aria-controls="p-fields" aria-selected="false" tabindex="-1">Frontmatter</button>
+</nav>
+<div class="panel" id="p-workflows" role="tabpanel" aria-labelledby="t-workflows">
 <section class="band"><div class="wrap top">
   <div>
     <h1>How compendium runs your wiki</h1>
@@ -141,6 +170,39 @@ ol li .chip{justify-content:center;padding:1px 0;margin-top:1px}
   <div class="grid" id="cards"></div>
 </div></section>
 
+</div>
+<div class="panel" id="p-fields" role="tabpanel" aria-labelledby="t-fields" hidden>
+<section class="band"><div class="wrap">
+  <h1>What each frontmatter field is for</h1>
+  <p class="lede">Pages are OKF v0.3 natively. Only <code>type</code> is required, and nearly every key is OKF's own. The one addition on ordinary pages is <code>aliases</code>; a few page types carry a key or two of their own.</p>
+  <div class="legend"><span class="chip t">tool</span>a script writes it <span class="chip a">agent</span>a skill writes it <span class="chip u">you</span>only on your say-so</div>
+  <div class="fgrid">
+    <div class="fside">
+      <h3 style="margin-bottom:8px">A page, top to bottom</h3>
+<div class="sample">---
+<span class="k g-okf">type</span>: concept
+<span class="k g-okf">title</span>: Verify output, not exit codes
+<span class="k g-okf">description</span>: A green run proves the runner
+  exited, not that the artifact is right.
+<span class="k g-okf">tags</span>: [testing, verification]
+<span class="k g-ours">aliases</span>: [check the artifact]
+<span class="k g-okf">sources</span>:
+  - resource: "../notes/2026-11-02-render.md"
+<span class="k g-trust">generated</span>: {by: "process:compendium",
+  at: "2026-11-02T10:00:00Z"}
+<span class="k g-trust">verified</span>: {by: "human:you",
+  at: "2026-12-04T09:00:00Z"}
+<span class="k g-trust">status</span>: stable
+<span class="k g-trust">stale_after</span>: 2027-06-01
+---
+The page body: prose, with relative
+links to other pages.</div>
+      <p style="color:var(--mute);font-size:14px;margin-top:10px">Blue: what the page is. Green: how far to trust it now. Amber: ours. The full guide, with what the export does to each key, is <code>docs/frontmatter-fields.md</code> in the plugin.</p>
+    </div>
+    <div id="field-groups"></div>
+  </div>
+</div></section>
+</div>
 <section class="band foot"><div class="wrap">
   <p>One plugin, <b>compendium</b>: skills, a commit gate, and hooks on session start, Stop and session end. Extensions add their own steps through one documented seam, each under a time limit. In Codex the gate and the skills work, and the hooks run once you trust them with <code>/hooks</code>; per-turn auto-commit stands aside there. My own wiki today: 272 pages, 0 orphans, 0 duplicates, 0 collisions; 71 evergreen pages due a re-check; full lint in 1.4 s.</p>
 </div></section>
@@ -216,5 +278,46 @@ document.getElementById("cards").innerHTML=W.map(w=>`<article class="card" style
 <ol>${w.st.map(([k,x])=>`<li><span class="chip ${k}">${L[k]}</span><span>${esc(x)}</span></li>`).join("")}</ol>
 <div class="vs"><div class="w"><strong>Without the tool</strong>${esc(w.w)}</div><div class="t2"><strong>With compendium</strong>${esc(w.y)}</div></div>
 </article>`).join("");
+const F=[
+ {g:"OKF: what the page is",c:"blue",p:"Written by the agent as it files a page; read by search and the checks.",rows:[
+  ["type","What kind of page: concept, entity, notes, analysis, decision-log... The only required key.",["a"],"The gate (a new page without it is refused), staleness (dated records are exempt), reflect, search by type"],
+  ["title","The page's name.",["a"],"Search (3x weight), duplicate-name check, missed-link check, neighbour list"],
+  ["description","One sentence: what the page answers.",["a"],"Search (2x weight), length check; expected on entity pages"],
+  ["tags","Topic labels.",["a"],"Search and search by tag"],
+  ["sources","What the page was written from: one resource each (a wiki path, a URL, or a description).",["a"],"Source freshness (the page is flagged when a source changes), audit (each claim checked against them)"]]},
+ {g:"OKF: how far to trust it",c:"green",p:"The trust fields. Staleness, reflect and the trust report all read these.",rows:[
+  ["generated","The last meaningful change, and who made it.",["t"],"Staleness clock, trust tier, rubber-stamp check (a date moved with no real change)",'wiki-fm stamp after a body edit'],
+  ["verified","A re-check that changed nothing: it still holds. One entry per checker.",["t","u"],"Staleness clock, trust tier; clears a source re-check",'wiki-fm set page verified=now after a real re-read; --by human: is your own sign-off'],
+  ["status","draft, stable or deprecated.",["a","t"],"A deprecated page is never stale; anything else is flagged"],
+  ["superseded_by","The page that replaced this one. Supersede, never delete.",["a"],"Lint flags links that still point here; search ranks it lower"],
+  ["stale_after","The date this claim expires. Only when you know one; never invented.",["u"],"When set, it alone decides staleness"]]},
+ {g:"Ours",c:"amber",p:"Exported as x-compendium-* keys, except aliases, which Obsidian also reads.",rows:[
+  ["aliases","Other names the page answers to. The one addition on ordinary pages.",["a"],"Search (2x weight), duplicate-name check, wanted pages"],
+  ["remote_url, remote_path, audience","On external-pointer pages: where a team-owned document lives, and who it is for.",["t"],"Expected on that type",'written by wiki pointer'],
+  ["source_media","On meeting notes: where the recording is, when it is not in git.",["a"],"You (provenance)"],
+  ["as_of","On notes for a primary document: the date of the event it records.",["a"],"You"],
+  ["kind, stage, relevance, next_expected, next_expected_what, recheck, last_event","On signal pages, with the opt-in signals extension: a tracked storyline's lifecycle.",["a"],"The signals board and its checks"]]},
+ {g:"Old keys, converted",c:"mute",p:"wiki lint --fix rewrites them in place; until then each is read as its successor.",rows:[
+  ["timestamp","OKF v0.1's date key.",["t"],"Becomes generated"],
+  ["reviewed","Our pre-v0.3 re-check date.",["t"],"Becomes verified"],
+  ["synthesized_from","Our pre-v0.3 source list.",["t"],"Becomes sources"]]},
+ {g:"OKF fields left unused",c:"rule",hd:"Why not",p:"Each was considered; none earns its place in a wiki of findings today.",rows:[
+  ["resource","The asset a concept describes.",[],"Only external-pointer pages describe one, and they use remote_url"],
+  ["sources[].id + [^id]","Per-claim citation footnotes.",[],"Not written yet; the export keeps any you add"],
+  ["usage_count, usage_window","How much a source is used.",[],"Catalog analytics, not knowledge upkeep"],
+  ["runtime, parameters, computation, executor, attester","Attested Computation: a sanctioned query and who vouches for it.",[],"A wiki of findings runs no sanctioned queries"],
+  ["log.md","A date-grouped change log.",[],"Git is the log; a shared file would conflict between sessions"]]}
+];
+document.getElementById("field-groups").innerHTML=F.map(f=>`<section class="fgroup" style="--c:var(--${f.c})">
+<h3><i></i>${esc(f.g)}</h3><p>${esc(f.p)}</p>
+<div class="scroll"><table class="ft"><colgroup><col class="c1"><col class="c2"><col class="c3"><col></colgroup><thead><tr><th>Field</th><th>What it is for</th><th>Written by</th><th>${f.hd||"Read by"}</th></tr></thead><tbody>
+${f.rows.map(([k,d,w,r,x])=>`<tr><td>${esc(k)}</td><td>${esc(d)}${x?`<span class="ex">${esc(x)}</span>`:""}</td><td class="who">${w.length?w.map(c=>`<span class="chip ${c}">${L[c]}</span>`).join(""):"none"}</td><td>${esc(r)}</td></tr>`).join("")}
+</tbody></table></div></section>`).join("");
+const tabs=[...document.querySelectorAll('[role=tab]')];
+function show(name){tabs.forEach(t=>{const on=t.dataset.tab===name;t.setAttribute("aria-selected",on);t.tabIndex=on?0:-1;document.getElementById("p-"+t.dataset.tab).hidden=!on});}
+tabs.forEach((t,i)=>{t.addEventListener("click",()=>{show(t.dataset.tab);history.replaceState(null,"","#"+t.dataset.tab)});
+ t.addEventListener("keydown",e=>{if(e.key!=="ArrowRight"&&e.key!=="ArrowLeft")return;const n=tabs[(i+(e.key==="ArrowRight"?1:tabs.length-1))%tabs.length];n.focus();n.click();});});
+show(location.hash==="#fields"?"fields":"workflows");
+scrollTo(0,0);
 }
 </script>
