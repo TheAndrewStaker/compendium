@@ -91,13 +91,12 @@ ol li .chip{justify-content:center;padding:1px 0;margin-top:1px}
         <div class="track">
           <div class="st"><i></i><div><b>Setup</b><span>wiki-setup</span></div></div>
           <div class="st"><i></i><div><b>Import docs</b><span>wiki-init (optional)</span></div></div>
-          <div class="st"><i></i><div><b>Work tracking</b><span>worktrack-setup (add-on)</span></div></div>
         </div>
       </div>
       <div class="line" style="--c:var(--red)">
         <div class="lname">Every session<small>filled stops run themselves</small></div>
         <div class="track">
-          <div class="st auto"><i></i><div><b>Session start</b><span>pull, health, board</span></div></div>
+          <div class="st auto"><i></i><div><b>Session start</b><span>pull, health, what's due</span></div></div>
           <div class="st"><i></i><div><b>Ask</b><span>query</span></div></div>
           <div class="st"><i></i><div><b>Add knowledge</b><span>ingest / meeting notes</span></div></div>
           <div class="st auto"><i></i><div><b>Commit gate</b><span>every turn</span></div></div>
@@ -110,7 +109,6 @@ ol li .chip{justify-content:center;padding:1px 0;margin-top:1px}
           <div class="st"><i></i><div><b>Reflect</b><span>staleness pass</span></div></div>
           <div class="st"><i></i><div><b>Audit</b><span>fact-check a page</span></div></div>
           <div class="st"><i></i><div><b>Merge / split</b><span>fix duplicates</span></div></div>
-          <div class="st"><i></i><div><b>Brief</b><span>where X stands (add-on)</span></div></div>
         </div>
       </div>
       <div class="key"><em><span class="dot" style="background:var(--ink)"></span>filled stop: automatic, no prompt needed</em><em><span class="dot" style="border:3px solid var(--ink)"></span>open stop: you ask for it</em></div>
@@ -121,7 +119,7 @@ ol li .chip{justify-content:center;padding:1px 0;margin-top:1px}
     <div class="points">
       <div class="pt"><h3>A broken wiki can't be committed</h3><p>Every commit runs the lint gate: broken links and malformed frontmatter are refused, and if a checker crashes the commit is blocked rather than passed.</p></div>
       <div class="pt"><h3>New pages can't go missing</h3><p>A new wiki budgets orphan and unindexed pages at zero, so a page nothing links to is held back and the session is told which one.</p></div>
-      <div class="pt"><h3>Nothing is lost when a session ends</h3><p>Changes commit at the end of every turn through a private index, so two sessions never commit each other's half-finished work.</p></div>
+      <div class="pt"><h3>Nothing written is lost when a session ends</h3><p>Changes commit at the end of every turn through a private index, so two sessions never commit each other's half-finished work. Deciding what is worth keeping is /wrap's job: I pick the moment, it does the judgment.</p></div>
       <div class="pt"><h3>The model proposes, you approve</h3><p>Reflect and audit write checkbox reports and apply only what you tick. Importing lands on a branch you merge. Setup offers every change.</p></div>
       <div class="pt"><h3>Every page traces to its source</h3><p>Sources are stored with a SHA-256 hash; pages name what they came from, and a page whose source changed is flagged until someone re-checks it.</p></div>
       <div class="pt"><h3>The checking needs no AI</h3><p>Search, lint and link rewriting are plain scripts that run from a shell or CI, on Windows (Git Bash) and Mac. Pages are plain markdown.</p></div>
@@ -144,7 +142,7 @@ ol li .chip{justify-content:center;padding:1px 0;margin-top:1px}
 </div></section>
 
 <section class="band foot"><div class="wrap">
-  <p>Two plugins from one marketplace: <b>compendium</b> (the wiki; hooks on session start, Stop and session end) and <b>compendium-worktrack</b> (optional work tracking: initiatives, a generated board, brief; no hooks of its own). In Codex there are no session hooks: the commit gate and the skills work, but auto-commit and session-start context don't.</p>
+  <p>One plugin, <b>compendium</b>: skills, a commit gate, and hooks on session start, Stop and session end. Extensions add their own steps through one documented seam, each under a time limit. In Codex the gate and the skills work, and the hooks run once you trust them with <code>/hooks</code>; per-turn auto-commit stands aside there. My own wiki today: 272 pages, 0 orphans, 0 duplicates, 0 collisions; 71 evergreen pages due a re-check; full lint in 1.4 s.</p>
 </div></section>
 
 <script>
@@ -166,26 +164,23 @@ const W=[
   st:[["t","Find the newest unprocessed transcript"],["u","Ask when it's ambiguous which one"],["t","Stage the transcript with where it came from"],["a","Write the page: themes, action items, open questions, corrections"],["a","Check names against existing people and org pages"],["t","Commit; the gate lints the result"]],
   w:"An auto-summary that keeps misheard names and links to nothing.",y:"Corrections listed up front, names checked against the wiki, linked into what you know."},
  {n:"Commit gate",s:"every turn, automatic",c:"red",t:"The end of every agent turn, any git commit, or on demand.",
-  st:[["t","Regenerate generated files (e.g. the work board)"],["t","Lint: broken links, bad frontmatter, budgets"],["t","Pass: commit through a private index"],["t","Fail: the session that wrote it is told the exact lines, now"],["t","Still failing: hold back just those pages; next session says so"],["t","List pages that link to what changed, to reconcile"]],
+  st:[["t","Run any extension's generate step, under a time limit"],["t","Lint: broken links, bad frontmatter, budgets"],["t","Pass: commit through a private index"],["t","Fail: the session that wrote it is told the exact lines, now"],["t","Still failing: hold back just those pages; next session says so"],["t","List pages that link to what changed, to reconcile"]],
   w:"Dead links and unfindable pages pile up silently.",y:"Bad structure can't be committed, and a crashing check blocks instead of passing."},
  {n:"Wrap up",s:"/wrap",c:"red",t:"“Wrap up the session.”",
-  st:[["a","Separate durable findings from chatter"],["a","File pages and decisions; update STATE.md if focus changed"],["t","List pages whose source changed since last checked"],["a","Re-read each against its source before marking it reviewed"],["t","Commit the session's files"],["u","Offer to commit anything else left uncommitted"]],
-  w:"The session ends and what you learned goes with it.",y:"Findings filed as pages; routine edits were already committed every turn."},
- {n:"Session start",s:"automatic",c:"red",t:"Opening a Claude Code session. Nothing to type.",
-  st:[["t","Pull the latest wiki, with a time limit"],["t","Report health: failed commits or pushes, missing gate, old engine"],["t","List pages due a re-check and what changed in lint"],["t","Show the work board (add-on)"]],
-  w:"Every session starts cold and you paste context in.",y:"Every session opens knowing the wiki, its health and what's due, in under a second."},
+  st:[["a","Separate durable findings from chatter"],["a","Look before you file: update the page that covers it; dated records get a new page"],["t","List pages whose source changed since last checked"],["a","Re-read each against its source before marking it verified"],["a","Re-check up to 3 stale pages on the session's subject"],["t","Commit the session's files"],["u","Offer to commit anything else left uncommitted"]],
+  w:"The session ends and what you learned goes with it.",y:"Commits are automatic every turn; /wrap is the judgment. I pick the moment; it decides what to file and where."},
+ {n:"Session start",s:"automatic",c:"red",t:"Opening a session (Claude Code, or Codex once hooks are trusted). Nothing to type.",
+  st:[["t","Pull the latest wiki, with a time limit"],["t","Report health: failed commits or pushes, missing gate, old engine"],["t","List pages due a re-check and what changed in lint"],["t","Suggest reflect once enough pages changed since it last ran"]],
+  w:"Every session starts cold and you paste context in.",y:"Every session opens knowing the wiki, its health and what's due, in about a second and a half."},
  {n:"Reflect",s:"reflect",c:"blue",t:"After an ingest, periodically, or when pages are flagged stale.",
-  st:[["t","Pick a bounded set of pages (max 15)"],["a","A subagent reads them and their sources; reports findings only"],["a","Write a proposal with one checkbox per change"],["u","Tick what you agree with"],["a","Apply only the ticked items, as a separate commit"]],
+  st:[["t","Pick a bounded set: longest-unchecked first, max 15"],["a","A subagent reads them and their sources; reports findings only"],["a","Pages that still hold come back with evidence"],["a","Write a proposal with one checkbox per change; small passes are asked in chat"],["u","Tick what you agree with"],["a","Apply only the ticked items; record what still holds"]],
   w:"“Tidy up my notes” rewrites everything with nothing to review.",y:"Bounded, proposed first, applied only where you said yes, and reversible."},
  {n:"Audit a page",s:"audit",c:"blue",t:"“Fact-check this page” before you share it.",
   st:[["a","List every checkable claim, cited or not"],["a","One subagent per source: supported, contradicted or unverifiable"],["a","Optionally, one more tries to refute the page"],["u","Tick the corrections to make"],["a","Apply them; the gate checks the result"]],
   w:"A model asked “is this right?” checks against its own memory.",y:"Each claim checked against the source it cites; quotes must match exactly."},
  {n:"Merge or split",s:"merge-split",c:"blue",t:"Lint reports a collision, or two pages cover one thing.",
   st:[["a","Diagnose: same thing, or two meanings on one page"],["t","Dry run lists every link that would move"],["u","Confirm the plan and which page survives"],["t","Repoint links mechanically"],["a","Archive the old page with a pointer; never delete"],["t","Gate proves nothing dangles"]],
-  w:"Manual renames leave broken links and lost history.",y:"Repointing is mechanical and the gate proves nothing is left dangling."},
- {n:"Brief + board",s:"add-on: compendium-worktrack",c:"blue",t:"“Brief me on X” / “Where does X stand?”",
-  st:[["t","Board regenerated from initiative pages at every commit"],["t","Initiative rules checked at commit (word caps, required fields)"],["t","Print X's recorded position and how old it is"],["a","Check PRs, CI and threads read-only: measure, don't assume"],["a","Where it stands, what changed, one recommended next step"],["u","You pick; nothing is edited until then"]],
-  w:"A hand-kept status doc that quietly drifts from reality.",y:"One source of truth, a generated board, and stale positions treated as claims to verify."}
+  w:"Manual renames leave broken links and lost history.",y:"Repointing is mechanical and the gate proves nothing is left dangling."}
 ];
 const esc=s=>s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const S=["https://code.claude.com/docs/en/how-claude-code-works","https://code.claude.com/docs/en/memory","https://code.claude.com/docs/en/claude-directory","https://code.claude.com/docs/en/tools-reference","https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context","https://support.claude.com/en/articles/9517075-what-are-projects","https://support.claude.com/en/articles/17153992-what-are-artifacts-and-how-do-i-use-them","https://learn.chatgpt.com/docs/agent-configuration/agents-md","https://learn.chatgpt.com/docs/customization/memories","https://developers.openai.com/codex/config-reference","https://developers.openai.com/codex/cli/reference","https://help.openai.com/en/articles/8590148-memory-faq","https://help.openai.com/en/articles/10169521-using-projects-in-chatgpt","https://docs.grok.com/build/agents-window/rules","https://forum.cursor.com/t/are-my-memories-gone/144057","https://docs.github.com/en/copilot/how-tos/configure-custom-instructions/add-repository-instructions","https://docs.github.com/en/copilot/concepts/agents/copilot-memory","https://geminicli.com/docs/cli/gemini-md/","https://google-gemini.github.io/gemini-cli/docs/tools/memory.html","https://geminicli.com/docs/tools/memory/","https://github.com/google-gemini/gemini-cli/discussions/26216","https://geminicli.com/docs/cli/session-management/"];
@@ -206,11 +201,10 @@ const C=[
  ["Meeting notes","Summarises in chat","Transcript","Decisions and actions never reach a durable page","A notes page linked to people and projects",[]],
  ["Quality check","Only if asked","Git, if someone commits","Nothing checks dead links or uncited claims","Every turn commits through the lint gate",[]],
  ["Wrap up","Nothing explicit; memory may save a few notes","200 lines of memory","Findings evaporate; memory is a lossy digest","Findings filed as pages; edits already committed",[2]],
- ["Session start","Loads rules and a memory index","—","No sense of current state; you re-brief it","Health, due re-checks and the board, in under a second",[1,2]],
+ ["Session start","Loads rules and a memory index","—","No sense of current state; you re-brief it","Health and due re-checks, in about a second and a half",[1,2]],
  ["Staleness review","None (Claude.ai merges duplicate memories)","—","Stale facts keep being injected","Bounded reflect pass; you approve each change",[5,17]],
  ["Fact-check","None by default","—","Memories carry no sources (Copilot's do)","Each claim checked against its cited source",[17]],
- ["Merge duplicates","Claude.ai memory only","Memory store","Duplicates pile up in rules and memories","Links repointed; the gate proves none dangle",[5]],
- ["Status brief","Rebuilt from repo or one resumed chat","Transcripts","Depends which session you resume","One generated board; stale claims re-checked",[1]]
+ ["Merge duplicates","Claude.ai memory only","Memory store","Duplicates pile up in rules and memories","Links repointed; the gate proves none dangle",[5]]
 ];
 document.getElementById("tools").innerHTML=T.map(([n,d,c])=>`<div class="tool"><h3>${n}</h3><p>${esc(d)}${cite(...c)}</p></div>`).join("");
 document.getElementById("cmp").innerHTML=C.map(([a,b,c,d,e,s])=>`<tr><td>${a}</td><td>${esc(b)}${cite(...s)}</td><td>${esc(c)}</td><td>${esc(d)}</td><td>${esc(e)}</td></tr>`).join("");
