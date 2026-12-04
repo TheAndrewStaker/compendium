@@ -103,6 +103,7 @@ index_targets = {}  # index file -> set of resolved link targets
 page_targets = {}   # file -> set of resolved existing link targets
 out_md = {}         # file -> count of outgoing wiki (.md) links
 superseded = set()  # pages carrying the supersede token / superseded_by:
+successor = {}      # superseded page -> the page its superseded_by: names (resolved)
 ignore_candidates = {}  # existing-but-untracked link target -> [(source page, link text)]
 
 
@@ -220,6 +221,11 @@ for f in files:
     fmblock = re.match(r"^---\n(.*?)\n---", text, re.S)
     if wikilib.supersede_marker(text):
         superseded.add(f)
+        sb = re.search(r"(?m)^superseded_by:[ \t]*['\"]?([^'\"\s#]+)", fmblock.group(1)) if fmblock else None
+        if sb:
+            v = sb.group(1)
+            successor[f] = (v.lstrip("/") if v.startswith("/")
+                            else os.path.normpath(os.path.join(d, v)).replace(os.sep, "/"))
     # collect the names (title + aliases) each content page claims, for the collision check
     if fmblock and content_page(f, b):
         claimed = set()
@@ -388,6 +394,11 @@ for f in files:
             issues.append(f"  CHAIN {f} -> {t} (superseded points at superseded; collapse the chain)")
             chain += 1
         elif content_page(f, os.path.basename(f)):
+            # Naming what was superseded is fine when the page also links the successor, or is
+            # it ("What this supersedes: ..."): the reader is sent on, and history stays readable.
+            nxt = successor.get(t)
+            if nxt and (nxt == f or nxt in page_targets.get(f, ())):
+                continue
             issues.append(f"  STALE-POINTER {f} -> {t} (superseded; link the successor)")
             staleptr += 1
 

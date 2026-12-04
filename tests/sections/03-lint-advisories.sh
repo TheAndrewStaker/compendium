@@ -49,6 +49,19 @@ bash "$H/lint.sh" "$W" >/dev/null 2>&1; rc=$?
 assert "new checks stay advisory (gate passes)" "0" "$rc"
 git -C "$W" rm -qf archive/older-widget.md archive/old-widget.md notes/pointer.md >/dev/null 2>&1
 
+echo "--- naming a superseded page is fine when the successor is linked too ---"
+mkdir -p "$W/concepts"
+printf -- '---\ntype: concept\ntitle: Old way\nsuperseded_by: new-way.md\nstatus: deprecated\n---\nOld.\n' > "$W/concepts/old-way.md"
+printf -- '---\ntype: concept\ntitle: New way\n---\nWhat this supersedes: [the old way](old-way.md).\n' > "$W/concepts/new-way.md"
+printf -- '---\ntype: concept\ntitle: Both\n---\n[The retracted page](old-way.md), superseded by [the new way](new-way.md).\n' > "$W/concepts/both.md"
+printf -- '---\ntype: concept\ntitle: Only old\n---\nSee [the old way](old-way.md).\n' > "$W/concepts/only-old.md"
+git -C "$W" add -A >/dev/null 2>&1
+core=$(python3 "$H/lint-core.py" "$W")
+assert "the successor naming what it replaces is not flagged" "0" "$(printf '%s\n' "$core" | grep -c 'STALE-POINTER concepts/new-way.md')"
+assert "a page that also links the successor is not flagged" "0" "$(printf '%s\n' "$core" | grep -c 'STALE-POINTER concepts/both.md')"
+assert_contains "a page linking only the superseded page still is" "STALE-POINTER concepts/only-old.md -> concepts/old-way.md" "$core"
+git -C "$W" rm -qf concepts/old-way.md concepts/new-way.md concepts/both.md concepts/only-old.md >/dev/null 2>&1
+
 echo "--- wanted-pages red-link ranking ---"
 cat > "$W/notes/wishlist.md" <<'EOF'
 ---
