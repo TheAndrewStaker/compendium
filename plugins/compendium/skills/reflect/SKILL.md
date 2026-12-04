@@ -21,7 +21,7 @@ wiki on a hook; git is the audit trail. See the Staleness policy in the wiki's `
 
 ### A1. Compute the bounded scope
 ```bash
-bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/hooks/reflect-scope.py"                  # source re-checks + missed links + longest-unchecked due pages
+bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/hooks/reflect-scope.py"                  # source re-checks + missed links + up to 3 nav-only + longest-unchecked due pages
 bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/hooks/reflect-scope.py" --range <A>..<B> # after a specific ingest/commit range
 bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/hooks/reflect-scope.py" --type concept   # one type at a time (--cap N to size the pass)
 ```
@@ -40,6 +40,12 @@ fact at the same time) · `version-difference` (both were true, at different tim
 `scope-difference` (both true, over different populations/conditions) · `terminology-difference` (same
 fact, different words) · `unresolved-uncertainty` (not enough evidence to call it either way) — plus a
 one-line reason for the call.
+A scoped page marked `(nav-only)` in the scope list (only indexes and landmarks link to it, whichever
+rule brought it in) gets one extra question, asked before it can be recorded as holding:
+which content page's text already discusses its subject? Look first at the pages it links to, then
+`wiki-query` its title. If one does, the finding is a `weak-crosslink` on **that** page: quote the
+sentence and propose the link there, in the sentence. If none does, the page holds as standalone
+(say so in its quote line). Never propose a bare "Related:"/"See also" line: a forced link is worse than none.
 For every scoped page with **no** finding, the subagent returns it as **holds**, with one short quote
 of the page's central claim and what supports it now (a source line, another page, or the current
 state it checked). No evidence, no "holds": a page it could not check is listed as `unchecked`.

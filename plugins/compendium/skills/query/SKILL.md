@@ -49,7 +49,8 @@ and to *grow* it, so the next query is cheaper. **Wiki root.** The configured ro
    frontmatter by hand.
 5. **File it back.** If the answer is a genuine synthesis (not already a page), write it as an `analyses/`
    page (or fold it into the right entity/concept page), with `sources:` if there was a source,
-   cross-linked. Folding into an existing page is a meaningful edit — move that page's `generated` to
+   cross-linked, and cited from the page whose text covers the subject (a link at that sentence, not a
+   bare "Related:" line; none if no page discusses it). Folding into an existing page is a meaningful edit — move that page's `generated` to
    now (`wiki-fm stamp`; cosmetic edits move nothing; `verified` = re-verification only). Add an index row, run `bash "$WIKI_ROOT/hooks/lint.sh"`, commit. This is the compounding
    move — the cheapest big win in the whole system. Respect the wiki's declared knowledge topology
    (KNOWLEDGE.md "Local configuration"): an answer whose audience is a team belongs in the team's own home,

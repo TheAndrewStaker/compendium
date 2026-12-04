@@ -49,7 +49,7 @@ RULES = (
      "links that leave the wiki root (never broken: the target belongs to another repo)"),
     ("external-missing", "core", CORE_ + ("extmissing",), "external_missing", "  EXTERNAL ",
      "report", "of those, targets absent on this machine right now"),
-    ("ignored-targets", "core", CORE_ + ("ignored", True), "ignored_targets",
+    ("ignored-targets", "core", CORE_ + ("ignored",), "ignored_targets",
      "  IGNORED-TARGET ", "report", "link targets git is set to ignore (present only for you)"),
     ("unresolved", "core", CORE_ + ("unresolved",), None, "  UNRESOLVED ", "gate",
      "an unresolved commit-gate token left in a page"),
@@ -79,6 +79,9 @@ RULES = (
      "a field type_requirements asks of this type is absent"),
     ("dead-ends", "core", CORE_ + ("deadend",), "deadend", "  DEADEND ", "report",
      "a content page with no outgoing wiki link"),
+    ("nav-only", "core", CORE_ + ("navonly",), "nav_only", "  NAV-ONLY ", "report",
+     "a page linked only from indexes and landmarks: no content page cites it "
+     "(listed for pages this change writes; hooks/orphans.py lists all)"),
     ("stale-pointers", "core", CORE_ + ("staleptr",), None, "  STALE-POINTER ", "report",
      "a live link to a superseded page"),
     ("chains", "core", CORE_ + ("chain",), None, "  CHAIN ", "report",
@@ -119,7 +122,7 @@ RULES = (
 )
 BUDGETS = ("orphan", "islands", "missed_links", "collision", "unindexed", "deadend",
            "external_missing", "ignored_targets", "rubber_stamp", "missed_links_added",
-           "okf_status", "unknown_type", "uncheckable_sources_added", "wikilinks", "no_type_changed", "yaml_parse")
+           "okf_status", "unknown_type", "uncheckable_sources_added", "wikilinks", "no_type_changed", "yaml_parse", "nav_only")
 assert set(BUDGETS) == {r[3] for r in RULES if r[3]}
 
 
@@ -226,6 +229,12 @@ def main(argv):
             for ln in (text or "").split("\n"):
                 if ln.startswith(gate):
                     print(ln)
+        # Not a gate line: a note on the pages this commit writes (lint-core names only changed
+        # pages unless asked), shown here because a page is untracked until wiki-commit stages it,
+        # so this is the first run that can see it.
+        for ln in (core or "").split("\n"):
+            if ln.startswith("  NAV-ONLY "):
+                print(ln)
         sys.stdout = open(os.devnull, "w", encoding="utf-8")
 
     def say(*parts):

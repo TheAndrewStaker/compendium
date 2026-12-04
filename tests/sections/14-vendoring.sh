@@ -61,7 +61,8 @@ orph=$(python3 "$CORE/bin/wiki" --root "$OW" orphans --all 2>&1); rc=$?
 assert "wiki orphans exits 1 on a gated orphan" "1" "$rc"
 assert_contains "wiki orphans names the orphan" "notes/alone.md" "$orph"
 assert_contains "wiki orphans lists the exempt unlinked page" "sources/raw.md" "$orph"
-assert "wiki orphans does not list a linked page" "0" "$(printf '%s\n' "$orph" | grep -c 'notes/linked.md')"
+# A page linked only from an index is not an orphan; since NAV-ONLY it is listed in its own section.
+assert "wiki orphans does not list a linked page as an orphan" "0" "$(printf '%s\n' "$orph" | sed -n '/^Gated orphans/,/^Nav-only/p' | grep -c 'notes/linked.md')"
 git -C "$OW" rm -qf notes/alone.md >/dev/null 2>&1
 python3 "$CORE/bin/wiki" --root "$OW" orphans >/dev/null 2>&1
 assert "wiki orphans exits 0 with none" "0" "$?"

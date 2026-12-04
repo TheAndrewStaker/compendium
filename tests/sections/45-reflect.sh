@@ -15,14 +15,17 @@ done
 printf -- '---\ntype: decision-log\ntitle: D\ngenerated: {by: "process:compendium", at: 2019-01-01}\n---\nd\n' > "$RW/decisions/d.md"
 printf -- '---\ntype: entity\ntitle: E\ngenerated: {by: "process:compendium", at: 2019-06-01}\n---\ne\n' > "$RW/entities/e.md"
 git -C "$RW" add -A; git -C "$RW" commit -qm seed --no-verify
-S="python3 $H/reflect-scope.py"
+# --nav 0: these concepts are linked only from their index, so they are NAV-ONLY and would take
+# reflect's nav quota first (section 48 covers that); these checks are about the due queue.
+S="python3 $H/reflect-scope.py --nav 0"
 first=$($S --cap 3 "$RW" | grep '^  ')
 assert "the longest-unchecked due page comes first" "  entities/e.md" "$(printf '%s\n' "$first" | head -1)"
 assert "a dated record is not a re-check candidate" "0" "$($S "$RW" | grep -c 'decisions/d.md')"
 only=$($S --type concept --cap 3 "$RW" | grep '^  ')
 assert "--type concept keeps only concepts" "3" "$(printf '%s\n' "$only" | grep -c 'concepts/')"
 assert "--cap 3 caps the pass" "3" "$(printf '%s\n' "$only" | wc -l | tr -d ' ')"
-for p in $(printf '%s\n' "$only" | tr -d ' '); do
+# a scope line is "  <path>" or "  <path>  (nav-only)": the path is the first field
+for p in $(printf '%s\n' "$only" | sed 's/^ *//; s/ .*//'); do
   python3 "$CORE/bin/wiki-fm" set "$RW/$p" verified=now >/dev/null
 done
 next=$($S --type concept --cap 3 "$RW" | grep '^  ')

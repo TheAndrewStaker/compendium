@@ -27,6 +27,7 @@ already auto-committed each turn by the plugin's Stop hook; this is the synthesi
      An analysis, decision or note is a dated record: write a new page and link the earlier one; if it
      replaces the earlier conclusion, set `superseded_by:` and `status: deprecated` on the earlier page.
      Never overwrite a dated record.
+   - **Cite it where it belongs.** A new page needs a link *in* from the existing page whose text already covers the same event or subject (an index line only makes it findable): add the link at that sentence. Find it from the pages the new one links to, then `wiki-query` on its title. If no page discusses it, leave it; never add a bare "Related:" line. `wiki-commit` prints a `NAV-ONLY` note for a page it commits that only navigation links to: a prompt to look once more, not a gate; if no page discusses the subject, leave it.
    - an extension's section in the wiki's `AGENTS.md` (between its marker lines) may add wrap steps,
      for example recording work state; follow them.
    - a meaningful edit to an existing page moves its `generated` to now (`wiki-fm stamp`; cosmetic link/typo edits move
@@ -44,6 +45,8 @@ already auto-committed each turn by the plugin's Stop hook; this is the synthesi
    Then run `git -C "$WIKI_ROOT" status --porcelain -- '*.md'`. Other changes are not yours to commit (the
    user's own edits, or another session's), but they are invisible until someone commits them: name each
    one in the summary and offer to commit it. If the user accepts, commit it the same way and fix whatever
-   the commit gate reports (an orphan or unindexed page gets a line in its folder's `index.md`).
+   the commit gate reports (an orphan or unindexed page gets a line in its folder's `index.md`; also a citing link where its
+   subject is already discussed, if one exists, which the gate does not require; see "Cite it where it
+   belongs").
 5. Report a 2-line summary of what was filed, plus any RE-CHECK pages left open and any uncommitted pages
    you did not write. It is now safe to end the session.

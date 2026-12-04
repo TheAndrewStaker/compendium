@@ -49,6 +49,9 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ### Changed
 
+- **A page's link to itself no longer satisfies the orphan check** (an in-page `[top](page.md#x)`
+  is not a way in). A wiki with an `orphan` budget whose page was reached only by itself now fails
+  its next commit, any commit, until that page gets a line in its folder's `index.md`.
 - **Staleness is type-aware and OKF's own fields decide (2026-12-04).** `wikilib.stale_reason`:
   a superseded or deprecated page is never stale; a page with `stale_after:` is stale exactly when
   that date has passed (an unparseable one counts as passed; OKF 5.5); otherwise an evergreen page
@@ -289,6 +292,17 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ### Added
 
+- **NAV-ONLY: pages nothing cites.** The orphan gate is met by one index line, so it proves a page
+  can be found, not that the pages about its subject point to it. Lint now counts content pages
+  linked only from navigation (indexes, landmarks, journal, archive; a reflection log or a
+  superseded page does not count as a citer either): `nav-only:N`, advisory, budget
+  `nav_only` (none by default). The per-page line appears for pages a change writes, naming the
+  pages it links to; `hooks/orphans.py` lists all. Wrap, ingest, meeting notes and query gain
+  "Cite it where it belongs" (link the new page at the sentence that already covers its subject;
+  never a bare "Related:" line); reflect takes up to 3 per pass (`--nav N`) and proposes the link
+  at a quoted sentence or holds the page as standalone, and marks every nav-only page in its
+  scope list. A nav-only page judged standalone leaves reflect's queue until its verification is
+  older than `stale_days`. `wiki-commit` prints the note for the new pages it commits.
 - **Reflect nudge by change** (`reflect_nudge_pages`, default 20; 0 turns it off): session start
   suggests reflect once that many content pages changed since the newest reflection log, or
   when it never ran. About 20-90 ms. The day-based `reflect_nudge_days` still works.

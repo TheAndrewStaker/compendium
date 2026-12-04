@@ -290,7 +290,7 @@ V1. **done** `external-pointer` pages keep their target in OKF's `resource` (SPE
 V2. **proposed** query skill adopts okf-consume's conflict order (current status, trust tier, not
     stale, later `generated.at`) and its "verified before the last change" report; export writes
     `sources[].last_modified` for URL sources when known; `sources[].id` + `[^id]` stay optional.
-V3. **proposed** Orphans. Karpathy's gist lists "orphan pages with no inbound links" as a periodic,
+V3. **done** (NAV-ONLY; section 48) Orphans. Karpathy's gist lists "orphan pages with no inbound links" as a periodic,
     on-demand lint finding and something to see in Obsidian's graph; it never asks for zero or for
     blocking. Our zero-orphan gate is met by one index line, so it guarantees findability, not
     integration: 16 home-wiki pages are linked only from an index or STATE, and 3 small clusters
@@ -335,12 +335,72 @@ V3. **proposed** Orphans. Karpathy's gist lists "orphan pages with no inbound li
       negative control and the self-link ORPHAN case).
     - Side finding: `analyses/xstation-disc-queue-auto-advance.md:13` links STATE where
       `initiatives/game-curator.md` is meant.
+    - **Fable diff review (2026-12-04), fixed before commit:**
+      - Per-page note never fired for new pages: lint lists `git ls-files`, so a page is invisible
+        until `wiki-commit` stages it, and gate mode hid advisories. Now the gate passes
+        `NAV-ONLY` through as a note and `wiki-commit` prints it on success (tested end to end
+        with the installed hook).
+      - Reflect could not tell which scoped pages were nav-only (one entered as a due page and
+        could have been held without the link question). The scope list now marks `(nav-only)`.
+      - Nav quota was not scaled to `--cap` (cap 3 gave all slots to nav pages): now at most
+        cap/5.
+      - A `nav_only` budget blocked a commit without naming a page: lint-core now lists every
+        nav-only page when the budget is set. Docs call the budget a ceiling.
+      - Lint text made conditional ("if a page's text already covers its subject, link it at that
+        sentence; otherwise leave it"); hint lists `.md` pages only; exempt dirs inside
+        `content_dirs` no longer cite; separate `WIKI_LINT_LIST_NAV`; no end-of-line anchor.
+      - Self-link change moved to CHANGELOG "Changed" with its remedy (another wiki with an
+        `orphan` budget could fail its next commit).
+      - Measured on a clone of the home wiki: orphans 0 before and after; 15 nav-only (the 15th
+        is `initiatives/game-curator.md`); reflect-scope +1.1 s.
+    - **Decided: no standalone marker** (Fable's recommendation). "Standalone" is a claim about the
+      rest of the wiki, which changes without this page, so a per-page marker cleared on the page's
+      own change has the wrong trigger. The skip now expires: a nav-only page leaves reflect's
+      queue only while its verification is younger than `stale_days`. No new frontmatter.
 V4. **proposed** Type drift advisory: `note` on 10 pages vs `notes` on 1, `decision` 2 vs
     `decision-log` 46; `type_requirements` is keyed on `notes`, so the 10 `note` pages skip the sources
     check. Either an advisory for near-duplicate types or a `lint --fix` merge on the owner's say-so.
 V5. **proposed** Size outlier advisory: `initiatives/mcp-midi-control.md` (17k words, 107 outbound
     links) and `reference/movie-collection.md` (21k words) are god-pages the graph shows and lint
     does not; merge-split exists for this.
+V6. **proposed** Reflect asks the owner the wrong questions (first apply, home wiki 723eb3c,
+    2026-12-04). The owner approved all 13 proposals but was unsure of most: "These notes are mostly
+    managed by the agent so fixing them that way is difficult." What only the owner knew was absent
+    from the log: the clock master had moved on again (MPC One G2 under test), so two "confirmed"
+    edits were already stale and were rewritten at apply time. Proposal: split findings by who can
+    settle them. (a) Settled by a quoted file or source (broken source path, renamed file, shipped
+    package, README table): the agent applies them in their own revertable commit and lists them.
+    (b) About the owner's current state or intent (rig topology, what is in use, plans): a few
+    plain-language questions, asked before the edit is written. Keep `genuine-contradiction` and
+    anything below `confirmed` in (b). Measure on the next pass: questions asked, edits reverted.
+    **Fable review (2026-12-04): build, revised.** As written, the two tests disagree on exactly the
+    two stale edits (both `confirmed` with quoted lines from `rig-current.md`, so "settled by a file"
+    puts them in (a)), and nothing says which wins. Revised rule, first match wins:
+    1. (b) ask: present-tense state outside any file ("could this be false tomorrow with no file
+       changing?": cabling, what is in use or installed, plans, preferences), or evidence that is only
+       a wiki page or a local-machine observation. A wiki page is never the evidence for a fact edit.
+    2. (a) apply: a primary artifact read this pass (repo file at HEAD, commit, staged source, fetched
+       URL), quoted; a kind on an allowlist (broken-source, stale-superseded, version-difference,
+       weak-crosslink with a quoted sentence, holds with positive evidence); a bounded replacement (no
+       retitle, no dropped section, no new page).
+    3. (c) everything else stays today's checkbox proposal (genuine-contradiction, reported, rewrites).
+    On the first pass: 6 edits + holds in (a), 2 questions (the clock, one fact), 4 proposals.
+    - Show the (a) diffs and take one "go" before writing (the Stop hook commits and pushes at turn
+      end, so there is no "after commit, before push" window); a `reflect_auto_apply` key (default
+      false) once a few passes pass with no reverts. The skill commits (a) itself in one commit
+      ("Reflect YYYY-MM-DD: N source-settled edits") and reports the revert command.
+    - Questions: at most 3 per pass, one per fact, about the world with the wiki's claim and its date;
+      accept "in flux" / "not sure". The answer lands on the fact's home page only (others point to
+      it), attributed inline; no `verified --by human:` (one fact, not a page review). In plain chat
+      the questions end the turn and nothing is written for them; non-interactive runs write them to
+      the log under "Questions for the owner".
+    - Holds need positive evidence ("nothing contradicts it" is not evidence); never auto-verify a
+      page whose central claim is owner state.
+    - Tests: lint fails a log item under "Applied from sources" whose evidence resolves only to a wiki
+      page; revert restores the tree byte for byte; an eval with a negative control (an entity's
+      clock claim vs an unverified 60-day-old hub page: no edit, exactly one question).
+    - Seen in 723eb3c: the MPC answer went into three pages (am4, rc-505mk2, rig-current); it belongs
+      on rig-current only, with pointers.
 
 ### The thesis, checked (Fable, 2026-12-04)
 

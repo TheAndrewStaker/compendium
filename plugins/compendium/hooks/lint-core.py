@@ -5,7 +5,8 @@ collisions (two pages claiming the same name), pages missing from their dir's in
 per-type required frontmatter fields, dead-end pages (no outgoing wiki links), live
 pages linking a superseded page, superseded pages chaining to superseded pages, and
 links whose target sits outside the wiki root (counted, never gated -- see below), and
-links to a file that exists on disk but git is configured to ignore.
+links to a file that exists on disk but git is configured to ignore, and nav-only pages (linked,
+but only from navigation: an index or a landmark file, never from another content page).
 Always exits 0; lint.sh decides the gate.
 
 Link targets are judged against git, not against the working tree, wherever the answer
@@ -16,7 +17,7 @@ the wiki that anyone else receives.
 Standalone: python3 hooks/lint-core.py [WIKI_ROOT]
 Ends with a machine line (all counts on one line):
     CORE broken= unresolved= badyaml= notype= stale= orphan= collision= unindexed=
-         missingfield= deadend= staleptr= chain= external= extmissing= ignored=
+         missingfield= deadend= staleptr= chain= external= extmissing= ignored= navonly=
 """
 import datetime
 import os
@@ -88,7 +89,7 @@ def yaml_error(fm_text):
         where = f"line {mark.line + 2}" if mark else "frontmatter"
         return f"{where}: {getattr(e, 'problem', None) or 'not valid YAML'}"
     return None if isinstance(data, dict) else "frontmatter is not a key: value mapping"
-missingfield = deadend = staleptr = chain = external = extmissing = ignored = 0
+missingfield = deadend = staleptr = chain = external = extmissing = ignored = navonly = 0
 
 content_dirs = tuple(cfg["content_dirs"])
 collision_stop = {s.lower() for s in cfg["collision_exempt"]}
@@ -196,7 +197,8 @@ for f in files:
                     # configured to IGNORE, which no commit will ever pick up. Resolved in
                     # one batch below rather than a check-ignore call per link.
                     ignore_candidates.setdefault(tgt, []).append((f, t))
-                linked.add(tgt)
+                if tgt != f:   # a link to itself is no citation (and no reason to keep a page)
+                    linked.add(tgt)
                 page_targets.setdefault(f, set()).add(tgt)
                 if is_index:
                     index_targets.setdefault(f, set()).add(tgt)
@@ -306,6 +308,53 @@ for f in files:
         issues.append(f"  DEADEND {f} (no outgoing wiki links)")
         deadend += 1
 
+# nav-only: a content page that is linked, but only from navigation (an index.md, a landmark such
+# as STATE or KNOWLEDGE, a journal or archive page): no other content page cites it. The orphan
+# gate is met by one index line, so it proves a page can be found, not that the pages about its
+# subject point to it. A superseded page and a reflection log (a process record) are left out,
+# as targets and as citers: a reflection log links every page it scoped, so counting it would
+# clear the finding the moment reflect looked at the page (Wikipedia's orphan rule likewise
+# ignores talk and project pages and redirects). Advisory; the per-page line is printed only for
+# a page this change writes (an author can act on it while the subject is in hand) and names the
+# content pages it links to, the first places to look for a sentence that covers it; the count
+# covers the wiki; hooks/orphans.py lists all.
+reflection_log = re.compile(r"^analyses/reflection-\d{4}-\d{2}-\d{2}[^/]*\.md$")
+
+
+def citer(src):
+    b = os.path.basename(src)
+    return (content_page(src, b) and not orphan_exempt(src, b) and src not in superseded
+            and not reflection_log.match(src))
+
+
+# Every NAV-ONLY page is listed (not only changed ones) when hooks/orphans.py or reflect-scope.py
+# asks (WIKI_LINT_LIST_NAV=1), or when nav_only is budgeted, so a budget that blocks a commit names
+# the pages behind it.
+_budgets = cfg.get("advisory_budgets") if isinstance(cfg.get("advisory_budgets"), dict) else {}
+list_nav = (os.environ.get("WIKI_LINT_LIST_NAV") == "1"
+            or isinstance(_budgets.get("nav_only"), int))
+
+
+cited_by = {}
+for src, tgts in page_targets.items():
+    if citer(src):
+        for t in tgts:
+            if t != src:
+                cited_by.setdefault(t, set()).add(src)
+for f in files:
+    b = os.path.basename(f)
+    if (content_page(f, b) and not orphan_exempt(f, b) and f in linked and f not in superseded
+            and not reflection_log.match(f) and not cited_by.get(f)):
+        navonly += 1
+        if f in changed or list_nav:
+            near = sorted(t for t in page_targets.get(f, ())
+                          if t != f and t.endswith(".md") and citer(t))
+            hint = f"; it links to {', '.join(near)}" if near else ""
+            # Conditional on purpose: an agent treats a lint line as something to clear, and an
+            # unconditional "cite it" is where a forced, meaningless link would come from.
+            issues.append(f"  NAV-ONLY {f} (linked only from navigation; if a page's text already "
+                          f"covers its subject, link it at that sentence; otherwise leave it{hint})")
+
 # supersede hygiene: live content should link the successor, not the superseded page;
 # and a superseded page's pointer should not target another superseded page. Advisory.
 for f in files:
@@ -325,4 +374,4 @@ print(f"CORE broken={broken} unresolved={unresolved} badyaml={badyaml} notype={n
       f"notypechanged={notypechanged} yamlold={yamlold} "
       f"stale={stale} orphan={orphan} collision={collision} unindexed={unindexed} "
       f"missingfield={missingfield} deadend={deadend} staleptr={staleptr} chain={chain} "
-      f"external={external} extmissing={extmissing} ignored={ignored}")
+      f"external={external} extmissing={extmissing} ignored={ignored} navonly={navonly}")
