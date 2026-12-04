@@ -363,7 +363,8 @@ V4. **proposed** Type drift advisory: `note` on 10 pages vs `notes` on 1, `decis
 V5. **proposed** Size outlier advisory: `initiatives/mcp-midi-control.md` (17k words, 107 outbound
     links) and `reference/movie-collection.md` (21k words) are god-pages the graph shows and lint
     does not; merge-split exists for this.
-V6. **proposed** Reflect asks the owner the wrong questions (first apply, home wiki 723eb3c,
+V6. **done** (section 49, `evals/reflect-lanes.example.md`; Fable's revised rule; no
+    `reflect_auto_apply` key yet: add it once a few passes show no reverts) Reflect asks the owner the wrong questions (first apply, home wiki 723eb3c,
     2026-12-04). The owner approved all 13 proposals but was unsure of most: "These notes are mostly
     managed by the agent so fixing them that way is difficult." What only the owner knew was absent
     from the log: the clock master had moved on again (MPC One G2 under test), so two "confirmed"

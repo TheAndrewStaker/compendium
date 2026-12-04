@@ -6,6 +6,14 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ### Migration
 
+- **Reflect sorts findings by who can settle them.** A reflection log now has `## Applied from
+  sources` (edits a primary source settles: shown and applied after one "go", in their own
+  revertable commit), `## Questions for the owner` (at most 3, about current state only the owner
+  knows, asked before anything is written) and `## Proposals` (the checkboxes, as before), plus
+  `## Checked, still holds`. A wiki page is never evidence for an applied edit or a hold:
+  `hooks/reflect-log-check.py` refuses such items before the log is committed. An answer is written
+  on the fact's home page only. Older logs keep working: their checkbox items are proposals.
+
 - **Pointer pages use OKF's `resource`.** `wiki pointer` writes the target URL as `resource:` (OKF's
   field for the asset a page describes), not `remote_url`. Old pages keep passing; `wiki lint --fix`
   renames the key and the export writes `resource`. `remote_path` and `audience` are unchanged.
