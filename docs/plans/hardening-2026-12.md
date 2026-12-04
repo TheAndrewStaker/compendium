@@ -321,7 +321,10 @@ Each capability exists somewhere; none found combines a blocking commit gate wit
 source-changed-since-verified staleness (and none uses git history rather than content hashes for
 it). Talk wording: "Plenty of tools build or lint an LLM wiki; we found none that combines a commit
 gate that refuses broken pages with flags on pages whose sources changed since they were last
-verified." Say "that we found", never "nobody". README updated to match.
+verified." Say "that we found", never "nobody". Owner prefers a positive headline (2026-12-04):
+"Compendium maintains your wiki: it keeps it correct as it grows. Every commit is checked and a broken
+page is refused; every page whose sources changed is flagged for a re-check." The comparison line is
+the answer if asked "doesn't X do that?". README updated to match.
 
 ### Work-machine test plan (owner, 2026-12-05)
 
