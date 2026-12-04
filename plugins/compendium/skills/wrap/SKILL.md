@@ -13,7 +13,11 @@ Conclude this session by filing its **durable** findings into the wiki, then com
 already auto-committed each turn by the plugin's Stop hook; this is the synthesis a hook cannot do.) **Wiki root.** The configured root is `${user_config.WIKI_ROOT}`. If that is empty or still reads as a placeholder (no root configured, or a harness that does not fill it in), use `$WIKI_ROOT`, else `~/wiki`. The shell does not carry the configured value, so in the commands below `$WIKI_ROOT` stands for this path: write the path itself into each command. Run Python scripts through `hooks/wiki-python.sh` exactly as written below, never a bare `python3`: the launcher finds a real Python 3 on macOS, Linux and Windows (where `python3` may be the Microsoft Store stub).
 
 1. Review what this session did. Separate **durable** findings (decisions, verified facts, syntheses, new
-   entities/concepts) from throwaway chatter. Skip the chatter.
+   entities/concepts) from throwaway chatter. Skip the chatter. **Work from the record, not memory**: if the
+   context was compacted or cleared this session, session start named the transcript; list the user's own
+   turns with `bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/hooks/user-turns.py" <transcript>` and
+   check each request, answer and decision against what was filed. A summary of a compacted session drops
+   exactly the small asks a wrap exists to catch.
 2. File the durable items per the wiki's `KNOWLEDGE.md` (Operations + decision routing):
    - **Route by the wiki's declared knowledge topology first** (KNOWLEDGE.md "Local configuration"): a
      finding whose audience is a team goes to that team's home (the repo's committed docs), and the wiki
@@ -21,7 +25,14 @@ already auto-committed each turn by the plugin's Stop hook; this is the synthesi
    - analysis / good Q&A → a page in the right type-dir (`analyses/` / `concepts/` / `entities/` / `notes/`),
      with `sources:` when there is a source; cross-link with relative md links.
    - decisions → `decisions/<name>.md`.
-   - if the focus changed, update `STATE.md` (short; durable content belongs in pages).
+   - **A failure may be a repeat.** Before filing something that went wrong (lost or stranded work, a
+     wrong target, a broken assumption), `wiki-query` it against `decisions/` and `concepts/`. If a page
+     already records the same failure, it recurred: add a dated "Recurred" section to that page (a dated
+     record gains a section; it is never rewritten), link it from the new note, and say in the summary
+     that the earlier safeguard did not hold. A recurrence is worth more to the owner than a new page.
+   - **`STATE.md`:** read its focus block and bring every entry this session touched up to date: done
+     items out, the next step in, kept short (durable content belongs in pages). Stale "owner next"
+     lines in STATE mislead the next session more than a missing line does.
    - **Look before you file.** Run `bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/bin/wiki-query" <subject>`
      for each item. A concept or entity that already has a page: update that page (one home per fact).
      An analysis, decision or note is a dated record: write a new page and link the earlier one; if it
@@ -31,7 +42,12 @@ already auto-committed each turn by the plugin's Stop hook; this is the synthesi
    - an extension's section in the wiki's `AGENTS.md` (between its marker lines) may add wrap steps,
      for example recording work state; follow them.
    - a meaningful edit to an existing page moves its `generated` to now (`wiki-fm stamp`; cosmetic link/typo edits move
-     nothing; `verified` = re-verification without change).
+     nothing; `verified` = re-verification without change). Adding a `sources:` entry you read this
+     session and checked the page against: record `verified=now` in the same step, or the page is due a
+     re-check the moment it is committed.
+   - **One home per fact includes agent memory.** A harness's own memory (Claude Code's auto-memory,
+     Codex's) is not a second home for a fact this wiki owns: there, keep a one-line pointer to the page,
+     not a copy, so the two cannot drift.
 3. Run `bash "$WIKI_ROOT/hooks/lint.sh"`; fix any broken links or unresolved tokens.
    Then run `bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/hooks/stale-source.py" --due "$WIKI_ROOT"`. For each RE-CHECK page
    whose source this session changed: re-read the page against the changed source; if it still holds,
@@ -48,5 +64,6 @@ already auto-committed each turn by the plugin's Stop hook; this is the synthesi
    the commit gate reports (an orphan or unindexed page gets a line in its folder's `index.md`; also a citing link where its
    subject is already discussed, if one exists, which the gate does not require; see "Cite it where it
    belongs").
-5. Report a 2-line summary of what was filed, plus any RE-CHECK pages left open and any uncommitted pages
-   you did not write. It is now safe to end the session.
+5. Report a 2-line summary of what was filed, plus any recurrence found, any RE-CHECK pages left open, any
+   step you skipped (say so; a skipped step reported is a decision, one not reported is a gap), and any
+   uncommitted pages you did not write. It is now safe to end the session.

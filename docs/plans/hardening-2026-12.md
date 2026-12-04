@@ -456,6 +456,16 @@ verified." Say "that we found", never "nobody". Owner prefers a positive headlin
 page is refused; every page whose sources changed is flagged for a re-check." The comparison line is
 the answer if asked "doesn't X do that?". README updated to match.
 
+### Wrap, dogfooded skeptically (home wiki, 2026-12-04)
+
+The owner asked whether a real wrap was useful. It filed facts but missed what mattered: unreleased
+work stranded on a local branch was filed as new, though `decisions/release-cut-must-be-always-possible`
+records the same failure (a recurrence the owner had noticed: "again"); STATE's focus block kept
+done "owner next" lines; the session was wrapped from a compaction summary; facts went to agent
+memory as copies; adding `sources:` made two pages due at once; the mini re-check was skipped
+silently. All six are now steps in `skills/wrap/SKILL.md` (section 53). Open: a session-start nudge
+for local-only work in repos the wiki tracks (the safeguard the recurrence shows is missing).
+
 ### Work-machine test plan (owner, 2026-12-05)
 
 W1. Codex: `/hooks` shows and trusts compendium's hooks; one turn edits a page -> committed; a broken

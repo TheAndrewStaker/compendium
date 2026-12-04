@@ -6,6 +6,10 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ### Added
 
+- **Wrap checks for repeats and stale focus.** It works from the user's turns after a compaction
+  (`user-turns.py`), checks a failure against `decisions/` and `concepts/` and records a recurrence as
+  a dated section, brings the STATE entries it touched up to date, records `verified` when it adds a
+  source it checked, keeps agent memory to pointers, and reports any step it skipped (section 53).
 - **Antigravity CLI support (untested live).** `.antigravity-plugin/plugin.json` and a root
   `hooks.json` load the skills, the SessionStart report and the per-turn Stop commit.
   `hooks/harness.py` translates Antigravity's camelCase payload and its output at the process
