@@ -112,8 +112,8 @@ ol li .chip{justify-content:center;padding:1px 0;margin-top:1px}
 <div class="panel" id="p-workflows" role="tabpanel" aria-labelledby="t-workflows">
 <section class="band"><div class="wrap top">
   <div>
-    <h1>How compendium runs your wiki</h1>
-    <p class="lede">A git-backed markdown wiki that an AI agent keeps current, following Karpathy's LLM-Wiki pattern and Google's OKF format. The agent does the writing and judgment; plain scripts with no model do the checking, committing and searching; you approve anything that changes what you already have.</p>
+    <h1>Compendium keeps your wiki correct as it grows</h1>
+    <p class="lede"><b>Every commit is checked and a broken page is refused; every page whose sources changed is flagged for a re-check.</b> A git-backed markdown wiki that an AI agent keeps current, following Karpathy's LLM-Wiki pattern and Google's OKF format. The agent does the writing and judgment; plain scripts with no model do the checking, committing and searching; you approve anything that changes what you already have.</p>
     <div class="map" aria-label="Lifecycle map">
       <div class="line" style="--c:var(--green)">
         <div class="lname">Once<small>getting started</small></div>
@@ -147,10 +147,12 @@ ol li .chip{justify-content:center;padding:1px 0;margin-top:1px}
     <h2>Why it's better with the tool</h2>
     <div class="points">
       <div class="pt"><h3>A broken wiki can't be committed</h3><p>Every commit runs the lint gate: broken links and malformed frontmatter are refused, and if a checker crashes the commit is blocked rather than passed.</p></div>
-      <div class="pt"><h3>New pages can't go missing</h3><p>A new wiki budgets orphan and unindexed pages at zero, so a page nothing links to is held back and the session is told which one.</p></div>
+      <div class="pt"><h3>New pages can't go missing</h3><p>A new wiki budgets orphan and unindexed pages at zero, so a page nothing links to is held back and the session is told which one. A page only an index links to is named too, so it gets cited from the page that discusses its subject; a forced link is never asked for.</p></div>
       <div class="pt"><h3>Nothing written is lost when a session ends</h3><p>Changes commit at the end of every turn through a private index, so two sessions never commit each other's half-finished work. Deciding what is worth keeping is /wrap's job: I pick the moment, it does the judgment.</p></div>
-      <div class="pt"><h3>The model proposes, you approve</h3><p>Reflect and audit write checkbox reports and apply only what you tick. Importing lands on a branch you merge. Setup offers every change.</p></div>
+      <div class="pt"><h3>You're asked only what only you know</h3><p>Reflect applies the edits a source settles after one "go", in one commit you can revert; asks at most three plain questions about your setup or plans; and leaves the rest as checkboxes. Another wiki page never counts as evidence: a script refuses it. Importing lands on a branch you merge.</p></div>
       <div class="pt"><h3>Every page traces to its source</h3><p>Sources are stored with a SHA-256 hash; pages name what they came from, and a page whose source changed is flagged until someone re-checks it.</p></div>
+      <div class="pt"><h3>Other tools can read it</h3><p>Pages use Google's OKF fields, so Google's own validator and scanner work on the same wiki without compendium. Our additions are few, and each one is read by a tool.</p></div>
+      <div class="pt"><h3>It notices slow drift</h3><p>Two spellings of one page type (one escapes its rules), a page that outgrew one subject, a check that predates the page's last edit: each is named, with the fix.</p></div>
       <div class="pt"><h3>The checking needs no AI</h3><p>Search, lint and link rewriting are plain scripts that run from a shell or CI, on Windows (Git Bash) and Mac. Pages are plain markdown.</p></div>
     </div>
   </div>
@@ -204,7 +206,7 @@ links to other pages.</div>
 </div></section>
 </div>
 <section class="band foot"><div class="wrap">
-  <p>One plugin, <b>compendium</b>: skills, a commit gate, and hooks on session start, Stop and session end. Extensions add their own steps through one documented seam, each under a time limit. In Codex the gate and the skills work, and the hooks run once you trust them with <code>/hooks</code>; per-turn auto-commit stands aside there. My own wiki today: 272 pages, 0 orphans, 0 duplicates, 0 collisions; 71 evergreen pages due a re-check; full lint in 1.4 s.</p>
+  <p>One plugin, <b>compendium</b>: skills, a commit gate, and hooks on session start, Stop and session end. Extensions add their own steps through one documented seam, each under a time limit. In Codex the gate and the skills work, and the hooks run once you trust them with <code>/hooks</code>; per-turn auto-commit stands aside there. My own wiki on 4 Dec 2026: 273 pages, 0 orphans, 0 collisions, 0 type drift; 59 pages due a re-check; 14 linked only from an index; full lint in about 2 s on Windows.</p>
 </div></section>
 
 <script>
@@ -217,7 +219,7 @@ const W=[
   st:[["t","Scan the folder: every file, size and format"],["a","Propose a manifest: source → page type → target page"],["u","Approve the manifest before anything is written"],["a","Agents draft pages in batches, on a review branch"],["t","Stage originals with hashes; lint must pass"],["u","Review the diff and merge"]],
   w:"“Summarise this folder” writes unreviewable pages straight into place.",y:"Scope approved first, a pilot batch read by you, nothing lands until you merge."},
  {n:"Ask a question",s:"query",c:"red",t:"“What do we know about X?”",
-  st:[["a","Read the wiki's map and the relevant index"],["t","Search: ranked keyword search, no model, no network"],["a","Follow links from the top hits and read the pages"],["a","Answer with citations to the pages used"],["a","File a real synthesis back as a page"],["t","Commit through the gate"]],
+  st:[["a","Read the wiki's map and the relevant index"],["t","Search: ranked keyword search, no model, no network"],["a","Follow links from the top hits and read the pages"],["a","Answer with citations; when pages disagree, follow the most trustworthy and say so"],["a","File a real synthesis back as a page"],["t","Commit through the gate"]],
   w:"An answer from memory or re-derived from scratch, with no sources, gone next session.",y:"A cited answer, and good answers become pages so the next question is cheaper."},
  {n:"Add a source",s:"ingest-source",c:"red",t:"Drop in a URL, PDF or file.",
   st:[["t","Store the original with its SHA-256 in the ingest ledger"],["a","Choose one pass or section by section (a book)"],["u","Heavy source: talk through the takeaways first"],["a","Write the page with its sources; update the index and linked pages"],["t","Sweep for pages that should now link here"],["t","Commit; the gate lints the result"]],
@@ -226,7 +228,7 @@ const W=[
   st:[["t","Find the newest unprocessed transcript"],["u","Ask when it's ambiguous which one"],["t","Stage the transcript with where it came from"],["a","Write the page: themes, action items, open questions, corrections"],["a","Check names against existing people and org pages"],["t","Commit; the gate lints the result"]],
   w:"An auto-summary that keeps misheard names and links to nothing.",y:"Corrections listed up front, names checked against the wiki, linked into what you know."},
  {n:"Commit gate",s:"every turn, automatic",c:"red",t:"The end of every agent turn, any git commit, or on demand.",
-  st:[["t","Run any extension's generate step, under a time limit"],["t","Lint: broken links, bad frontmatter, budgets"],["t","Pass: commit through a private index"],["t","Fail: the session that wrote it is told the exact lines, now"],["t","Still failing: hold back just those pages; next session says so"],["t","List pages that link to what changed, to reconcile"]],
+  st:[["t","Run any extension's generate step, under a time limit"],["t","Lint: broken links, bad frontmatter, budgets"],["t","Pass: commit through a private index"],["t","Fail: the session that wrote it is told the exact lines, now"],["t","Still failing: hold back just those pages; next session says so"],["t","List pages that link to what changed, to reconcile"],["t","Name a new page only an index links to, so it is cited where it belongs"]],
   w:"Dead links and unfindable pages pile up silently.",y:"Bad structure can't be committed, and a crashing check blocks instead of passing."},
  {n:"Wrap up",s:"/wrap",c:"red",t:"“Wrap up the session.”",
   st:[["a","Separate durable findings from chatter"],["a","Look before you file: update the page that covers it; dated records get a new page"],["t","List pages whose source changed since last checked"],["a","Re-read each against its source before marking it verified"],["a","Re-check up to 3 stale pages on the session's subject"],["t","Commit the session's files"],["u","Offer to commit anything else left uncommitted"]],
@@ -235,8 +237,8 @@ const W=[
   st:[["t","Pull the latest wiki, with a time limit"],["t","Report health: failed commits or pushes, missing gate, old engine"],["t","List pages due a re-check and what changed in lint"],["t","Suggest reflect once enough pages changed since it last ran"]],
   w:"Every session starts cold and you paste context in.",y:"Every session opens knowing the wiki, its health and what's due, in about a second and a half."},
  {n:"Reflect",s:"reflect",c:"blue",t:"After an ingest, periodically, or when pages are flagged stale.",
-  st:[["t","Pick a bounded set: longest-unchecked first, max 15"],["a","A subagent reads them and their sources; reports findings only"],["a","Pages that still hold come back with evidence"],["a","Write a proposal with one checkbox per change; small passes are asked in chat"],["u","Tick what you agree with"],["a","Apply only the ticked items; record what still holds"]],
-  w:"“Tidy up my notes” rewrites everything with nothing to review.",y:"Bounded, proposed first, applied only where you said yes, and reversible."},
+  st:[["t","Pick a bounded set: longest-unchecked first, plus pages only an index links to; max 15"],["a","A subagent reads them and their sources; reports findings only"],["a","Sort each finding: a source settles it, only you know it, or it needs your judgment"],["t","Refuse any edit or hold whose evidence is another wiki page"],["u","One “go” for source-settled edits; answer up to 3 questions; tick the rest"],["a","Apply in its own commit, with the undo; record what still holds"]],
+  w:"“Tidy up my notes” rewrites everything with nothing to review.",y:"Bounded, you're asked only what only you know, and every change is one revert away."},
  {n:"Audit a page",s:"audit",c:"blue",t:"“Fact-check this page” before you share it.",
   st:[["a","List every checkable claim, cited or not"],["a","One subagent per source: supported, contradicted or unverifiable"],["a","Optionally, one more tries to refute the page"],["u","Tick the corrections to make"],["a","Apply them; the gate checks the result"]],
   w:"A model asked “is this right?” checks against its own memory.",y:"Each claim checked against the source it cites; quotes must match exactly."},
