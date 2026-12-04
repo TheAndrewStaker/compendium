@@ -870,6 +870,28 @@ def is_memory(f):
     return f.startswith("projects/") and "/memory/" in f
 
 
+def contract_gaps(kb, engine_hooks=None):
+    """The rules of the current agent contract (templates/tree/AGENTS.md, one `- **Lead.**` bullet
+    each) that the wiki's own AGENTS.md lacks, by their bold lead. None when there is no
+    template to compare with (a vendored engine ships none); ["(no AGENTS.md)"] when the wiki
+    has no contract at all. The wiki's file is the owner's: this only reports."""
+    tpl = os.path.join(engine_hooks or os.path.dirname(os.path.abspath(__file__)), "..",
+                       "templates", "tree", "AGENTS.md")
+    try:
+        with open(tpl, encoding="utf-8") as fh:
+            leads = re.findall(r"(?m)^- \*\*(.+?)\*\*", fh.read())
+    except OSError:
+        return None
+    try:
+        with open(os.path.join(kb, "AGENTS.md"), encoding="utf-8", errors="replace") as fh:
+            have = fh.read()
+    except OSError:
+        return ["(no AGENTS.md)"]
+    norm = lambda s: re.sub(r"\W+", " ", s).strip().lower()  # noqa: E731
+    have_n = norm(have)
+    return [lead for lead in leads if norm(lead) not in have_n]
+
+
 def supersede_marker(text):
     """True if a page carries the supersede token: a `Status: Superseded` line, or
     `superseded_by:` in its real frontmatter block. Fences and inline code are

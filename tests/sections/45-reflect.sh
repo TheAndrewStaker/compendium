@@ -58,6 +58,50 @@ rm "$RW/analyses/reflection-"*.md
 assert "reflect_nudge_pages: 0 turns it off" "0" "$(start | grep -c 'reflect has never run over')"
 rm -rf "$(dirname "$RW")"
 
+echo "--- capture pointer: after a compaction or a /clear, once, at the loss point ---"
+CW="$(mktemp -d)"; KW="$CW/wiki"; python3 "$CORE/bin/wiki-scaffold" "$KW" >/dev/null; git -C "$KW" init -q
+TD="$CW/proj"; mkdir -p "$TD"
+cat > "$TD/old.jsonl" <<'EOF'
+{"type":"user","message":{"role":"user","content":"please remember the boiler pressure is 1.5 bar"}}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","content":"ok"}]}}
+{"type":"user","message":{"role":"user","content":"<command-name>/clear</command-name>"}}
+EOF
+printf '{"type":"user","message":{"role":"user","content":"hi"}}\n' > "$TD/new.jsonl"
+hook() { printf '%s' "$1" | WIKI_ROOT="$KW" bash "$H/session-status.sh" 2>&1; }
+out=$(hook "{\"source\":\"compact\",\"transcript_path\":\"$TD/old.jsonl\"}")
+assert_contains "after a compaction the agent is pointed at user-turns" "user-turns.py" "$out"
+assert_contains "with its own transcript" "$TD/old.jsonl" "$out"
+out=$(hook "{\"source\":\"startup\",\"transcript_path\":\"$TD/old.jsonl\"}")
+assert "a normal start gets no pointer" "0" "$(printf '%s' "$out" | grep -c 'compacted or cleared')"
+out=$(hook "{\"source\":\"clear\",\"transcript_path\":\"$TD/new.jsonl\"}")
+assert_contains "after /clear it points at the transcript that ran /clear" "old.jsonl" "$out"
+rm "$TD/old.jsonl"
+out=$(hook "{\"source\":\"clear\",\"transcript_path\":\"$TD/new.jsonl\"}")
+assert "a /clear with no earlier transcript gets no pointer" "0" "$(printf '%s' "$out" | grep -c 'compacted or cleared')"
+printf '{"type":"user","message":{"role":"user","content":"please remember the boiler pressure is 1.5 bar"}}\n{"type":"user","message":{"role":"user","content":[{"type":"tool_result","content":"ok"}]}}\n' > "$TD/t.jsonl"
+turns=$(python3 "$H/user-turns.py" "$TD/t.jsonl")
+assert_contains "user-turns lists what the user typed" "boiler pressure is 1.5 bar" "$turns"
+assert "and skips tool results" "0" "$(printf '%s' "$turns" | grep -c '"ok"')"
+rm -rf "$CW"
+
+echo "--- contract: changes to the template reach existing wikis as a report ---"
+GW="$(mktemp -d)/wiki"; python3 "$CORE/bin/wiki-scaffold" "$GW" >/dev/null; git -C "$GW" init -q
+out=$(printf '{}' | WIKI_ROOT="$GW" bash "$H/session-status.sh" 2>&1)
+assert "a freshly scaffolded wiki has the whole contract (no warning)" "0" "$(printf '%s' "$out" | grep -c 'contract:')"
+python3 - "$GW/AGENTS.md" <<'PY'
+import sys; p = sys.argv[1]; s = open(p, encoding="utf-8").read()
+open(p, "w", encoding="utf-8").write(s.replace("File durable findings as pages as you go", "File durable findings as pages"))
+PY
+out=$(printf '{}' | WIKI_ROOT="$GW" bash "$H/session-status.sh" 2>&1)
+assert_contains "an older contract is reported at session start, naming the rule" "lacks 1 rule(s) of the current contract (File durable findings as pages as you go)" "$out"
+out=$(python3 "$CORE/bin/wiki-vendor" --install "$GW" 2>&1)
+assert_contains "and by the engine refresh" "VENDOR-CONTRACT" "$out"
+assert "which never edits the owner's file" "0" "$(grep -c 'as you go' "$GW/AGENTS.md")"
+rm "$GW/AGENTS.md"
+out=$(printf '{}' | WIKI_ROOT="$GW" bash "$H/session-status.sh" 2>&1)
+assert_contains "a wiki with no contract is told to re-run wiki-setup" "this wiki has no AGENTS.md" "$out"
+rm -rf "$(dirname "$GW")"
+
 echo "--- skill texts ---"
 R=$(cat "$CORE/skills/reflect/SKILL.md"); WR=$(cat "$CORE/skills/wrap/SKILL.md")
 assert_contains "reflect records pages that still hold, with evidence" "Checked, still holds" "$R"

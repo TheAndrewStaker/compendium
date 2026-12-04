@@ -65,17 +65,10 @@ repairs the mechanical ones. Pin a cleaned advisory with `advisory_budgets` in
 `wiki.config.json`: past its budget it fails the commit.
 
 ## Staleness
-- **Structural** problems are caught by lint at every commit.
-- **Semantic** drift is caught at the point of contact (the neighbor list), by source freshness
-  (`stale-source.py` flags a page whose source changed) and by `reflect`, which proposes edits
-  you confirm.
-- **Due a re-check (STALE):** a page's own OKF `stale_after:` decides when it has one (set it only
-  when you know a date the claim expires; never invent one). Otherwise an evergreen page (concept,
-  entity, reference) not changed or verified in `stale_days` is due. Dated records (decision-log,
-  analysis, notes) say what was true when written and are exempt (`stale_exempt_types`).
-  Re-reading a page that still holds is recorded with `wiki-fm set <page> verified=now`.
-- **Supersede, don't delete:** a replaced page carries `superseded_by:` with `status: deprecated`
-  (OKF's pair) and a link to its successor; lint flags live links to it.
+- Lint checks structure per commit; `stale-source.py` and `reflect` catch drift.
+- **STALE:** a page's own `stale_after:` decides (never invent one); else an evergreen page
+  unchecked for `stale_days`. Dated records are exempt. Still holds: `wiki-fm set <page> verified=now`.
+- **Supersede, don't delete:** `superseded_by:` with `status: deprecated` and a link to the successor.
 
 ## Layout
 - [entities/](entities/index.md) — people, organizations, products, data assets (with `aliases:`).

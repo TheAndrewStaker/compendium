@@ -165,6 +165,17 @@ def main():
 
     cfg = wikilib.load_config(KB)
 
+    # 1a2. The agent contract: a wiki older than it, or one whose AGENTS.md lacks rules the
+    # current template carries, never receives contract changes on its own (the file is the
+    # owner's). Two small reads.
+    gaps = wikilib.contract_gaps(KB)
+    if gaps == ["(no AGENTS.md)"]:
+        warns.append("contract: this wiki has no AGENTS.md (the agent contract) -- re-run the "
+                     "wiki-setup skill; it adds what is missing and keeps everything else")
+    elif gaps:
+        warns.append(f"contract: AGENTS.md lacks {len(gaps)} rule(s) of the current contract "
+                     f"({'; '.join(gaps[:3])}) -- re-run the wiki-setup skill to add them")
+
     # 1b. Maintenance nudge: an unrun-mechanism detector. Off unless reflect_nudge_days > 0.
     raw = cfg.get("reflect_nudge_days", 0)
     raw = str(raw)      # null shows as 'None', as the shell version reported it

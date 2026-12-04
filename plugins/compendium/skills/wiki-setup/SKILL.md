@@ -57,7 +57,10 @@ default** — this skill must be safe to run against a directory that already ho
   setting step for `~/wiki` (or the path they name).
 - **Populated, and the user chose it** (dir has unrelated files, and Step 1 did not refuse it) → ADOPT: create-only. Never
   overwrite an existing file; list what you would add and confirm before each git/CLAUDE.md action.
-- **Already a wiki** (has `KNOWLEDGE.md`) → this is a re-run: only fill gaps, idempotently. If its
+- **Already a wiki** (has `KNOWLEDGE.md`) → this is a re-run: only fill gaps, idempotently. A missing
+  `AGENTS.md` is created from the template. One that lacks rules of the current contract (session
+  start or `wiki-vendor --install` names them as `contract:` / `VENDOR-CONTRACT`) gets each missing
+  bullet from `templates/tree/AGENTS.md`, shown to the user first; every line the owner wrote stays. If its
   `hooks/` has no `VENDOR.manifest`, the wiki is on an older engine: use the `migrate` skill instead, which upgrades it on a branch and verifies.
 
 ## Step 3 — Ask, then scaffold (create-only)

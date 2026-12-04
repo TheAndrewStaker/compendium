@@ -140,6 +140,13 @@ def main():
               newline="\n") as fh:
         fh.write(want)
     extra = f" removed={removed}" if removed else ""
+    sys.path.insert(0, os.path.join(ROOT, "hooks"))
+    import wikilib  # noqa: E402  (the engine's own, beside the manifest)
+    gaps = wikilib.contract_gaps(kb, os.path.join(ROOT, "hooks"))
+    if gaps:
+        print(f"VENDOR-CONTRACT the wiki's AGENTS.md lacks {len(gaps)} rule(s) of the current "
+              f"contract ({'; '.join(gaps[:4])}{'; ...' if len(gaps) > 4 else ''}): re-run the "
+              "wiki-setup skill, which adds what is missing and keeps your edits")
     print(f"VENDOR files={n} version={version()}{extra} INSTALLED")
     return 0
 
