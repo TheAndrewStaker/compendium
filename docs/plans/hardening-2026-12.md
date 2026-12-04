@@ -287,7 +287,9 @@ V1. **done** `external-pointer` pages keep their target in OKF's `resource` (SPE
     stay ours. Correction: a URL in `resource` is **not** a graph edge (SPEC 6.4 needs a concept in
     the bundle); OKF tools report it as the concept's binding (the viewer's Resource link, `scan.py
     --json`). Test: section 47.
-V2. **proposed** query skill adopts okf-consume's conflict order (current status, trust tier, not
+V2. **done** (`--trust` order + lapsed check, query skill, section 39; `sources[].last_modified`
+    not built: no page records when a URL source last changed, so there is nothing to export)
+    query skill adopts okf-consume's conflict order (current status, trust tier, not
     stale, later `generated.at`) and its "verified before the last change" report; export writes
     `sources[].last_modified` for URL sources when known; `sources[].id` + `[^id]` stay optional.
 V3. **done** (NAV-ONLY; section 48) Orphans. Karpathy's gist lists "orphan pages with no inbound links" as a periodic,

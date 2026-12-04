@@ -740,10 +740,25 @@ def trust_of(text, now=None):
     sa = _instant(sa_raw)
     now = now or datetime.datetime.now(datetime.timezone.utc)
     newest = max((_instant(e["at"]) for e in current), default=None)
+    # the newest verification that no longer counts: it checked a version since changed
+    lapsed = max((_instant(e["at"]) for e in events if e not in current), default=None)
     # A stale_after that does not parse is never read as fresh (OKF §5.5, §11.2).
     return {"tier": tier, "status": status, "stale": bool((sa and now >= sa) or (sa_raw and not sa)),
             "generated": gen_at.date().isoformat() if gen_at else "",
-            "verified": newest.date().isoformat() if newest else ""}
+            "verified": newest.date().isoformat() if newest else "",
+            "lapsed": lapsed.date().isoformat() if lapsed and not newest else ""}
+
+
+TIER_RANK = {"human-reviewed": 0, "machine-confirmed": 1, "unverified": 2}
+
+
+def trust_order(t):
+    """Sort key for pages that disagree, most trustworthy first (OKF v0.3 consumer guidance, as
+    okf-consume applies it): a current status (`stable`, then `draft`) before anything else, then
+    the trust tier, then not past `stale_after`, then the later `generated`."""
+    status = {"stable": 0, "draft": 1}.get(t["status"], 2)
+    return (status, TIER_RANK.get(t["tier"], 3), t["stale"],
+            "".join(chr(0x10FFFF - ord(c)) for c in (t["generated"] or "")))
 
 
 # Who OKF's `generated.by` / `verified[].by` name when compendium writes them (OKF v0.3 §7):

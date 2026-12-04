@@ -811,12 +811,18 @@ def trust(kb, pages, only_stale, only_unverified, as_json):
         if (only_stale and not t["stale"]) or (only_unverified and t["tier"] != "unverified"):
             continue
         rows.append(dict(t, page=rel))
+    # Most trustworthy first: the order to prefer pages in when they disagree (wikilib.trust_order).
+    order = getattr(wikilib, "trust_order", None)
+    if order and pages:
+        rows.sort(key=order)
     if as_json:
         print(json.dumps(rows, indent=1))
         return 0
     for r in rows:
         dates = ", ".join(x for x in (f"generated {r['generated']}" if r["generated"] else "",
-                                      f"verified {r['verified']}" if r["verified"] else "") if x)
+                                      f"verified {r['verified']}" if r["verified"] else "",
+                                      f"verified {r['lapsed']}, before its last change"
+                                      if r.get("lapsed") else "") if x)
         print(f"{r['page']}  {r['tier']} · {r['status']} · {'STALE' if r['stale'] else 'fresh'}"
               + (f"  ({dates})" if dates else ""))
     print(f"TRUST pages={len(rows)} unverified={sum(r['tier'] == 'unverified' for r in rows)} "

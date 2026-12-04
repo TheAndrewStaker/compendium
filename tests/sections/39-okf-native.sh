@@ -160,6 +160,17 @@ assert_contains "--unverified lists only those" "TRUST pages=3 unverified=3" \
   "$(python3 "$CORE/bin/wiki-query" --root "$TW" --unverified)"
 assert_contains "--stale lists only those" "TRUST pages=1 unverified=1 stale=1" \
   "$(python3 "$CORE/bin/wiki-query" --root "$TW" --stale)"
+assert_contains "a lapsed check is named, not hidden" "verified 2026-04-01, before its last change" \
+  "$(printf '%s\n' "$out" | grep 'concepts/old.md')"
+# Pages that disagree: named pages come back most trustworthy first (current status, tier, not
+# stale, later generated), whatever order the agent cited them in.
+pg newer 'generated: {by: "process:compendium", at: "2026-06-01"}'
+ord=$(python3 "$CORE/bin/wiki-query" --root "$TW" --trust concepts/gone.md concepts/old.md \
+  concepts/newer.md concepts/machine.md concepts/decided.md concepts/human.md 2>&1 | grep '^concepts/' | cut -d' ' -f1)
+assert "most trustworthy first" "concepts/human.md concepts/machine.md concepts/newer.md concepts/old.md concepts/decided.md concepts/gone.md" \
+  "$(printf '%s' "$ord" | tr '\n' ' ' | sed 's/ $//')"
+assert_contains "the query skill follows that order and says so" "When cited pages disagree" \
+  "$(cat "$CORE/skills/query/SKILL.md")"
 rm -rf "$(dirname "$TW")"
 
 echo "--- a new wiki is on OKF fields from the start ---"

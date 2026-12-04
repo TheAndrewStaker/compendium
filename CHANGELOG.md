@@ -300,6 +300,11 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ### Added
 
+- **Query: which page wins when pages disagree.** `wiki-query --trust <page>...` lists the
+  pages most trustworthy first (current status, then tier, then not stale, then the later
+  `generated`), the order OKF consumers such as okf-consume apply, and names a check that
+  predates the page's last change ("verified ..., before its last change"). The query skill
+  follows that order, says which page it followed, and never blends the two claims.
 - **TYPE-DRIFT: two spellings of one type.** `note` / `notes`, `decision` / `decision-log`:
   per-type rules key on the exact string, so `type_requirements` keyed on `notes` never checked the
   10 home-wiki pages typed `note`. Lint names the rarer spelling and the one to keep (a declared

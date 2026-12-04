@@ -40,6 +40,11 @@ and to *grow* it, so the next query is cheaper. **Wiki root.** The configured ro
    ```bash
    bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/bin/wiki-query" --trust <page> <page> ...
    ```
+   The command lists the pages most trustworthy first. **When cited pages disagree**, prefer them
+   in that order (a current `stable` page, then the higher tier, then not stale, then the later
+   `generated`), say in the answer that they disagree and which one you followed, and do not blend
+   the two claims into one. A page shown "verified ..., before its last change" was checked, then
+   edited: say its check no longer covers the current text.
    End the answer with a **Pages used** list, one line per page: its tier (`unverified`,
    `machine-confirmed`, `human-reviewed`), its status, and `STALE` when shown. Do not judge tiers
    yourself: a verification older than the page's last change no longer counts, and the command
