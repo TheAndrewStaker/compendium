@@ -778,7 +778,7 @@ def source_lines(entries):
 
 
 def legacy_fields(fm_text):
-    """The pre-OKF keys a page still carries (timestamp, reviewed, synthesized_from)."""
+    """The old keys a page still carries: OKF v0.1 timestamp; compendium's reviewed, synthesized_from."""
     return [k for k in LEGACY_KEYS if re.search(r"^" + k + r":", fm_text, re.M)]
 
 

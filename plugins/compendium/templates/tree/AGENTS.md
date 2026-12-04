@@ -12,8 +12,8 @@ never a bare `python3`: the launcher finds a real Python 3 on macOS, Linux and W
   folder's `index.md`. The commit gate refuses a page that nothing links to. The `wrap` skill files
   what is left at the end; if the user signals they are finishing and has not run it, offer it once.
 - **Change frontmatter with** `bash "<wiki>/hooks/wiki-python.sh" "<wiki>/bin/wiki-fm" set <page> field=value`:
-  it moves `generated` on a content edit, records `verified=now` for a re-check, and refuses
-  what the gate would reject.
+  it writes atomically and keeps `generated` current; `verified=now` records a re-check; after a
+  body edit run `wiki-fm stamp <page>`. The commit gate judges the result.
 - **Commit with** `bash "<wiki>/hooks/wiki-python.sh" "<wiki>/bin/wiki-commit" -m "<message>" <path>...`, naming the files you
   wrote; never `git add` plus `git commit`, since other sessions share the index.
 - **Write pages to be reread cold.** Concise and plain, but self-contained: name the subject in

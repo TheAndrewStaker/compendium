@@ -1,7 +1,6 @@
 ---
 type: index
 title: Knowledge base — entry map + conventions
-schema_version: "0.1"
 generated: {by: "process:compendium", at: "2026-01-01"}
 ---
 
@@ -13,8 +12,9 @@ type-named folders, versioned in git. File paths are identity; relative links ar
 - **Frontmatter** is OKF v0.3; only `type:` is required. The agent writes `title`,
   `description`, `tags`; `sources:` (`- resource:` entries the freshness check watches);
   `generated` (last *meaningful* change); `verified` (a re-check that changed nothing). Our
-  addition: `aliases` (search); `superseded_by` is OKF's own. `wiki lint --fix` converts the old
-  `timestamp`, `reviewed`, `synthesized_from`.
+  additions: `aliases` (search, collisions, missed links) and a few per-type keys (the plugin's
+  `docs/frontmatter-fields.md`). `wiki lint --fix` converts OKF v0.1 `timestamp` and our old
+  `reviewed`, `synthesized_from`.
 - **Types:** `entity`, `concept`, `notes` (source summaries), `analysis`, `decision-log`,
   `reference`, `index`, `state`, `roadmap`, `archive`, `draft`. Lint requires only that `type:` is
   present, so a wiki may declare its own types here (and their folders in `wiki.config.json`).
@@ -52,7 +52,7 @@ trailer; `reflect` handles the judgment half.
 with citations; file good answers back as pages.
 
 **Frontmatter edits:** `bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/bin/wiki-fm" set <page> field=value`
-moves `generated` and refuses what the commit gate would reject.
+keeps `generated` current (`wiki-fm stamp <page>` after a body edit); the commit gate judges the result.
 
 **Commit:** `bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/bin/wiki-commit" -m "<message>" <path>...`
 commits through a private index, so parallel sessions never commit each other's work.

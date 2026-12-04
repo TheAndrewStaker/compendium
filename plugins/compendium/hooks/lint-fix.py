@@ -7,7 +7,7 @@ and touches nothing else; nothing is staged or committed (review with `git diff`
   unindexed  UNINDEXED page -> append `- [Title](page.md) — description` to the index.md that
              should list it (the page's own folder's, else the content dir's). Title falls back
              to the file name, the hook to nothing.
-  okf        a page still on pre-OKF keys -> OKF v0.3: timestamp -> generated {by, at},
+  okf        a page still on old keys (OKF v0.1 timestamp; compendium's reviewed, synthesized_from) -> OKF v0.3: timestamp -> generated {by, at},
              reviewed -> verified {by, at}, synthesized_from -> sources (`- resource:` each).
              The actor is okf.actor (default process:compendium). Frontmatter only.
   stamp      a page changed since HEAD whose body really changed (whitespace and frontmatter
@@ -117,7 +117,7 @@ def _plain_list(block):
 
 
 def okf_migrate_text(text, actor):
-    """A page with its pre-OKF keys rewritten to OKF v0.3 (or None when nothing changes):
+    """A page with its old keys (OKF v0.1, compendium's own) rewritten to OKF v0.3 (or None when nothing changes):
     timestamp -> generated {by, at}, reviewed -> verified {by, at}, synthesized_from -> sources
     (one `- resource:` per entry; free text stays as a scope descriptor). A key whose OKF name is
     already present is left for a human to reconcile. A title or description strict YAML

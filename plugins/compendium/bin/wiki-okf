@@ -135,6 +135,17 @@ def split_findings(findings):
     return [f for f in findings if f not in warn], warn
 
 
+def duplicate_keys(fm_text):
+    """Top-level keys written more than once (OKF section 4: keys are unique)."""
+    seen, dup = set(), []
+    for m in re.finditer(r"(?m)^([^\s#:'\"-][^:]*?):(?:\s|$)", fm_text):
+        key = m.group(1).strip()
+        if key in seen and key not in dup:
+            dup.append(key)
+        seen.add(key)
+    return dup
+
+
 def validate(root):
     root = Path(root).resolve()
     errors = []
@@ -172,10 +183,12 @@ def validate(root):
             if fm:
                 errors.append(f"RESERVED_FRONTMATTER {rel}")
             headings = re.findall(r"(?m)^##\s+(.+?)\s*$", text)
-            if not headings or any(not re.fullmatch(r"\d{4}-\d{2}-\d{2}", item) for item in headings):
+            if any(not re.fullmatch(r"\d{4}-\d{2}-\d{2}", item) for item in headings):
                 errors.append(f"INVALID_LOG {rel}")
         elif not fm:
             errors.append(f"MISSING_FRONTMATTER {rel}")
+        elif duplicate_keys(fm.group(1)):
+            errors.append(f"DUPLICATE_KEY {rel} ({', '.join(duplicate_keys(fm.group(1)))})")
         else:
             state, data = load_yaml(fm.group(1))
             if state == "unavailable":

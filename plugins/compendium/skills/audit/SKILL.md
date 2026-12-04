@@ -51,7 +51,9 @@ has not changed.
 
 1. Act ONLY on items checked `- [x]` in the report: fix the claim, add the citation, or remove
    the unsupportable sentence (supersede conventions apply if a claim moves to `archive/`).
-2. Record the re-verification with `wiki-fm set <page> verified=now`; never move `generated` for it.
+2. If any item changed the page, move its `generated` with `wiki-fm stamp <page>` and do not record
+   `verified` (OKF 5.2-5.3: the run that wrote the text does not verify it). If the audit found every
+   claim supported and nothing changed, record `wiki-fm set <page> verified=now`.
 3. Mark applied items `- [x] APPLIED`; run lint (green); commit ("Apply audit fixes <page>").
 
 ## Principles

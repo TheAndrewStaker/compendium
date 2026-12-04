@@ -93,6 +93,21 @@ agree "unparseable frontmatter fails" $'---\ntype: [broken\n---\nx'
 agree "a generated without by fails" $'---\ntype: concept\ngenerated: {at: "2026-01-01"}\n---\nx'
 agree "a sources entry without resource fails" $'---\ntype: concept\nsources:\n  - id: a\n---\nx'
 agree "a page without type is skipped, not an error" $'---\ntitle: X\n---\nx'
+agree "a repeated key fails (E007)" $'---\ntype: concept\ntitle: X\ntitle: Y\n---\nx'
+logagree() { # logagree <label> <log.md content>
+  B="$(mktemp -d)/b"; mkdir -p "$B/concepts"
+  printf -- '---\nokf_version: "0.3"\n---\n\n# Contents\n\n* [concepts](concepts/) - group\n' > "$B/index.md"
+  printf -- '# concepts\n\n* [X](x.md) - x\n' > "$B/concepts/index.md"
+  printf -- '---\ntype: concept\ntitle: X\n---\nx\n' > "$B/concepts/x.md"
+  printf -- '%s\n' "$2" > "$B/log.md"
+  python3 -E "$REF" "$B" >/dev/null 2>&1; r1=$?
+  python3 "$CORE/bin/wiki-okf" validate "$B" >/dev/null 2>&1; r2=$?
+  assert "both validators agree: $1" "$r1" "$r2"
+  rm -rf "$(dirname "$B")"
+}
+logagree "a log.md with no date headings is conformant" $'# Log\n\nNothing yet.'
+logagree "a log.md heading that is not a date fails (E005)" $'# Log\n\n## yesterday\n- x'
+logagree "a dated log.md passes" $'# Log\n\n## 2026-12-04\n- x'
 rm -rf "$(dirname "$W")" "$(dirname "$O")"
 
 finish

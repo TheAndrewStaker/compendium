@@ -75,8 +75,10 @@ When the user says apply:
 1. Read the reflection log; act ONLY on items checked `- [x]`.
 2. For each: edit the target page. `stale-superseded` → follow the supersede convention (replace the claim;
    if the old version matters, move it to `archive/` with a status token + a relative-md pointer to the
-   successor). `missing-page` → create it (OKF frontmatter + `sources:`) and link it. Set the
-   edited page's **`verified`** with `wiki-fm set <page> verified=now` (records the re-verification; never move `generated` for it).
+   successor). `missing-page` → create it (OKF frontmatter + `sources:`) and link it. An edit is a
+   meaningful change: move the page's `generated` with `wiki-fm stamp <page>`, and do not also record
+   `verified` for it (OKF 5.2-5.3: a verification counts only for text that existed when it was made,
+   and the run that wrote the text does not verify it).
 3. For each checked **holds** item (or all of them, when the batch box is checked): record
    `wiki-fm set <page> verified=now`. The actor stays the process (`okf.actor`): ticking a box is
    not a person reviewing the page, so never `--by human:`. A page with a passed `stale_after:` is

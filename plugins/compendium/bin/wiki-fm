@@ -193,8 +193,7 @@ def cmd_get(path, fields):
             items = wikilib.fm_list(fm, k)
             if items:
                 v = "[" + ", ".join(items) + "]"
-        wc =f"  ({len(v.split())}w)" if v and k in ("summary", "next", "ask") else ""
-        print(f"{k}: {v if v is not None else ''}{wc}")
+        print(f"{k}: {v if v is not None else ''}")
     return 0
 
 
@@ -287,9 +286,7 @@ def cmd_set(kb, path, rel, pairs, if_unset=None, by=None):
         print(f"wiki-fm: {rel} kept changing under us; nothing written", file=sys.stderr)
         return 1
 
-    summary = ", ".join(
-        f"{k} ({len(v.split())}w)" if k in ("summary", "next", "ask") and v else (k if v else f"-{k}")
-        for k, v in updates.items())
+    summary = ", ".join(k if v else f"-{k}" for k, v in updates.items())
     print(f"set {rel}: {summary}")
     if updates.get("verified") or updates.get("reviewed"):
         sa = (wikilib.frontmatter_value(wikilib.fm_block(new) or "", "stale_after") or "").strip()

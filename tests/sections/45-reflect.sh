@@ -143,6 +143,11 @@ assert_contains "reflect records pages that still hold, with evidence" "Checked,
 assert_contains "no evidence, no holds" "No evidence, no \"holds\"" "$R"
 assert_contains "a ticked box is not a human review" "never \`--by human:\`" "$R"
 assert_contains "small passes run inline" "Small pass (inline)" "$R"
+assert_contains "an applied edit moves generated (OKF 5.2)" "wiki-fm stamp <page>" "$R"
+assert "and is not also verified in the same run" "0" "$(printf '%s' "$R" | grep -c 'never move `generated` for it')"
+AU=$(cat "$CORE/skills/audit/SKILL.md")
+assert_contains "audit: a changed page is stamped, not verified" "do not record" "$AU"
+assert_contains "audit: an unchanged, fully supported page is verified" "nothing changed, record" "$AU"
 assert_contains "quoted proposals keep their links out of the gate" "in a code span" "$R"
 assert_contains "a harness without subagents reviews inline, capped" "If the harness has no subagents" "$R"
 assert_contains "reflect can take one type at a time" "--type concept" "$R"

@@ -35,7 +35,8 @@ assert_contains "the legacy timestamp becomes generated, moved to now" "at: \"$(
   "$(grep '^generated:' "$FW/notes/alpha.md")"
 assert "a pre-existing field keeps its place" "5" "$(grep -n '^status:' "$FW/notes/alpha.md" | cut -d: -f1)"
 out=$($FM get "$FW/notes/alpha.md" ask 2>&1)
-assert_contains "get reads it back with a word count" '(3w)' "$out"
+assert_contains "get reads it back, as written" 'ask: "is \"this\" right?"' "$out"
+assert "with no word count (a work-tracking leftover, removed)" "0" "$(printf '%s' "$out" | grep -c '(3w)')"
 $FM set "$FW/notes/alpha.md" ask= >/dev/null 2>&1
 assert "an empty value removes the field" "0" "$(grep -c '^ask:' "$FW/notes/alpha.md")"
 out=$($FM set "$FW/notes/alpha.md" status=x --if-unset status 2>&1); rc=$?
