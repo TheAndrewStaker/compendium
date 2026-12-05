@@ -6,6 +6,19 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ### Added
 
+- **Hook context budget.** Claude Code saves a hook string over 10,000 characters to a file and
+  shows the model only its first 2,000. SessionStart and SubagentStart now hold
+  `additionalContext` and `systemMessage` to `context_max_chars` (wiki.config.json, default 9000,
+  clamped to 10000 with a warning). The context is assembled as blocks; over the cap, whole
+  blocks are dropped from the lowest priority up (wiki root line, compaction note, other core
+  notes, extension steps in order, `status.d` drop-ins in filename order), a block alone over
+  the cap is cut at a line boundary, each one leaves a line naming it and how to see it, and
+  systemMessage warns `session context over budget: N of CAP chars; dropped: ...`. Under the cap
+  the output is unchanged. `ext.py run session-context|subagent-context` also returns each step's
+  context under `steps` (api 1 keys unchanged). `session-status.py --measure [WIKI_ROOT]` lists
+  the blocks and exits 1 when any is dropped (section 54).
+- **subagent-context phase deadline.** All steps together get 5 s (`ext.DEADLINES`); a step past
+  it is skipped with `EXT-DEADLINE` (section 54).
 - **Subagents get extension context.** A subagent gets no session start, so nothing an
   extension says at session start reached it. Core now registers SubagentStart
   (`hooks/subagent-context.sh`) and runs a new optional phase, `subagent-context` (2 s per step,
@@ -384,6 +397,15 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ### Fixed
 
+- `lint --fix` leaves a folded `synthesized_from` whose text ends in a comma, or whose entries the
+  reader would split or merge differently, and the migrate verifier keeps a folded value's
+  terminal comma, so a URL ending in a comma is no longer rewritten and verified (section 39).
+- The DEADEND exemption for `external-pointer` needs a target (`resource`, or legacy
+  `remote_url`); a type label alone no longer clears the budget (section 47).
+- Tests clear inherited `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE` and the other repository
+  overrides before any fixture git call, so a run cannot write to the caller's repository.
+- SubagentStart resolves a relative wiki root once, before discovery and the runner.
+- Install smoke expects every hook event `hooks.json` registers (four) and runs SubagentStart.
 - `wiki lint` on Windows: lint.sh now runs under Git Bash (found beside `git`, or `WIKI_BASH`).
   A bare `bash` from Python resolved to WSL's `System32\bash.exe`, which could not see the path.
 - Log guard: shell commands are split only on unquoted separators and heredoc bodies are kept

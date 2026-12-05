@@ -63,6 +63,30 @@ echo "--- wiki lint runs lint.sh (Git Bash on Windows) ---"
 python3 "$CORE/bin/wiki" --root "$PW" lint >/dev/null 2>&1; rc=$?
 assert "wiki lint reaches lint.sh (exit is not 126/127)" "no" "$([ "$rc" -ge 126 ] && echo yes || echo no)"
 assert "and does not print a missing lint.sh" "0" "$(python3 "$CORE/bin/wiki" --root "$PW" lint 2>&1 | grep -c 'lint.sh: No such file')"
+
+echo "--- the pointer dead-end exemption needs a target ---"
+cat > "$PW/reference/no-target.md" <<'EOF'
+---
+type: external-pointer
+title: No target
+---
+Plain notes with no link and no target.
+EOF
+printf -- '- [No target](no-target.md)\n' >> "$PW/reference/index.md"
+git -C "$PW" add -A
+assert "a targetless pointer is a dead end" "1" "$(python3 "$H/lint-core.py" "$PW" 2>&1 | grep -c 'DEADEND reference/no-target.md')"
+python3 - "$PW/wiki.config.json" <<'PY'
+import json, sys
+p = sys.argv[1]; c = json.load(open(p)); c["advisory_budgets"]["deadend"] = 0
+json.dump(c, open(p, "w"), indent=2)
+PY
+out=$(bash "$PW/hooks/lint.sh" "$PW" 2>&1); rc=$?
+assert "and the deadend budget refuses it at the gate" "1" "$rc"
+assert_contains "naming it" "DEADEND reference/no-target.md" "$out"
+for k in resource remote_url; do
+  printf -- '---\ntype: external-pointer\ntitle: No target\n%s: "https://example.invalid/t"\n---\nPlain notes.\n' "$k" > "$PW/reference/no-target.md"
+  assert "a pointer with $k is exempt" "0" "$(python3 "$H/lint-core.py" "$PW" 2>&1 | grep -c 'DEADEND reference/no-target.md')"
+done
 rm -rf "$(dirname "$PW")"
 
 finish

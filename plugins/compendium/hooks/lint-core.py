@@ -318,10 +318,17 @@ for cd, idxs in sorted(dir_indexes.items()):
 
 # dead end: a content page with zero outgoing wiki links contributes nothing to the
 # graph; a weak-crosslink signal for reflect. Advisory.
+def pointer_with_target(text):
+    """An engine-typed page (external-pointer) that names its target: resource, or legacy remote_url."""
+    if (wikilib.frontmatter_value(text, "type") or "").strip("'\"") not in wikilib.ENGINE_TYPES:
+        return False
+    return any((wikilib.frontmatter_value(text, k) or "").strip().strip("'\"")
+               for k in ("resource", "remote_url"))
+
+
 for f in files:
     if content_page(f, os.path.basename(f)) and f not in superseded and not out_md.get(f) \
-            and (wikilib.frontmatter_value(wikilib.read(KB, f), "type") or "").strip("'\"") \
-            not in wikilib.ENGINE_TYPES:
+            and not pointer_with_target(wikilib.read(KB, f)):
         issues.append(f"  DEADEND {f} (no outgoing wiki links)")
         deadend += 1
 

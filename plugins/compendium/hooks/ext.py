@@ -26,11 +26,14 @@ Phases, in core's order:
                        GIT_INDEX_FILE it inherits), not the working tree, or a page held back on
                        disk refuses every other commit.
   session-context      session start, read-only. stdin = hook payload; stdout = text or JSON
-                       {"context","warn"}.
+                       {"context","warn"}. The runner also returns each step's context under
+                       "steps" ({"ext","name","command","context"}), so core can hold the
+                       hook's context to context_max_chars by dropping whole steps.
   subagent-context     a subagent starts (Claude Code SubagentStart; it gets no session start),
                        read-only. stdin = hook payload (agent_type, cwd); stdout as
                        session-context; only "context" is used, and every subagent pays for it,
                        so keep it to what a subagent must know. Older cores skip this phase.
+                       All its steps together get DEADLINES["subagent-context"] seconds.
   stop                 once per stop chain, before auto-commit. stdin = hook payload; stdout =
                        JSON {"context","warn","block"}. "context" reaches the model and costs it
                        a turn; "warn" is shown to the user only; emit either only when it matters.
@@ -64,6 +67,9 @@ JSON_PHASES = ("session-context", "subagent-context", "stop")
 # harnesses). Measured steps take <= 0.3 s. A check past its limit fails closed.
 LIMITS = {"pre-commit-generate": 10, "check": 10, "session-context": 2, "subagent-context": 2,
           "stop": 2}
+# Seconds for all steps of a phase together; a step past it is skipped with a warning.
+DEADLINES = {"subagent-context": 5}
+STEP_PHASES = ("session-context", "subagent-context")
 SUMMARY_RE = re.compile(r"^EXT (\S+) fail=(\d+) warn=(\d+)((?: [\w.-]+=\d+)*)\s*$")
 
 
@@ -189,7 +195,10 @@ def run_phase(phase, kb, repo=""):
     if not exts:
         return 0
     payload = sys.stdin.read() if phase in JSON_PHASES and not sys.stdin.isatty() else ""
-    agg, rc = {"context": [], "warn": [], "block": []}, 0
+    agg, rc, step_out = {"context": [], "warn": [], "block": []}, 0, []
+    import time
+    total = os.environ.get("WIKI_EXT_DEADLINE") or DEADLINES.get(phase)
+    end = time.monotonic() + float(total) if total else None
 
     def problem(msg):
         nonlocal rc
@@ -213,6 +222,13 @@ def run_phase(phase, kb, repo=""):
                 problem(f"EXT-MISSING {name}: {phase} step {i + 1}: {err}; {off_hint(name, man)}")
                 continue
             limit = float(os.environ.get("WIKI_EXT_TIMEOUT") or LIMITS[phase])
+            if end is not None:
+                left = end - time.monotonic()
+                if left <= 0:
+                    problem(f"EXT-DEADLINE {name}: {phase} step {i + 1} skipped; the phase's "
+                            f"steps together passed {float(total):g}s. {off_hint(name, man)}")
+                    continue
+                limit = min(limit, left)
             code, out, errout, timed_out = run_step(cmd, kb, env, payload, limit)
             if timed_out:
                 verdict = "failing closed" if phase == "check" else "skipped"
@@ -245,8 +261,13 @@ def run_phase(phase, kb, repo=""):
                         print(l)
                 summaries.append(m)
                 continue
-            for k, v in parse_json_out(r.stdout).items():
+            parsed = parse_json_out(r.stdout)
+            for k, v in parsed.items():
                 agg[k].append(v)
+            if phase in STEP_PHASES and parsed.get("context"):
+                step_out.append({"ext": name, "name": os.path.basename(cmd[1]),
+                              "command": " ".join(shlex.quote(t) for t in cmd),
+                              "context": parsed["context"]})
         if summaries:
             fail = sum(int(m.group(2)) for m in summaries)
             warn = sum(int(m.group(3)) for m in summaries)
@@ -259,6 +280,8 @@ def run_phase(phase, kb, repo=""):
                 print(f"EXT-FAILMSG {name} {man.get('fail_message') or f'extension {name} gate failures'}")
     if phase in JSON_PHASES:
         res = {k: "\n\n".join(v) for k, v in agg.items() if v}
+        if step_out:
+            res["steps"] = step_out
         if res:
             print(json.dumps(res))
     return rc

@@ -16,6 +16,14 @@ seven (~150 ms each on Windows).
 
 Usage: session-status.py WIKI_ROOT HOOKS_DIR < hook-payload      Always exits 0.
 Prints the hook's JSON: additionalContext and, when something needs the user, systemMessage.
+Both are held to context_max_chars (wiki.config.json): the context is kept as blocks, and over
+the cap whole blocks are dropped from the lowest priority up (wiki root line, compaction note,
+other core notes, extension steps in order, status.d drop-ins in filename order), each named
+with a way to see it (wikilib.fit_context).
+
+       session-status.py --measure [WIKI_ROOT [HOOKS_DIR]]
+Lint: one line per block with its chars and state, then the total against the cap; exit 1 when
+anything is dropped or cut. No pull, no payload. WIKI_ROOT defaults as the hook's does.
 """
 import datetime
 import glob
@@ -25,8 +33,12 @@ import re
 import subprocess
 import sys
 
-KB, H = sys.argv[1], sys.argv[2]          # H as the shell spelled it (quoted back to the agent)
 HERE = os.path.dirname(os.path.abspath(__file__))
+MEASURE = "--measure" in sys.argv[1:]
+_args = [a for a in sys.argv[1:] if a != "--measure"]
+KB = _args[0] if _args else os.path.expanduser(os.environ.get("CLAUDE_PLUGIN_OPTION_WIKI_ROOT")
+                                               or os.environ.get("WIKI_ROOT") or "~/wiki")
+H = _args[1] if len(_args) > 1 else HERE  # H as the shell spelled it (quoted back to the agent)
 sys.path.insert(0, HERE)
 import wikilib  # noqa: E402  (also pins UTF-8 on the real standard streams)
 
@@ -81,20 +93,26 @@ def other_spelling(path):
     return m.group(1).upper() + ":/" + path[3:] if m else path
 
 
-ctx = f"(wiki root: {KB})\n\n"
 warns = []
+# The context as blocks, in output order: {"name", "text", "prio" (lower is kept longer), "how"}.
+PRIO_ROOT, PRIO_RECOVER, PRIO_HEALTH, PRIO_YOUNG, PRIO_EXT, PRIO_DROPIN = 0, 1, 2, 3, 10, 100000
+blocks = [{"name": "wiki root line", "text": f"(wiki root: {KB})\n\n", "prio": PRIO_ROOT,
+           "how": KB}]
+
+
+def add(name, text, prio, how):
+    blocks.append({"name": name, "text": text, "prio": prio, "how": how})
 
 
 def main():
-    global ctx
-    hook_input = sys.stdin.buffer.read().decode("utf-8", "replace")
+    hook_input = "" if MEASURE else sys.stdin.buffer.read().decode("utf-8", "replace")
     gitdir = git("rev-parse", "--absolute-git-dir")[1]
 
     # 0. Sync down first, BOUNDED: never let a stalled remote block session start. Only attempted
     #    when origin + an upstream are configured. Past PULL_TIMEOUT seconds the attempt is killed,
     #    so it cannot mutate the checkout after session context was captured. Override the wait via
     #    $WIKI_PULL_TIMEOUT (tests only).
-    if git("remote", "get-url", "origin")[0] == 0 \
+    if not MEASURE and git("remote", "get-url", "origin")[0] == 0 \
             and git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")[0] == 0:
         try:
             timeout = int(os.environ.get("WIKI_PULL_TIMEOUT") or 5)
@@ -128,9 +146,9 @@ def main():
                      f"details and should fix it")
         body = "\n".join("  " + ln for ln in failed.rstrip("\n").split("\n")) if failed.strip("\n") \
             else ""
-        ctx += ("Wiki changes are NOT being committed: they fail the wiki's commit gate. Fix these "
-                "first (or tell the user what is needed), then the next turn commits them:\n"
-                f"{body}\n\n")
+        add("auto-commit failure", "Wiki changes are NOT being committed: they fail the wiki's "
+            "commit gate. Fix these first (or tell the user what is needed), then the next turn "
+            f"commits them:\n{body}\n\n", PRIO_HEALTH, f"{KB}/.auto-commit-failed")
     if os.path.isfile(os.path.join(KB, ".push-failed")):
         warns.append(f"wiki push is FAILING (see {KB}/.push-failed) -- commits are local-only")
     # Vendored engine against the plugin: a plugin change this wiki lacks, or a local edit not yet upstream.
@@ -262,10 +280,19 @@ def main():
         except ValueError:
             res = None
         if isinstance(res, dict):
-            ext_ctx = str(res.get("context") or "").rstrip("\n")
+            steps = [st for st in res.get("steps") or []
+                     if isinstance(st, dict) and st.get("context")]
+            if not steps and res.get("context"):
+                steps = [{"name": "extension context",
+                          "command": f"python3 {HERE}/ext.py run session-context {KB}",
+                          "context": str(res["context"])}]
+            texts = wikilib.edge_strip(wikilib.step_texts([str(st["context"]) for st in steps]),
+                                       tail="\n", suffix="\n\n")
+            for n, (st, t) in enumerate(zip(steps, texts)):
+                if t:
+                    add(f"extension step {st['name']}", t, PRIO_EXT + n,
+                        st.get("command", ""))
             ext_warn = str(res.get("warn") or "").rstrip("\n")
-            if ext_ctx:
-                ctx += ext_ctx + "\n\n"
             if ext_warn:
                 warns.append(ext_warn)
 
@@ -280,8 +307,9 @@ def main():
         except (TypeError, ValueError):
             threshold = None
         if threshold is not None and pages < threshold:
-            ctx += (f"(Wiki is young ({pages} content pages): capture findings as pages; don't expect "
-                    f"query to retrieve much yet.)\n\n")
+            add("young-wiki hint", f"(Wiki is young ({pages} content pages): capture findings as "
+                f"pages; don't expect query to retrieve much yet.)\n\n", PRIO_YOUNG,
+                "young_wiki_pages in wiki.config.json")
 
 
     # 3b. Chat-only capture: after a compaction or a /clear, what the user asked for in the earlier
@@ -330,14 +358,15 @@ def main():
     if hook_input:
         capture = capture_source(hook_input)
         if capture:
-            ctx += (f"(Context was just compacted or cleared. Before other work, list the user's own "
+            add("compaction note", f"(Context was just compacted or cleared. Before other work, list the user's own "
                     f"turns with `bash \"{PY}\" \"{H}/user-turns.py\" \"{capture}\"` and file anything "
                     f"they asked for, committed to, or said they want to do that is not yet in the "
                     f"wiki, where this wiki's conventions say it belongs. Skip what is already filed; "
-                    f"file nothing that is only chatter.)\n\n")
+                    f"file nothing that is only chatter.)\n\n", PRIO_RECOVER,
+                f"bash \"{PY}\" \"{H}/user-turns.py\" \"{capture}\"")
 
     # 4. Org/personal drop-ins (e.g. an assignment injector). Each prints raw context to stdout.
-    for s in sorted(glob.glob(os.path.join(KB, "status.d", "*.sh"))):
+    for n, s in enumerate(sorted(glob.glob(os.path.join(KB, "status.d", "*.sh")))):
         if not os.path.isfile(s):
             continue
         # The wrapper's own bash (WIKI_BASH): a bare "bash" on Windows can resolve to WSL's
@@ -351,7 +380,8 @@ def main():
             continue
         out = r.stdout.rstrip("\n")
         if out:
-            ctx += out + "\n\n"
+            add(f"status.d drop-in {os.path.basename(s)}", out + "\n\n", PRIO_DROPIN + n,
+                s)
 
 
 def entry():
@@ -360,9 +390,21 @@ def entry():
     except Exception as e:  # noqa: BLE001  (whatever was collected still reaches the session)
         warns.append(f"session-status failed part-way ({type(e).__name__}: {e}); the rest of this "
                      f"report is missing")
+    cap, cap_warn = wikilib.context_cap(wikilib.load_config(KB))
+    ctx, fit = wikilib.fit_context(blocks, cap)
+    over = wikilib.budget_warning("session context", fit)
+    if MEASURE:
+        for b in fit["blocks"]:
+            print(f"{b['chars']:>7}  {b['state']:<7}  {b['name']}")
+        print(f"TOTAL {fit['total']} of {cap} chars"
+              + (f"; dropped or cut: {', '.join(fit['dropped'] + fit['cut'])}" if over else ""))
+        if cap_warn:
+            print(f"warning: {cap_warn}")
+        return 1 if over else 0
+    warns[:0] = [w for w in (over, cap_warn) if w]
     result = {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": ctx}}
     if warns:
-        result["systemMessage"] = "wiki: " + " | ".join(warns)
+        result["systemMessage"] = wikilib.cap_message("wiki: " + " | ".join(warns), cap)
     try:
         print(json.dumps(result, ensure_ascii=False, indent=2))
     except UnicodeEncodeError:      # e.g. a lone surrogate in a payload path: escape, never drop
@@ -372,4 +414,4 @@ def entry():
 
 # harness.run translates Antigravity's payload and output; Claude Code and Codex pass straight through.
 import harness  # noqa: E402
-sys.exit(harness.run(entry, "SessionStart"))
+sys.exit(entry() if MEASURE else harness.run(entry, "SessionStart"))

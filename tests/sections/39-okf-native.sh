@@ -66,6 +66,18 @@ out=$(python3 "$H/rubber-stamp.py" "$OW")
 assert_contains "a migration is not a rubber stamp" "RUBBER-STAMP=0" "$out"
 git -C "$OW" add -A; git -C "$OW" commit -qm migrate --no-verify
 
+echo "--- inherited GIT_DIR/GIT_WORK_TREE never reach a fixture's git calls ---"
+DECOY="$(mktemp -d)/decoy"; mkdir -p "$DECOY"; echo x > "$DECOY/f"
+git -C "$DECOY" init -q; git -C "$DECOY" add -A
+git -C "$DECOY" -c user.name=d -c user.email=d@d commit -qm decoy
+echo y > "$DECOY/untracked"
+w=$(GIT_DIR="$DECOY/.git" GIT_WORK_TREE="$DECOY" GIT_INDEX_FILE="$DECOY/.git/index" \
+  bash -c 'source "$1/tests/lib.sh"; printf "%s" "$W"' _ "$ROOT" 2>/dev/null)
+assert "the caller's repository gains no commit" "1" "$(git -C "$DECOY" rev-list --count HEAD)"
+assert "and no local author" "" "$(git -C "$DECOY" config --local user.name)"
+assert "the fixture wiki got its own commit" "1" "$(git -C "$w" rev-list --count HEAD 2>/dev/null)"
+rm -rf "$(dirname "$DECOY")" "$(dirname "$w")"
+
 echo "--- lint --fix: a folded list of paths converts; a folded sentence is left ---"
 FW="$(mktemp -d)/wiki"; mkdir -p "$FW/concepts"
 printf -- '---\ntype: concept\ntitle: F\nsynthesized_from: >-\n  ../sources/a.vtt,\n  https://example.com/b, ../c.md\n---\nBody.\n' > "$FW/concepts/f.md"
@@ -86,6 +98,26 @@ out=$(python3 "$H/lint-fix.py" "$FW")
 assert_contains "one path per line with no commas is left, not merged" "LEFT okf concepts/h.md (synthesized_from:" "$out"
 assert_contains "a URL holding a comma is left, not split" "LEFT okf concepts/i.md (synthesized_from:" "$out"
 assert "neither page gained sources" "0" "$(cat "$FW/concepts/h.md" "$FW/concepts/i.md" | grep -c '^sources:')"
+printf -- '---\ntype: concept\ntitle: J\nsynthesized_from: >-\n  https://example.invalid/lookup?id=1,\n---\nBody.\n' > "$FW/concepts/j.md"
+printf -- '---\ntype: concept\ntitle: K\nsynthesized_from: >-\n  Makefile, README\n---\nBody.\n' > "$FW/concepts/k.md"
+git -C "$FW" add -A; git -C "$FW" commit -qm folded-edge --no-verify
+out=$(python3 "$H/lint-fix.py" "$FW")
+assert_contains "a trailing comma that may belong to the URL is left" "LEFT okf concepts/j.md (synthesized_from:" "$out"
+assert_contains "names the reader would merge are left" "LEFT okf concepts/k.md (synthesized_from:" "$out"
+assert "neither gained sources" "0" "$(cat "$FW/concepts/j.md" "$FW/concepts/k.md" | grep -c '^sources:')"
+# The migrate verifier catches a dropped terminal comma.
+git -C "$FW" tag folded-base
+printf -- '---\ntype: concept\ntitle: J\nsources:\n  - resource: "https://example.invalid/lookup?id=1"\n---\nBody.\n' > "$FW/concepts/j.md"
+git -C "$FW" add -A; git -C "$FW" commit -qm lossy --no-verify
+out=$(python3 - "$CORE/bin/wiki-migrate" "$FW" <<'PY'
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("wm", sys.argv[1])
+spec = importlib.util.spec_from_loader("wm", loader)
+wm = importlib.util.module_from_spec(spec); loader.exec_module(wm)
+print(wm.check_frontmatter(sys.argv[2], "folded-base", ["concepts/j.md"]))
+PY
+)
+assert_contains "the verifier reports the lost comma" "concepts/j.md: 1 value(s) under renamed keys missing" "$out"
 
 echo "--- wiki-fm: verified records a re-check without moving generated ---"
 python3 "$CORE/bin/wiki-fm" set "$OW/concepts/a.md" verified=now >/dev/null

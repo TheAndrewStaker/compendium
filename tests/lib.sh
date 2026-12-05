@@ -87,6 +87,10 @@ export WIKI_ROOT="$W"
 # The harness option wins over WIKI_ROOT in the hooks: inherited from a live session, it would
 # point auto-commit at the user's real wiki.
 unset CLAUDE_PLUGIN_OPTION_WIKI_ROOT
+# Inherited repository and index overrides win over `git -C`: a fixture's git calls would act on
+# the caller's repository.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES \
+  GIT_COMMON_DIR GIT_NAMESPACE GIT_PREFIX
 cat > "$W/KNOWLEDGE.md" <<'EOF'
 ---
 type: index

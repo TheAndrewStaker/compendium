@@ -111,9 +111,14 @@ def _plain_list(block):
     if first in (">", ">-", "|", "|-"):
         # locators separated by a comma and whitespace; an entry holding a space or a comma
         # is one the reader would split or merge, so it is left
+        # a trailing comma may be part of the last locator; the reader must agree entry by entry
         text = " ".join(l.strip() for l in block[1:] if l.strip())
-        items = [i for i in re.split(r",\s+", text.rstrip(",")) if i]
-        return bool(items) and not any(re.search(r"[\s,]", i) for i in items)
+        if text.endswith(","):
+            return False
+        items = [i for i in re.split(r",\s+", text) if i]
+        key = block[0].split(":", 1)[0]
+        return bool(items) and not any(re.search(r"[\s,]", i) for i in items) \
+            and items == wikilib.fm_sources("\n".join(block), key)
     for line in block[1:]:
         if not line.strip():
             continue

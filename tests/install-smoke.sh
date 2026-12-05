@@ -8,8 +8,9 @@
 # catches unquoted hook commands.
 #
 # Checks:
-# - the local marketplace lists core alone; core registers every skill and 3 hook events;
-# - the installed SessionStart and Stop hooks work against a wiki scaffolded from the installed copy;
+# - the local marketplace lists core alone; core registers every skill and every hook event in
+#   hooks/hooks.json;
+# - the installed SessionStart, SubagentStart and Stop hooks work against a wiki scaffolded from the installed copy;
 # - a git-hosted install receives a new commit (no manifest version, so each commit is a version);
 # - rename path: an old `llm-wiki-plugin@llm-wiki-plugin` install (the last single-plugin commit),
 #   then the new marketplace and plugin, then the old one uninstalled: only the new plugin is
@@ -45,7 +46,8 @@ lacks "and nothing else from this marketplace" "compendium-worktrack" "$list"
 details=$(claude plugin details compendium@compendium 2>&1)
 nskills=$(find "$CORE/skills" -mindepth 2 -maxdepth 2 -name SKILL.md | wc -l | tr -d ' ')
 has "core: all $nskills skills registered" "Skills ($nskills)" "$details"
-has "core: three hook events registered" "Hooks (3)" "$details"
+nhooks=$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["hooks"]))' "$CORE/hooks/hooks.json")
+has "core: all $nhooks hook events registered" "Hooks ($nhooks)" "$details"
 for d in "$CORE"/skills/*/; do s=$(basename "$d"); has "core skill $s listed" "$s" "$details"; done
 
 echo "--- installed hooks run as the harness runs them ---"
@@ -65,6 +67,10 @@ start=$(cd "$W" && printf '{"session_id":"smoke","hook_event_name":"SessionStart
   | CLAUDE_PLUGIN_ROOT="$CORE" CLAUDE_PLUGIN_OPTION_WIKI_ROOT="$W" WIKI_ROOT="$W" sh -c "$(hookcmd SessionStart)" 2>&1)
 check "SessionStart hook exits 0 from a spaced path" "0" "$?"
 has "SessionStart hook states the wiki root" "wiki root:" "$start"
+sub=$(cd "$W" && printf '{"session_id":"smoke","hook_event_name":"SubagentStart","agent_type":"Explore","cwd":"%s"}' "$W" \
+  | CLAUDE_PLUGIN_ROOT="$CORE" CLAUDE_PLUGIN_OPTION_WIKI_ROOT="$W" WIKI_ROOT="$W" sh -c "$(hookcmd SubagentStart)" 2>&1)
+check "SubagentStart hook exits 0 from a spaced path" "0" "$?"
+check "and is silent with no extension enabled" "" "$sub"
 echo "smoke" > "$W/notes/smoke.md"
 (cd "$W" && printf '{"session_id":"smoke","hook_event_name":"Stop","stop_hook_active":true}' \
   | CLAUDE_PLUGIN_ROOT="$CORE" CLAUDE_PLUGIN_OPTION_WIKI_ROOT="$W" WIKI_ROOT="$W" sh -c "$(hookcmd Stop)" >/dev/null 2>&1)

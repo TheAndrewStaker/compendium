@@ -483,6 +483,10 @@ def scalars(fm, key):
             break
         block.append(l)
     out = []
+    if re.fullmatch(r"[>|][+-]?", block[0].strip()):
+        # a block scalar is one value: a terminal comma is kept, so a dropped one is caught
+        text = " ".join(l.strip() for l in block[1:] if l.strip())
+        return [p.strip("'\"") for p in re.split(r",\s+", text) if p.strip()]
     for l in block:
         l = re.sub(r"^\s*-\s*", "", l).strip().strip("[]{}")
         if re.fullmatch(r"[>|][+-]?", l):

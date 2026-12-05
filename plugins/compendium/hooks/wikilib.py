@@ -120,6 +120,11 @@ DEFAULTS = {
     "stale_days": 120,
     # a wiki with fewer than this many content pages is "young" (capture, don't query)
     "young_wiki_pages": 20,
+    # chars of hook context (SessionStart and SubagentStart additionalContext, systemMessage).
+    # Claude Code replaces a hook string over 10000 chars with its first 2000 and a file path,
+    # so values above 10000 are clamped to it. Over the cap, whole blocks are dropped from the
+    # lowest priority up (session-status.py --measure lists them).
+    "context_max_chars": 9000,
     # timestamp-drift advisory: flag a page whose last real git edit is more than this
     # many days newer than its declared verified/generated date. 0 disables the check.
     "timestamp_drift_days": 0,
@@ -1011,3 +1016,117 @@ def missed_mentions_text(index, f, raw):
             continue
         seen.add(page)
         yield f, disp, page, raw
+
+
+# ---- hook context budget (SessionStart, SubagentStart) ----
+# Claude Code saves a hook string over this many chars to a file; the model sees 2000 and a path.
+CONTEXT_HARD_MAX = 10000
+
+
+def context_cap(cfg):
+    """(cap, warning or None): context_max_chars, default 9000, clamped to CONTEXT_HARD_MAX."""
+    dflt = DEFAULTS["context_max_chars"]
+    raw = cfg.get("context_max_chars", dflt)
+    if isinstance(raw, bool) or not isinstance(raw, int) or raw <= 0:
+        return dflt, f"context_max_chars must be a positive whole number, got {raw!r}; using {dflt}"
+    if raw > CONTEXT_HARD_MAX:
+        return CONTEXT_HARD_MAX, (f"context_max_chars {raw} is over the harness limit "
+                                  f"{CONTEXT_HARD_MAX}; using {CONTEXT_HARD_MAX}")
+    return raw, None
+
+
+def edge_strip(texts, lead=False, tail=None, suffix=""):
+    """Per-block form of ''.join(texts) stripped at its edges, then `suffix` added: lead=True
+    strips leading whitespace; tail=None leaves the end, "ws" strips trailing whitespace, any
+    other string strips those chars. A block emptied by the strip passes it to its neighbour."""
+    out = list(texts)
+    if lead:
+        for i, t in enumerate(out):
+            out[i] = t.lstrip()
+            if out[i]:
+                break
+    if tail is not None:
+        for i in range(len(out) - 1, -1, -1):
+            out[i] = out[i].rstrip() if tail == "ws" else out[i].rstrip(tail)
+            if out[i]:
+                break
+    if suffix:
+        for i in range(len(out) - 1, -1, -1):
+            if out[i]:
+                out[i] += suffix
+                break
+    return out
+
+
+def step_texts(contexts, sep="\n\n"):
+    """Blocks whose concatenation is sep.join(contexts) exactly."""
+    return [c + sep for c in contexts[:-1]] + contexts[-1:]
+
+
+def _budget_note(b, state):
+    verb = "cut" if state == "cut" else "dropped"
+    return f"(context over budget: {verb} {b['name']}; see: {b['how']})"
+
+
+def fit_context(blocks, cap):
+    """Fit blocks into `cap` chars. blocks: [{"name", "text", "prio", "how"}] in output order;
+    a lower prio is kept longer. Under the cap: the plain concatenation, untouched. Over it: the
+    longest prefix of the priority order that fits with one note line per left-out block; the
+    first block left out is cut at a line boundary instead when it alone exceeds the cap.
+    Returns (text, report); report["blocks"] gives each block's chars and state."""
+    report = [{"name": b["name"], "how": b.get("how", ""), "chars": len(b["text"]),
+               "state": "kept"} for b in blocks]
+    total = sum(r["chars"] for r in report)
+    res = {"total": total, "cap": cap, "blocks": report, "dropped": [], "cut": []}
+    if total <= cap:
+        return "".join(b["text"] for b in blocks), res
+    order = sorted(range(len(blocks)), key=lambda i: (blocks[i].get("prio", 0), i))
+    texts = {i: b["text"] for i, b in enumerate(blocks)}
+
+    def assemble(keep, states):
+        body = "".join(texts[i] for i in range(len(blocks)) if i in keep)
+        notes = [_budget_note(blocks[i], states[i]) for i in range(len(blocks)) if i in states]
+        return body + ("\n".join(notes) + "\n" if notes else "")
+
+    k = len(order)
+    while k > 0:
+        states = {i: "dropped" for i in order[k:]}
+        if len(assemble(set(order[:k]), states)) <= cap:
+            break
+        k -= 1
+    states = {i: "dropped" for i in order[k:]}
+    if k < len(order) and len(blocks[order[k]]["text"]) > cap:
+        i = order[k]
+        states[i] = "cut"
+        room = cap - len(assemble(set(order[:k]), states))
+        if room > 0:
+            piece = blocks[i]["text"][:room]
+            nl = piece.rfind("\n")
+            texts[i] = piece[:nl + 1] if nl >= 0 else piece
+            k += 1
+        else:
+            states[i] = "dropped"
+    text = assemble(set(order[:k]), states)
+    if len(text) > cap:            # the kept prefix and its notes alone exceed the cap
+        nl = text.rfind("\n", 0, cap)
+        text = text[:nl + 1] if nl >= 0 else text[:cap]
+    for i, st in states.items():
+        report[i]["state"] = st
+        res["cut" if st == "cut" else "dropped"].append(blocks[i]["name"])
+    return text, res
+
+
+def budget_warning(label, res):
+    """The one systemMessage line for an over-budget context, or None when it fit."""
+    names = res["dropped"] + [f"{n} (cut)" for n in res["cut"]]
+    if not names:
+        return None
+    return f"{label} over budget: {res['total']} of {res['cap']} chars; dropped: {', '.join(names)}"
+
+
+def cap_message(msg, cap):
+    """A systemMessage held to `cap` chars."""
+    if len(msg) <= cap:
+        return msg
+    tail = f" ... ({len(msg) - cap} more chars cut to fit context_max_chars)"
+    return msg[:max(0, cap - len(tail))] + tail
