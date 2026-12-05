@@ -493,6 +493,16 @@ W4. **Dogfood reflect on the work wiki (owner's ask, 2026-12-04).** The home log
     other more often than home concepts did: that is the real `genuine-contradiction` case, so check
     it routes to proposals in plain words. Fix the skill where it misroutes; add the case to section 49
     or `evals/reflect-lanes.example.md`.
+    **Pass 1, 2026-12-05 (default scope, current skill from the repo):** 15 pages scoped of 225
+    candidates (23 due); subagent about 25 min, the owner's part one question round. Applied 6,
+    questions 0, proposals 4 (all ticked), holds 6 recorded (1 more unchecked: network flaky), 0
+    reverted. Aim review: 12 still true, 2 carrier-missing that the owner retired, a verdict the
+    rules lacked (the work-tracking extension now has it). Findings: the session had loaded an older cached
+    skill with no lanes (a plugin update needs a new session; ran the repo copy); the nav-only
+    check accepted an archive page as content though lint counts archive as navigation (skill
+    wording fixed); the small-pass rule held (4 proposals, no genuine contradiction, inline). No
+    analysis-vs-analysis contradiction surfaced, so the genuine-contradiction routing is still
+    untested: pass 2 with `--type analysis` on pages that share a subject.
 W5. **done** (2026-12-05; c0b1a2a) A pointer page failed a wiki that declares `types` and budgets dead ends
     at 0; engine-written types are now always known and a pointer is never a dead end. A vault
     note cannot be a pointer (`--url` is http(s) only); the vault was not written. Was: Guidebook and Obsidian vault: `wiki pointer` one guidebook page and one vault note; confirm the

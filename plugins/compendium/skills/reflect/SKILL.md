@@ -66,7 +66,7 @@ pages that disagree, where no artifact read this pass settles which is right.
 
 A scoped page marked `(nav-only)` in the scope list (only indexes and landmarks link to it, whichever
 rule brought it in) gets one extra question, asked before it can be recorded as holding:
-which content page's text already discusses its subject? Look first at the pages it links to, then
+which content page's text already discusses its subject (a journal or archive page is navigation here, as in the lint)? Look first at the pages it links to, then
 `wiki-query` its title. If one does, the finding is a `weak-crosslink` on **that** page: quote the
 sentence and propose the link there, in the sentence. If none does, the page holds as standalone
 (say so in its quote line). Never propose a bare "Related:"/"See also" line: a forced link is worse than none.
