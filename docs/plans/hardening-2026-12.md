@@ -484,6 +484,17 @@ W2. **done** (work machine, 2026-12-05) Live end-to-end: `bash tests/live/claude
     tokens and $1.57 per run, now isolated ($0.009); `tests/fixtures/ext-demo` was gitignored,
     so section 32 failed on every fresh clone (rebuilt from the tests, df8f444).
 W3. Migrate the work wiki on a branch (`/migrate`), read the verify report, merge.
+    **Run 2026-12-05 (engine already current; 944 pages):** check found 1 `timestamp` and 6
+    `synthesized_from` pages plus 5 pages a YAML parser rejects (agent-memory files with an
+    unquoted `: ` in `description`, fixed by quoting). Four defects, three fixed: apply skipped a
+    folded comma list of sources without a word, so verify passed with 6 legacy pages left
+    (58c1c8c: converted, and any page still on an old key is named `LEFT`); verify then read the
+    folded block's indicator and trailing commas as lost values (3c47dca); a link to a gitignored
+    file (present in the checkout, absent in the worktree) failed the gate only in the worktree
+    (fixed in the wiki; open: should the gate refuse a new link to an ignored file, since every
+    clone breaks on it?). Open: `merge --ff-only` on a wiki whose sessions commit every turn
+    refuses as soon as any session commits; a rerun is minutes, but the handover should say so.
+    Final: 8/8 PASS, 7 pages converted. Merge is the owner's.
 W4. **Dogfood reflect on the work wiki (owner's ask, 2026-12-04).** The home log is done (two
     passes, 2026-12-04). The work wiki has many more analyses, so it is the better test of the three
     lanes (V6, V6b): run `/reflect` there more than once, e.g. a default pass, then `--type analysis`.
