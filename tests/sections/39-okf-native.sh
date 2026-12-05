@@ -79,6 +79,13 @@ assert_contains "a folded list of paths becomes sources" 'sources:
   - resource: "https://example.com/b"
   - resource: "../c.md"' "$(cat "$FW/concepts/f.md")"
 assert "a folded sentence is left for a person" "1" "$(grep -c '^synthesized_from:' "$FW/concepts/g.md")"
+printf -- '---\ntype: concept\ntitle: H\nsynthesized_from: |\n  ../a.md\n  ../b.md\n---\nBody.\n' > "$FW/concepts/h.md"
+printf -- '---\ntype: concept\ntitle: I\nsynthesized_from: >-\n  https://example.com/a,b, ../c.md\n---\nBody.\n' > "$FW/concepts/i.md"
+git -C "$FW" add -A; git -C "$FW" commit -qm more --no-verify
+out=$(python3 "$H/lint-fix.py" "$FW")
+assert_contains "one path per line with no commas is left, not merged" "LEFT okf concepts/h.md (synthesized_from:" "$out"
+assert_contains "a URL holding a comma is left, not split" "LEFT okf concepts/i.md (synthesized_from:" "$out"
+assert "neither page gained sources" "0" "$(cat "$FW/concepts/h.md" "$FW/concepts/i.md" | grep -c '^sources:')"
 
 echo "--- wiki-fm: verified records a re-check without moving generated ---"
 python3 "$CORE/bin/wiki-fm" set "$OW/concepts/a.md" verified=now >/dev/null

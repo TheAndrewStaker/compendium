@@ -109,10 +109,11 @@ def _plain_list(block):
     if "{" in first:
         return False
     if first in (">", ">-", "|", "|-"):
-        # a folded block of comma-separated paths or URLs
-        items = ",".join(l.strip() for l in block[1:]).split(",")
-        return all(i.strip() and not re.search(r"\s", i.strip()) for i in items if i.strip()) \
-            and any(i.strip() for i in items)
+        # locators separated by a comma and whitespace; an entry holding a space or a comma
+        # is one the reader would split or merge, so it is left
+        text = " ".join(l.strip() for l in block[1:] if l.strip())
+        items = [i for i in re.split(r",\s+", text.rstrip(",")) if i]
+        return bool(items) and not any(re.search(r"[\s,]", i) for i in items)
     for line in block[1:]:
         if not line.strip():
             continue
