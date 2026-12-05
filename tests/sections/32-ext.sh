@@ -26,6 +26,8 @@ export DEMO_TRACE="$(dirname "$XW")/trace"
 PAYLOAD='{"hook_event_name":"Stop","stop_hook_active":false,"transcript_path":""}'
 stop_hook() { printf '%s' "$PAYLOAD" | env -u CLAUDECODE CLAUDE_PLUGIN_OPTION_WIKI_ROOT="$XW" bash "$H/auto-commit.sh"; }
 start_hook() { printf '{}' | CLAUDE_PLUGIN_ROOT="$CORE" CLAUDE_PLUGIN_OPTION_WIKI_ROOT="$XW" bash "$H/session-status.sh"; }
+sub() { (cd "${2:-$XW}" 2>/dev/null || cd /; printf '{"hook_event_name":"SubagentStart","agent_type":"Explore","cwd":"%s"}' "${2:-$XW}" \
+  | CLAUDE_PLUGIN_OPTION_WIKI_ROOT="$1" bash "$H/subagent-context.sh" 2>/dev/null); }
 
 echo "--- nothing enabled: no extension process starts ---"
 # Tripwire: the fixture's files are present but not listed, so any run of them is a leak.
@@ -50,7 +52,8 @@ sys.stdin = io.StringIO("{}")
 print([ext.run_phase(p, sys.argv[2]) for p in ext.PHASES], ext.gate_codes(sys.argv[2]))
 PY
 )
-assert "every phase is a no-op in-process: no spawn, no git" "[0, 0, 0, 0] []" "$out"
+assert "every phase is a no-op in-process: no spawn, no git" "[0, 0, 0, 0, 0] []" "$out"
+assert "a subagent gets nothing" "" "$(sub "$XW")"
 printf '{"signals": {"dir": "signals/"}}\n' > "$XW/wiki.config.json"
 assert_contains "a built-in runs only once its config key is set" "signals" "$(python3 "$H/ext.py" list "$XW")"
 printf '{}\n' > "$XW/wiki.config.json"
@@ -66,6 +69,11 @@ assert "and committed the generated file" "demo pages: 0" "$(git -C "$XW" show H
 : > "$DEMO_TRACE"
 ctx=$(start_hook 2>/dev/null)
 assert_contains "session start carries its context" "demo: 0 page(s)" "$ctx"
+out=$(sub "$XW")
+assert_contains "a subagent gets the extensions' subagent context" '"hookEventName": "SubagentStart"' "$out"
+assert_contains "with the payload and the session's repository" "demo subagent Explore in $(basename "$XW")" "$out"
+assert_contains "under the wiki root" "(wiki root: $XW)" "$out"
+assert "no wiki at the root: the subagent gets nothing" "" "$(sub "$XW/nowhere")"
 printf '\nedit three\n' >> "$XW/notes/n.md"
 out=$(stop_hook 2>/dev/null)
 assert_contains "Stop carries its context, with the payload" "demo stop Stop" "$out"
@@ -139,7 +147,8 @@ assert "a generate step past its limit is skipped" "0" "$rc"
 assert_contains "with a warning" "EXT-TIMEOUT demo: pre-commit-generate step 1" "$out"
 python3 - "$H" <<'PY'
 import sys; sys.path.insert(0, sys.argv[1]); import ext
-assert ext.LIMITS == {"pre-commit-generate": 10, "check": 10, "session-context": 2, "stop": 2}, ext.LIMITS
+assert ext.LIMITS == {"pre-commit-generate": 10, "check": 10, "session-context": 2,
+                      "subagent-context": 2, "stop": 2}, ext.LIMITS
 PY
 assert "the default limits are 10 s in the gate, 2 s per turn" "0" "$?"
 for api in 2 '"1"' true; do

@@ -6,6 +6,12 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ### Added
 
+- **Subagents get extension context.** A subagent gets no session start, so nothing an
+  extension says at session start reached it. Core now registers SubagentStart
+  (`hooks/subagent-context.sh`) and runs a new optional phase, `subagent-context` (2 s per step,
+  read-only, payload on stdin), returning its text as the subagent's `additionalContext` under
+  the wiki root. Silent when the wiki is not set up or nothing is enabled. Additive within api 1:
+  an older core skips the phase (section 32).
 - **Wrap checks for repeats and stale focus.** It works from the user's turns after a compaction
   (`user-turns.py`), checks a failure against `decisions/` and `concepts/` and records a recurrence as
   a dated section, brings the STATE entries it touched up to date, records `verified` when it adds a

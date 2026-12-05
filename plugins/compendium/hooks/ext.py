@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Extension runner: the one seam where core calls add-on steps, in core's order (api 1).
 
-Core's own scripts call it at four fixed points; none of them names an add-on. Ordering is the
+Core's own scripts call it at five fixed points; none of them names an add-on. Ordering is the
 reason it exists: Claude Code runs hooks from different plugins in parallel, so work that must
 happen inside git's commit gate, or once per turn beside auto-commit, has to be called by core.
 
@@ -27,12 +27,17 @@ Phases, in core's order:
                        disk refuses every other commit.
   session-context      session start, read-only. stdin = hook payload; stdout = text or JSON
                        {"context","warn"}.
+  subagent-context     a subagent starts (Claude Code SubagentStart; it gets no session start),
+                       read-only. stdin = hook payload (agent_type, cwd); stdout as
+                       session-context; only "context" is used, and every subagent pays for it,
+                       so keep it to what a subagent must know. Older cores skip this phase.
   stop                 once per stop chain, before auto-commit. stdin = hook payload; stdout =
                        JSON {"context","warn","block"}. "context" reaches the model and costs it
                        a turn; "warn" is shown to the user only; emit either only when it matters.
-Time limits per step: 10 s for pre-commit-generate and check, 2 s for session-context and stop
-(LIMITS). A step past its limit is stopped with its process tree: a check fails closed, any other
-step is skipped with a warning. Slower work: start it detached and own its queuing.
+Time limits per step: 10 s for pre-commit-generate and check, 2 s for session-context,
+subagent-context and stop (LIMITS). A step past its limit is stopped with its process tree: a
+check fails closed, any other step is skipped with a warning. Slower work: start it detached and
+own its queuing.
 Every failure names the way out: fix the extension, or unlist it.
 Anything else (a git post-commit hook, a CLI, validation before a write) is the extension's own.
 An extension gates its own features: in its scripts, or by leaving the step out of ext.json.
@@ -52,12 +57,13 @@ sys.path.insert(0, HERE)
 import wikilib  # noqa: E402
 
 API = 1
-PHASES = ("pre-commit-generate", "check", "session-context", "stop")
-JSON_PHASES = ("session-context", "stop")
+PHASES = ("pre-commit-generate", "check", "session-context", "subagent-context", "stop")
+JSON_PHASES = ("session-context", "subagent-context", "stop")
 # Seconds per step. The gate phases run inside git commit (no limit of its own) and the Stop hook;
 # the per-turn phases share the harness's turn budget (30 s is the smallest among supported
 # harnesses). Measured steps take <= 0.3 s. A check past its limit fails closed.
-LIMITS = {"pre-commit-generate": 10, "check": 10, "session-context": 2, "stop": 2}
+LIMITS = {"pre-commit-generate": 10, "check": 10, "session-context": 2, "subagent-context": 2,
+          "stop": 2}
 SUMMARY_RE = re.compile(r"^EXT (\S+) fail=(\d+) warn=(\d+)((?: [\w.-]+=\d+)*)\s*$")
 
 

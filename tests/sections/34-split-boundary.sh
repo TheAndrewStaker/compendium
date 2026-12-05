@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Core stands alone: it names no add-on anywhere in its tree (code, skills, templates), exports a
-# stable API for extensions, and registers exactly three hook events.
+# stable API for extensions, and registers exactly four hook events.
 # Sourced setup (tests/lib.sh) gives ROOT, CORE, H, assert helpers.
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib.sh"
 
@@ -53,6 +53,6 @@ assert "the KNOWLEDGE.md template stays under 800 words" "yes" "$([ "$words" -lt
 
 echo "--- hook registration ---"
 events=$(python3 -c 'import json,sys; print(" ".join(sorted(json.load(open(sys.argv[1]))["hooks"])))' "$H/hooks.json")
-assert "core registers exactly SessionStart, Stop and SessionEnd" "SessionEnd SessionStart Stop" "$events"
+assert "core registers exactly SessionStart, SubagentStart, Stop and SessionEnd" "SessionEnd SessionStart Stop SubagentStart" "$events"
 
 finish

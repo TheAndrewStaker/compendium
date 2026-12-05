@@ -80,11 +80,11 @@ wiki and recording each pass there.
 
 ## Core and extensions: the boundary rule
 
-The core is the wiki: setup, adoption, frontmatter, the lint gate, links and dates. Optional
-layers are **extensions**, run by `hooks/ext.py` (api 1, documented in its docstring) at four
-points core owns: `pre-commit-generate` and `check` inside the commit gate, `session-context` at
-session start, `stop` once per turn. Anything else an extension needs (its own git hook, a CLI,
-validation before a write) is the extension's own.
+The core is the wiki: setup, adoption, frontmatter, the lint gate, links and dates. Optional layers
+are **extensions**, run by `hooks/ext.py` (api 1, documented in its docstring) at five points core
+owns: `pre-commit-generate` and `check` inside the commit gate, `session-context` at session start,
+`subagent-context` when a subagent starts, `stop` once per turn. Anything else an extension needs
+(its own git hook, a CLI, validation before a write) is the extension's own.
 
 - Core names no add-on anywhere in its tree: not an extension, its scripts, its config keys or
   its gate codes. Lifecycle scripts call `ext.py` at the fixed points. A test scans the whole tree

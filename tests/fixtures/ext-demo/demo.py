@@ -54,6 +54,9 @@ elif phase == "check":
     print(f"EXT demo fail={len(bad)} warn=0 pages={len(bad)}")
 elif phase == "session-context":
     print(f"demo: {len(bad_pages())} page(s)")
+elif phase == "subagent-context":
+    payload = json.loads(sys.stdin.read() or "{}")
+    print(f"demo subagent {payload.get('agent_type', '')} in {os.environ.get('WIKI_REPO', '')}")
 elif phase == "stop":
     payload = json.loads(sys.stdin.read() or "{}")
     out = {"context": f"demo stop {payload.get('hook_event_name', '')}"}

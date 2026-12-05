@@ -26,8 +26,8 @@ Installing interactively (`/plugin install`) asks for the same setting, shown as
 empty (that means `~/wiki`) unless their wiki already lives elsewhere; the folder need not exist yet, and it must not be
 their project or Claude Code folder.
 
-Check: `claude plugin details compendium@compendium` lists 9 skills and 3 hooks (SessionStart,
-Stop, SessionEnd).
+Check: `claude plugin details compendium@compendium` lists 9 skills and 4 hooks (SessionStart,
+SubagentStart, Stop, SessionEnd).
 
 ## 3. Codex
 

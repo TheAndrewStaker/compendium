@@ -7,6 +7,7 @@
     "pre-commit-generate": [{"run": "demo.py generate {root}", "outputs": ["DEMO.md"]}],
     "check": [{"run": "demo.py check {root}"}],
     "session-context": [{"run": "demo.py session-context {root}"}],
+    "subagent-context": [{"run": "demo.py subagent-context {root}"}],
     "stop": [{"run": "demo.py stop {root}"}]
   }
 }
