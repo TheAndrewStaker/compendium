@@ -485,7 +485,9 @@ def scalars(fm, key):
     out = []
     for l in block:
         l = re.sub(r"^\s*-\s*", "", l).strip().strip("[]{}")
-        for piece in l.split(", "):
+        if re.fullmatch(r"[>|][+-]?", l):
+            continue  # a block-scalar indicator, not a value
+        for piece in re.split(r",(?:\s+|$)", l):
             piece = piece.strip().strip("'\"")
             if piece:
                 out.append(piece)

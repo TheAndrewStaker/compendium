@@ -22,7 +22,7 @@ build() { # build <ref> <wiki>: a wiki whose engine is the one at <ref>
   fi
   rm -rf "$(dirname "$old")"
   mkdir -p "$w/concepts" "$w/initiatives" "$w/sources" "$w/entities"
-  printf -- '---\ntype: index\ntitle: K\ntimestamp: 2026-01-01\n---\n[a](concepts/a.md) [b](concepts/b.md) [i](initiatives/index.md) [s](STATE.md) [z](entities/zed.md)\n' > "$w/KNOWLEDGE.md"
+  printf -- '---\ntype: index\ntitle: K\ntimestamp: 2026-01-01\n---\n[a](concepts/a.md) [b](concepts/b.md) [i](initiatives/index.md) [s](STATE.md) [z](entities/zed.md) [c](concepts/c.md)\n' > "$w/KNOWLEDGE.md"
   # An empty source list, and an entity an initiative page names without linking. Core ships
   # no work tracking: the old engine's copy goes, and the initiative pages stay ordinary pages.
   printf -- '---\ntype: entity\ntitle: Zedcorp\ntimestamp: 2026-01-01\nsynthesized_from: []\n---\nAn entity [k](../KNOWLEDGE.md).\n' > "$w/entities/zed.md"
@@ -42,6 +42,8 @@ synthesized_from:
 See [b](b.md).
 EOF
   printf -- '---\ntype: concept\ntitle: B: a title strict YAML rejects\ntimestamp: 2026-02-02\nsynthesized_from: [a.md, https://example.com/b]\n---\nSee [a](a.md).\n' > "$w/concepts/b.md"
+  # A folded block of comma-separated sources, as older agents wrote them.
+  printf -- '---\ntype: concept\ntitle: C\ntimestamp: 2026-02-04\nsynthesized_from: >-\n  ../sources/s.md,\n  https://example.com/c, a.md\n---\nSee [a](a.md).\n' > "$w/concepts/c.md"
   printf -- '- [A](a.md)\n' > "$w/initiatives/index.md"
   printf -- '---\ntype: initiative\ntitle: A\ntimestamp: 2026-01-01\nassignment_kind: self\nassignment_status: active\nnext: ship it\nwaiting_on: none\n---\nbody [i](index.md), for Zedcorp\n' > "$w/initiatives/a.md"
   printf '/.auto-commit-failed\n/.push-failed\n__pycache__/\n' > "$w/.gitignore"
