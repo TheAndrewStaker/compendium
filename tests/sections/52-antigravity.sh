@@ -109,8 +109,9 @@ rm -rf "$(dirname "$FW")"
 echo "--- render: every Stop outcome is exit 0 ---"
 rend() { python3 -c "import sys,json; sys.path.insert(0, sys.argv[1]); import harness; print(json.dumps(harness.render(*json.loads(sys.argv[2]))))" "$H" "$1"; }
 assert "a hook crash is not a block" '[0, "{}", "boom\n"]' "$(rend '["Stop", 1, "", "boom\n"]')"
-assert "a note goes to stderr, the stop is allowed" '[0, "{}", "ctx\nwiki: w\n"]' \
-  "$(rend '["Stop", 0, "{\"hookSpecificOutput\":{\"additionalContext\":\"ctx\"},\"systemMessage\":\"wiki: w\"}", ""]')"
+# In a variable: bash 3.2 (macOS) brace-expands a quoted {a},{b} inside "$( )".
+note='["Stop", 0, "{\"hookSpecificOutput\":{\"additionalContext\":\"ctx\"},\"systemMessage\":\"wiki: w\"}", ""]'
+assert "a note goes to stderr, the stop is allowed" '[0, "{}", "ctx\nwiki: w\n"]' "$(rend "$note")"
 
 echo "--- the manifest Antigravity loads ---"
 python3 - "$ROOT" <<'PYEOF'
