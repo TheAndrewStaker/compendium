@@ -102,6 +102,16 @@ git -C "$SE" add concepts/stamp-fields.md concepts/getting-ready.md
 top=$($Q --root "$SE" --limit 1 ready_at | head -1 | awk '{print $2}')
 assert "an underscored identifier ranks the page that contains it whole" "concepts/stamp-fields.md" "$top"
 git -C "$SE" rm -q -f concepts/stamp-fields.md concepts/getting-ready.md
+for n in 1 2 3; do printf -- '---\ntype: concept\ntitle: Settings notes %s\n---\nSettings file notes: settings, file, settings file, a file of settings.\n' "$n" > "$SE/concepts/settings-$n.md"; done
+printf -- '---\ntype: concept\ntitle: Team layout\n---\nWho sits where, floor by floor, desk by desk, and which rooms can be booked for a visit by\nanother office. Seating overrides live in settings.file.json beside the floor plan.\n' > "$SE/concepts/team-layout.md"
+git -C "$SE" add concepts
+out=$($Q --root "$SE" --limit 3 settings.file 2>&1)
+assert_contains "a typed identifier the first ranked pages lack, and another page has, is flagged" \
+  'note: none of the first 3 ranked pages contains "settings.file" as typed; 1 other page(s) do, most often concepts/team-layout.md' "$out"
+assert "the note goes to stderr, so stdout stays one row per result" "3" "$($Q --root "$SE" --limit 3 settings.file 2>/dev/null | wc -l | tr -d ' ')"
+git -C "$SE" rm -q -f concepts/settings-1.md concepts/settings-2.md concepts/settings-3.md
+assert "no note when a first ranked page contains the identifier" "0" "$($Q --root "$SE" --limit 3 settings.file 2>&1 | grep -c '^note:')"
+git -C "$SE" rm -q -f concepts/team-layout.md
 js=$($Q --root "$SE" --json --limit 2 error budget burn)
 jtop=$(printf '%s' "$js" | python3 -c 'import json,sys; r=json.load(sys.stdin)["results"][0]; print(r["path"], r["line"], r["heading"], ",".join(sorted(r["matched"])))')
 assert "--json carries path, line, heading and matched fields" \

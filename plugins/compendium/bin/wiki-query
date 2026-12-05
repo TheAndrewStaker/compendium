@@ -610,6 +610,25 @@ def query_terms(query):
     return asked
 
 
+IDENT = re.compile(r"[a-z0-9]+(?:[-_./][a-z0-9]+)+")
+
+
+def literal_miss(query, ranked, docs, depth=3):
+    """(identifier, pages, best path) for the first typed identifier (words joined by - _ . /)
+    that none of the first `depth` ranked pages contains as typed while other pages do."""
+    def count(d, w):
+        return sum(str(v).lower().count(w) for v in d["fields"].values())
+    head = [d for _, d in ranked[:depth]]
+    shown = {d["path"] for d in head}
+    for w in dict.fromkeys(IDENT.findall(query.lower())):
+        if not head or any(count(d, w) for d in head):
+            continue
+        others = [d for d in docs if d["path"] not in shown and count(d, w)]
+        if others:
+            return w, len(others), max(others, key=lambda d: count(d, w))["path"]
+    return None
+
+
 def bm25(docs, asked, idx_docs=None, downrank=1.0, phrase=""):
     """Ranked [(score, doc)] for docs. IDF and average length come from idx_docs (the whole
     wiki), so a filter narrows the results without changing how terms weigh. `phrase` is the
@@ -940,9 +959,13 @@ def main():
             row["date"] = dates.get(d["path"])
         results.append(row)
 
+    miss = literal_miss(" ".join(a.query), ranked, pool)
+    note = (f'note: none of the first {min(3, len(ranked))} ranked pages contains "{miss[0]}" as typed; '
+            f"{miss[1]} other page(s) do, most often {miss[2]}. If one of them answers the query, "
+            "the ranking missed it." if miss else "")
     if a.json:
         print(json.dumps({
-            "query": " ".join(a.query),
+            "query": " ".join(a.query), "note": note,
             "terms": asked,
             "pages": len(docs), "searched": len(pool), "matched": len(ranked),
             "more": more, "results": results,
@@ -970,6 +993,8 @@ def main():
         print(f"  0.00  {n['path']}{type_tag}  {n['title']}  ~neighbor ({rel} {of})")
     if more and a.detail:
         print(f"({more} more matching pages; raise --limit or narrow with --type, --path or --since)")
+    if note:
+        print(note, file=sys.stderr)
     return 0
 
 
