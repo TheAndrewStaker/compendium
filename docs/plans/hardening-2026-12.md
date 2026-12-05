@@ -478,7 +478,11 @@ for local-only work in repos the wiki tracks (the safeguard the recurrence shows
 
 W1. Codex: `/hooks` shows and trusts compendium's hooks; one turn edits a page -> committed; a broken
     link -> refused and fixed; `commandWindows` path works from PowerShell.
-W2. Live end-to-end: `bash tests/live/claude-e2e.sh` (needs `claude` logged in; ~$0.02).
+W2. **done** (work machine, 2026-12-05) Live end-to-end: `bash tests/live/claude-e2e.sh` (needs `claude` logged in).
+    14/14 pass. First run found: bare `python` was a version-manager shim with no version (script
+    now prefers python3); the session loaded the tester's own MCP servers and settings, 567K
+    tokens and $1.57 per run, now isolated ($0.009); `tests/fixtures/ext-demo` was gitignored,
+    so section 32 failed on every fresh clone (rebuilt from the tests, df8f444).
 W3. Migrate the work wiki on a branch (`/migrate`), read the verify report, merge.
 W4. **Dogfood reflect on the work wiki (owner's ask, 2026-12-04).** The home log is done (two
     passes, 2026-12-04). The work wiki has many more analyses, so it is the better test of the three
@@ -489,7 +493,9 @@ W4. **Dogfood reflect on the work wiki (owner's ask, 2026-12-04).** The home log
     other more often than home concepts did: that is the real `genuine-contradiction` case, so check
     it routes to proposals in plain words. Fix the skill where it misroutes; add the case to section 49
     or `evals/reflect-lanes.example.md`.
-W5. Guidebook and Obsidian vault: `wiki pointer` one guidebook page and one vault note; confirm the
+W5. **done** (2026-12-05; c0b1a2a) A pointer page failed a wiki that declares `types` and budgets dead ends
+    at 0; engine-written types are now always known and a pointer is never a dead end. A vault
+    note cannot be a pointer (`--url` is http(s) only); the vault was not written. Was: Guidebook and Obsidian vault: `wiki pointer` one guidebook page and one vault note; confirm the
     pointer page passes lint and the vault's own frontmatter is untouched (we never write there).
 W6. Antigravity (if allowed at work): install, `agy plugin validate` on the repo once G1 lands.
 
