@@ -1,0 +1,12 @@
+{
+  "api": 1,
+  "name": "demo",
+  "gate_codes": ["DEMO-FAIL"],
+  "fail_message": "demo gate failures: a page contains demo-bad",
+  "phases": {
+    "pre-commit-generate": [{"run": "demo.py generate {root}", "outputs": ["DEMO.md"]}],
+    "check": [{"run": "demo.py check {root}"}],
+    "session-context": [{"run": "demo.py session-context {root}"}],
+    "stop": [{"run": "demo.py stop {root}"}]
+  }
+}
