@@ -388,6 +388,11 @@ def read(kb, rel):
     return _memo(("read", os.path.abspath(os.path.join(kb, rel))), make)
 
 
+# Page types the engine's own commands write (`wiki pointer`). A wiki's `types` list never has
+# to name them, and a pointer, whose job is to link out, is never a dead end.
+ENGINE_TYPES = ("external-pointer",)
+
+
 def fm_block(text):
     """The bare frontmatter block of a page, or "" when it has none."""
     m = re.match(r"^---\n(.*?)\n---", text, re.S)

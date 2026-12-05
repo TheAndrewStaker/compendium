@@ -56,7 +56,7 @@ def reworded(entry, old_words):
 unknown = 0
 types = cfg.get("types")
 if isinstance(types, list) and types:
-    allowed = {str(t) for t in types}
+    allowed = {str(t) for t in types} | set(wikilib.ENGINE_TYPES)
     for f in files:
         block = fm(wikilib.read(KB, f))
         if block is None:

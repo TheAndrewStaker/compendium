@@ -319,7 +319,9 @@ for cd, idxs in sorted(dir_indexes.items()):
 # dead end: a content page with zero outgoing wiki links contributes nothing to the
 # graph; a weak-crosslink signal for reflect. Advisory.
 for f in files:
-    if content_page(f, os.path.basename(f)) and f not in superseded and not out_md.get(f):
+    if content_page(f, os.path.basename(f)) and f not in superseded and not out_md.get(f) \
+            and (wikilib.frontmatter_value(wikilib.read(KB, f), "type") or "").strip("'\"") \
+            not in wikilib.ENGINE_TYPES:
         issues.append(f"  DEADEND {f} (no outgoing wiki links)")
         deadend += 1
 

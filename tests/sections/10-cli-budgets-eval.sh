@@ -18,6 +18,13 @@ python3 "$CORE/bin/wiki" --root "$CLI_TMP" pointer --title "Team handbook" \
 assert "pointer creation succeeds" "0" "$rc"
 assert_contains "pointer records the target in OKF resource" "resource: \"https://example.invalid/handbook\"" "$(cat "$CLI_TMP/reference/team-handbook.md")"
 assert_contains "pointer records audience" "audience: \"team\"" "$(cat "$CLI_TMP/reference/team-handbook.md")"
+# A wiki that declares its types and budgets dead ends and unknown types at 0 still takes a pointer.
+printf '{"types":["concept"],"advisory_budgets":{"deadend":0,"unknown_type":0}}\n' > "$CLI_TMP/wiki.config.json"
+git -C "$CLI_TMP" init -q; git -C "$CLI_TMP" add -A
+pl=$(cd "$CLI_TMP" && python3 "$H/lint-core.py" . 2>&1; python3 "$H/vocab-check.py" . 2>&1)
+assert "a pointer page is no dead end" "" "$(printf '%s\n' "$pl" | grep 'DEADEND reference/team-handbook.md' || true)"
+assert "and its type needs no entry in types" "" "$(printf '%s\n' "$pl" | grep 'UNKNOWN-TYPE reference/team-handbook.md' || true)"
+printf '{"topology":"hub-and-spokes","auto_commit":false,"auto_push":false}\n' > "$CLI_TMP/wiki.config.json"
 cli_status=$(python3 "$CORE/bin/wiki" --root "$CLI_TMP" status)
 assert_contains "unified status reports topology" "topology: hub-and-spokes" "$cli_status"
 rm -rf "$CLI_TMP"
