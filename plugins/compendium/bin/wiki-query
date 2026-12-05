@@ -232,7 +232,8 @@ def stem(word):
 # --- text ---------------------------------------------------------------------------------------
 
 WORD = re.compile(r"[a-z0-9]+")
-GROUP = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+GROUP = re.compile(r"[a-z0-9]+(?:[-_][a-z0-9]+)*")
+SPLIT = re.compile(r"[-_]")
 
 
 def words(s):
@@ -240,19 +241,21 @@ def words(s):
 
 
 def term_counts(s):
-    """Index terms of a text with their counts: stems of its non-stop words, plus each
-    hyphenated word joined ("cool-down" also counts as "cooldown")."""
-    raw = collections.Counter()
+    """Index terms of a text with their counts: stems of its non-stop words, each hyphenated
+    word joined ("cool-down" also counts as "cooldown"), and each underscored identifier whole
+    ("ready_at" also counts as "ready_at")."""
+    raw, out = collections.Counter(), collections.Counter()
     for g, n in collections.Counter(GROUP.findall(s.lower())).items():
-        if "-" in g:
-            parts = g.split("-")
+        if "_" in g:
+            out[g] += n
+        if "-" in g or "_" in g:
+            parts = SPLIT.split(g)
             for w in parts:
                 raw[w] += n
-            if all(w.isalpha() for w in parts):
+            if "_" not in g and all(w.isalpha() for w in parts):
                 raw["".join(parts)] += n
         else:
             raw[g] += n
-    out = collections.Counter()
     for w, n in raw.items():
         if w not in STOP:
             out[stem(w)] += n
@@ -593,11 +596,15 @@ def write_catalog(kb, docs):
 # --- ranking ------------------------------------------------------------------------------------
 
 def query_terms(query):
-    """{term: word it came from}: each typed word's stem, and each hyphenated word joined."""
+    """{term: word it came from}: each typed word's stem, each hyphenated word joined, and each
+    underscored identifier whole."""
     asked = {}
     for g in GROUP.findall(query.lower()):
-        parts = g.split("-")
-        for w in parts + (["".join(parts)] if len(parts) > 1 and all(w.isalpha() for w in parts) else []):
+        if "_" in g:
+            asked.setdefault(g, g)
+        parts = SPLIT.split(g)
+        joined = len(parts) > 1 and "_" not in g and all(w.isalpha() for w in parts)
+        for w in parts + (["".join(parts)] if joined else []):
             if w not in STOP:
                 asked.setdefault(stem(w), w if w in parts else g)
     return asked

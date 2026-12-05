@@ -96,6 +96,12 @@ assert "--brief prints one line per result and no omitted count" "3" "$(printf '
 assert "--brief prints no snippet lines" "0" "$(printf '%s\n' "$brief" | grep -c 'matched:')"
 top=$($Q --root "$SE" --limit 1 cooldown projects | head -1 | awk '{print $2}')
 assert "a hyphenated word also matches joined" "initiatives/cooldown-2026-winter.md" "$top"
+printf -- '---\ntype: concept\ntitle: Stamp fields\n---\nThe tool writes ready_at when the step is set.\n' > "$SE/concepts/stamp-fields.md"
+printf -- '---\ntype: concept\ntitle: Getting ready\n---\nReady at nine. Ready or not. Be ready at the gate, ready at last, ready.\n' > "$SE/concepts/getting-ready.md"
+git -C "$SE" add concepts/stamp-fields.md concepts/getting-ready.md
+top=$($Q --root "$SE" --limit 1 ready_at | head -1 | awk '{print $2}')
+assert "an underscored identifier ranks the page that contains it whole" "concepts/stamp-fields.md" "$top"
+git -C "$SE" rm -q -f concepts/stamp-fields.md concepts/getting-ready.md
 js=$($Q --root "$SE" --json --limit 2 error budget burn)
 jtop=$(printf '%s' "$js" | python3 -c 'import json,sys; r=json.load(sys.stdin)["results"][0]; print(r["path"], r["line"], r["heading"], ",".join(sorted(r["matched"])))')
 assert "--json carries path, line, heading and matched fields" \
