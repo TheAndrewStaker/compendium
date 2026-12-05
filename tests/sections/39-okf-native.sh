@@ -66,6 +66,20 @@ out=$(python3 "$H/rubber-stamp.py" "$OW")
 assert_contains "a migration is not a rubber stamp" "RUBBER-STAMP=0" "$out"
 git -C "$OW" add -A; git -C "$OW" commit -qm migrate --no-verify
 
+echo "--- lint --fix: a folded list of paths converts; a folded sentence is left ---"
+FW="$(mktemp -d)/wiki"; mkdir -p "$FW/concepts"
+printf -- '---\ntype: concept\ntitle: F\nsynthesized_from: >-\n  ../sources/a.vtt,\n  https://example.com/b, ../c.md\n---\nBody.\n' > "$FW/concepts/f.md"
+printf -- '---\ntype: concept\ntitle: G\nsynthesized_from: >-\n  the March thread, and\n  a call with the vendor\n---\nBody.\n' > "$FW/concepts/g.md"
+git -C "$FW" init -q; git -C "$FW" config user.name t; git -C "$FW" config user.email t@t
+git -C "$FW" add -A; git -C "$FW" commit -qm base --no-verify
+out=$(python3 "$H/lint-fix.py" "$FW")
+assert_contains "the page left behind is named" "LEFT okf concepts/g.md (synthesized_from:" "$out"
+assert_contains "a folded list of paths becomes sources" 'sources:
+  - resource: "../sources/a.vtt"
+  - resource: "https://example.com/b"
+  - resource: "../c.md"' "$(cat "$FW/concepts/f.md")"
+assert "a folded sentence is left for a person" "1" "$(grep -c '^synthesized_from:' "$FW/concepts/g.md")"
+
 echo "--- wiki-fm: verified records a re-check without moving generated ---"
 python3 "$CORE/bin/wiki-fm" set "$OW/concepts/a.md" verified=now >/dev/null
 a=$(cat "$OW/concepts/a.md")

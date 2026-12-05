@@ -102,11 +102,17 @@ def _key_span(lines, key):
 
 def _plain_list(block):
     """True when a synthesized_from block holds only plain entries (an inline value, or one
-    `- item` per line, none a mapping): the only shape `- resource:` lines carry without loss.
+    `- item` per line, none a mapping, or a folded block of comma-separated paths or URLs): the
+    only shapes `- resource:` lines carry without loss.
     Anything richer (`- path: x` with a `note:` under it) is left for a person."""
     first = block[0].split(":", 1)[1].strip()
     if "{" in first:
         return False
+    if first in (">", ">-", "|", "|-"):
+        # a folded block of comma-separated paths or URLs
+        items = ",".join(l.strip() for l in block[1:]).split(",")
+        return all(i.strip() and not re.search(r"\s", i.strip()) for i in items if i.strip()) \
+            and any(i.strip() for i in items)
     for line in block[1:]:
         if not line.strip():
             continue
@@ -173,6 +179,11 @@ def okf_migrate(kb, dry):
             print(f"SKIPPED okf {page} (not valid UTF-8; left unchanged)")
             continue
         new = okf_migrate_text(text.replace("\r\n", "\n"), actor)
+        fm = re.match(r"^---\n(.*?)\n---", new or text.replace("\r\n", "\n"), re.S)
+        left = [k for k in ("timestamp", "reviewed", "synthesized_from", "remote_url")
+                if fm and re.search(rf"(?m)^{k}:", fm.group(1))]
+        if left:
+            print(f"LEFT okf {page} ({', '.join(left)}: a shape the converter cannot carry; convert by hand)")
         if new is None:
             continue
         if not dry:
