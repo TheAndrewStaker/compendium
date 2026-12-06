@@ -24,6 +24,13 @@ echo '{"missed_link_stop": ["Beta Concept"]}' > "$W/wiki.config.json"
 after=$(python3 "$H/missed-links.py" "$W" | sed -n 's/^MISSED_LINKS=//p')
 assert "stoplist drops the missed link" "$((before-1))" "$after"
 rm "$W/wiki.config.json"
+printf -- '---\ntype: entity\ntitle: Zedd\n---\nA product.\n' > "$W/entities/zedd.md"
+printf -- '---\ntype: notes\ntitle: Zedd talk\n---\nWe discussed Zedd at length.\n' > "$W/notes/zedd-talk.md"
+git -C "$W" add entities/zedd.md notes/zedd-talk.md 2>/dev/null
+assert "a title under six characters is not checked" "$before" "$(python3 "$H/missed-links.py" "$W" | sed -n 's/^MISSED_LINKS=//p')"
+echo '{"missed_link_short": ["Zedd"]}' > "$W/wiki.config.json"
+assert "a listed short title is checked" "$((before+1))" "$(python3 "$H/missed-links.py" "$W" | sed -n 's/^MISSED_LINKS=//p')"
+rm "$W/wiki.config.json" "$W/entities/zedd.md" "$W/notes/zedd-talk.md"; git -C "$W" add -A 2>/dev/null
 
 echo "--- gate fails on a broken link ---"
 cat > "$W/notes/orphan.md" <<'EOF'

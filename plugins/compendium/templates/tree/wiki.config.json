@@ -15,5 +15,6 @@
   "reflect_nudge_days": 0,
   "orphan_exempt_extra": [],
   "missed_link_stop": [],
+  "missed_link_short": [],
   "extensions": []
 }

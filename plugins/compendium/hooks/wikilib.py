@@ -100,6 +100,7 @@ DEFAULTS = {
     "corpus_exclude": ["sources/", "commands/", "skills/", "hooks/"],
     # lowercased terms too generic to require a canonical link to (missed-link stoplist)
     "missed_link_stop": [],
+    "missed_link_short": [],
     # lowercased titles/aliases allowed on more than one page (collision advisory exemptions)
     "collision_exempt": [],
     # per-type required frontmatter fields (advisory MISSING-FIELD; Wikidata-style hints).
@@ -942,9 +943,11 @@ def mention_index(kb, cfg, files):
 
     Shared by the missed-link advisory and the linker that fixes it, so the two can
     never disagree about what counts as a mention. Titles under 6 chars and configured
-    stopwords over-fire, so both are dropped.
+    stopwords over-fire, so both are dropped; `missed_link_short` names the short titles
+    distinctive enough to check anyway.
     """
     stop = {s.lower() for s in cfg["missed_link_stop"]}
+    short = {s.lower() for s in cfg["missed_link_short"]}
     entity_dirs = tuple(cfg["entity_dirs"])
     out = {}
     for f in files:
@@ -954,7 +957,7 @@ def mention_index(kb, cfg, files):
         m = re.search(r"^title:\s*(.+)$", head, re.M)
         if m:
             t = m.group(1).strip()
-            if len(t) >= 6 and t.lower() not in stop:
+            if (len(t) >= 6 or t.lower() in short) and t.lower() not in stop:
                 out.setdefault(t.lower(), (t, f))
     return out
 
