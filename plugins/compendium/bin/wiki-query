@@ -232,8 +232,13 @@ def stem(word):
 # --- text ---------------------------------------------------------------------------------------
 
 WORD = re.compile(r"[a-z0-9]+")
-GROUP = re.compile(r"[a-z0-9]+(?:[-_][a-z0-9]+)*")
-SPLIT = re.compile(r"[-_]")
+GROUP = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+UNDERSCORED = re.compile(r"(?<![a-z0-9_])_*[a-z0-9]+(?:_+[a-z0-9]+)*_*(?![a-z0-9_])")
+
+
+def underscored(s):
+    """Each identifier in lowercased text that has an underscore, whole."""
+    return [m for m in UNDERSCORED.findall(s) if "_" in m]
 
 
 def words(s):
@@ -244,18 +249,18 @@ def term_counts(s):
     """Index terms of a text with their counts: stems of its non-stop words, each hyphenated
     word joined ("cool-down" also counts as "cooldown"), and each underscored identifier whole
     ("ready_at" also counts as "ready_at")."""
-    raw, out = collections.Counter(), collections.Counter()
-    for g, n in collections.Counter(GROUP.findall(s.lower())).items():
-        if "_" in g:
-            out[g] += n
-        if "-" in g or "_" in g:
-            parts = SPLIT.split(g)
+    low = s.lower()
+    raw = collections.Counter()
+    for g, n in collections.Counter(GROUP.findall(low)).items():
+        if "-" in g:
+            parts = g.split("-")
             for w in parts:
                 raw[w] += n
-            if "_" not in g and all(w.isalpha() for w in parts):
+            if all(w.isalpha() for w in parts):
                 raw["".join(parts)] += n
         else:
             raw[g] += n
+    out = collections.Counter(underscored(low))
     for w, n in raw.items():
         if w not in STOP:
             out[stem(w)] += n
@@ -598,13 +603,11 @@ def write_catalog(kb, docs):
 def query_terms(query):
     """{term: word it came from}: each typed word's stem, each hyphenated word joined, and each
     underscored identifier whole."""
-    asked = {}
-    for g in GROUP.findall(query.lower()):
-        if "_" in g:
-            asked.setdefault(g, g)
-        parts = SPLIT.split(g)
-        joined = len(parts) > 1 and "_" not in g and all(w.isalpha() for w in parts)
-        for w in parts + (["".join(parts)] if joined else []):
+    low = query.lower()
+    asked = {g: g for g in underscored(low)}
+    for g in GROUP.findall(low):
+        parts = g.split("-")
+        for w in parts + (["".join(parts)] if len(parts) > 1 and all(w.isalpha() for w in parts) else []):
             if w not in STOP:
                 asked.setdefault(stem(w), w if w in parts else g)
     return asked
@@ -615,17 +618,24 @@ IDENT = re.compile(r"[a-z0-9]+(?:[-_./][a-z0-9]+)+")
 
 def literal_miss(query, ranked, docs, depth=3):
     """(identifier, pages, best path) for the first typed identifier (words joined by - _ . /)
-    that none of the first `depth` ranked pages contains as typed while other pages do."""
-    def count(d, w):
-        return sum(str(v).lower().count(w) for v in d["fields"].values())
+    that none of the first `depth` ranked pages contains as typed while other pages do. An
+    occurrence stands alone: "ready_at" is not found inside "unready_at"."""
+    text = {}
+
+    def count(d, pat):
+        if d["path"] not in text:
+            text[d["path"]] = "\n".join(str(v) for v in d["fields"].values()).lower()
+        return len(pat.findall(text[d["path"]]))
     head = [d for _, d in ranked[:depth]]
     shown = {d["path"] for d in head}
     for w in dict.fromkeys(IDENT.findall(query.lower())):
-        if not head or any(count(d, w) for d in head):
+        pat = re.compile(r"(?<![a-z0-9_])" + re.escape(w) + r"(?![a-z0-9_])")
+        if any(count(d, pat) for d in head):
             continue
-        others = [d for d in docs if d["path"] not in shown and count(d, w)]
-        if others:
-            return w, len(others), max(others, key=lambda d: count(d, w))["path"]
+        hits = [(count(d, pat), d["path"]) for d in docs if d["path"] not in shown]
+        hits = [h for h in hits if h[0]]
+        if hits:
+            return w, len(hits), max(hits)[1]
     return None
 
 
@@ -960,9 +970,10 @@ def main():
         results.append(row)
 
     miss = literal_miss(" ".join(a.query), ranked, pool)
-    note = (f'note: none of the first {min(3, len(ranked))} ranked pages contains "{miss[0]}" as typed; '
-            f"{miss[1]} other page(s) do, most often {miss[2]}. If one of them answers the query, "
-            "the ranking missed it." if miss else "")
+    lead = f"none of the first {min(3, len(ranked))} ranked pages contains" if ranked else "no page ranked for"
+    note = (f'note: {lead} "{miss[0]}" as typed; {miss[1]} {"other " if ranked else ""}page(s) contain it, '
+            f"most often {miss[2]}. If one of them answers the query, the ranking missed it."
+            if miss else "")
     if a.json:
         print(json.dumps({
             "query": " ".join(a.query), "note": note,
@@ -976,6 +987,8 @@ def main():
 
     if not results and not neighbors:
         print("(no matches)")
+        if note:
+            print(note, file=sys.stderr)
         return 0
     for r in results:
         type_tag = f" [{r['type']}]" if r["type"] else ""

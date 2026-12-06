@@ -107,11 +107,19 @@ printf -- '---\ntype: concept\ntitle: Team layout\n---\nWho sits where, floor by
 git -C "$SE" add concepts
 out=$($Q --root "$SE" --limit 3 settings.file 2>&1)
 assert_contains "a typed identifier the first ranked pages lack, and another page has, is flagged" \
-  'note: none of the first 3 ranked pages contains "settings.file" as typed; 1 other page(s) do, most often concepts/team-layout.md' "$out"
+  'note: none of the first 3 ranked pages contains "settings.file" as typed; 1 other page(s) contain it, most often concepts/team-layout.md' "$out"
 assert "the note goes to stderr, so stdout stays one row per result" "3" "$($Q --root "$SE" --limit 3 settings.file 2>/dev/null | wc -l | tr -d ' ')"
 git -C "$SE" rm -q -f concepts/settings-1.md concepts/settings-2.md concepts/settings-3.md
 assert "no note when a first ranked page contains the identifier" "0" "$($Q --root "$SE" --limit 3 settings.file 2>&1 | grep -c '^note:')"
 git -C "$SE" rm -q -f concepts/team-layout.md
+printf -- '---\ntype: concept\ntitle: Queue names\n---\nThe job is called warm-up_task in the scheduler.\n' > "$SE/concepts/queue-names.md"
+printf -- '---\ntype: concept\ntitle: Flags\n---\nThe unseen_at stamp is internal. The switch is on/off only.\n' > "$SE/concepts/flags.md"
+printf -- '---\ntype: concept\ntitle: Stamps\n---\nDesk notes, floor by floor, with a long preamble about rooms and lifts and bookings.\nThe seen_at stamp is written on read.\n' > "$SE/concepts/stamps.md"
+git -C "$SE" add concepts
+assert_contains "a hyphenated word beside an underscore still matches joined" "concepts/queue-names.md" "$($Q --root "$SE" --limit 3 warmup)"
+assert "an identifier inside a longer one is not an occurrence" "concepts/stamps.md" "$($Q --root "$SE" --limit 1 seen_at | awk '{print $2}')"
+assert_contains "a typed identifier is noted even when nothing ranks" 'note: no page ranked for "on/off" as typed; 1 page(s) contain it, most often concepts/flags.md' "$($Q --root "$SE" on/off 2>&1)"
+git -C "$SE" rm -q -f concepts/queue-names.md concepts/flags.md concepts/stamps.md
 js=$($Q --root "$SE" --json --limit 2 error budget burn)
 jtop=$(printf '%s' "$js" | python3 -c 'import json,sys; r=json.load(sys.stdin)["results"][0]; print(r["path"], r["line"], r["heading"], ",".join(sorted(r["matched"])))')
 assert "--json carries path, line, heading and matched fields" \
