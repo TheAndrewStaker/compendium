@@ -8,6 +8,11 @@ never a bare `python3`: the launcher finds a real Python 3 on macOS, Linux and W
 - **Consult it first.** On any question the wiki might answer, read `<wiki>/KNOWLEDGE.md` (the entry
   map and conventions), search with `bash "<wiki>/hooks/wiki-python.sh" "<wiki>/bin/wiki-query" <terms>`, and cite the pages you
   used.
+- **Use the skill for its task.** Each carries steps this contract does not repeat, so invoke it
+  instead of working from `KNOWLEDGE.md` by hand: a source to add (article, PDF, book, news or
+  regulation) → `ingest-source` · a meeting transcript → `meeting-notes` · a question to answer
+  and file back → `query` · a page to fact-check → `audit` · two pages for one thing, or one page
+  for two → `merge-split` · a staleness pass → `reflect` · end of session → `wrap`.
 - **File durable findings as pages as you go**, in the folder for their type, each linked from that
   folder's `index.md`. The commit gate refuses a page that nothing links to. The `wrap` skill files
   what is left at the end; if the user signals they are finishing and has not run it, offer it once.
