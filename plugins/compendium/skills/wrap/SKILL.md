@@ -22,9 +22,14 @@ already auto-committed each turn by the plugin's Stop hook; this is the synthesi
    - **Route by the wiki's declared knowledge topology first** (KNOWLEDGE.md "Local configuration"): a
      finding whose audience is a team goes to that team's home (the repo's committed docs), and the wiki
      gets your view + a pointer page. If no topology is recorded, ask once and record it.
-   - analysis / good Q&A → a page in the right type-dir (`analyses/` / `concepts/` / `entities/` / `notes/`),
-     with `sources:` when there is a source; cross-link with relative md links.
-   - decisions → `decisions/<name>.md`.
+   - a finding or good Q&A → first `wiki-query` its subject: a current page that already owns the answer
+     is updated, not duplicated. Otherwise the page's main job picks the type-dir (KNOWLEDGE.md lists
+     the wiki's types): a named thing's profile → `entities/`, a reusable idea → `concepts/`, what one
+     source said → `notes/`, the current rule, procedure or how-to someone will reopen → `reference/`,
+     a dated question, review or measurement with its evidence → `analyses/`. An analysis that adopts
+     a rule gets that rule filed in its `reference/` or `concepts/` page too, linked both ways. Add
+     `sources:` when there is a source; cross-link with relative md links.
+   - decisions → where KNOWLEDGE.md's decision routing sends them (`decisions/<name>.md` by default).
    - **A failure may be a repeat.** Before filing something that went wrong (lost or stranded work, a
      wrong target, a broken assumption), `wiki-query` it against `decisions/` and `concepts/`. If a page
      already records the same failure, it recurred: add a dated "Recurred" section to that page (a dated
