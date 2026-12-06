@@ -241,6 +241,22 @@ def underscored(s):
     return [m for m in UNDERSCORED.findall(s) if "_" in m]
 
 
+DOTTED_RUN = re.compile(r"[a-z0-9_.-]+")
+
+
+def dotted(s):
+    """Each dotted name in lowercased text, whole ("settings.json", "v0.3"): two or more
+    parts joined by single dots, each with a letter or digit. A sentence's final period is
+    not part of one."""
+    out = []
+    for run in DOTTED_RUN.findall(s):
+        run = run.strip(".")
+        parts = run.split(".")
+        if len(parts) > 1 and all(re.search(r"[a-z0-9]", w) for w in parts):
+            out.append(run)
+    return out
+
+
 def words(s):
     return WORD.findall(s.lower())
 
@@ -477,6 +493,10 @@ def build_index(kb):
         for name, weight in WEIGHTS.items():
             for t, n in term_counts(fields[name]).items():
                 tf[t] += weight * n
+        length = sum(tf.values())
+        for name, weight in WEIGHTS.items():
+            for t in dotted(fields[name].lower()):
+                tf[t] += weight
         # rank_tag: why a page is down-ranked, shown in output so an agent knows it
         # isn't the current word on the topic. archive/ is unambiguous from the path
         # alone; superseded_by:/Status: Superseded needs the frontmatter/body check.
@@ -494,7 +514,7 @@ def build_index(kb):
         docs.append({
             "path": f, "type": unquote(scalar(fm, "type")), "title": title, "tags": tags,
             "aliases": aliases, "generated": fm_date or "",
-            "description": desc, "tf": tf, "len": sum(tf.values()), "fields": fields,
+            "description": desc, "tf": tf, "len": length, "fields": fields,
             "body_line": body_line, "link_lines": link_lines(text, f),
             "rank_tag": rank_tag, "fm_date": fm_date,
             "title_terms": terms(title + " " + " ".join(aliases)),
@@ -602,9 +622,9 @@ def write_catalog(kb, docs):
 
 def query_terms(query):
     """{term: word it came from}: each typed word's stem, each hyphenated word joined, and each
-    underscored identifier whole."""
+    underscored identifier and dotted name whole."""
     low = query.lower()
-    asked = {g: g for g in underscored(low)}
+    asked = {g: g for g in underscored(low) + dotted(low)}
     for g in GROUP.findall(low):
         parts = g.split("-")
         for w in parts + (["".join(parts)] if len(parts) > 1 and all(w.isalpha() for w in parts) else []):
@@ -654,7 +674,8 @@ def bm25(docs, asked, idx_docs=None, downrank=1.0, phrase=""):
             if t in d["tf"]:
                 dfreq[t] += 1
     idf = {t: math.log(1 + (N - dfreq[t] + 0.5) / (dfreq[t] + 0.5)) for t in asked}
-    idf_total = sum(idf.values()) or 1.0
+    worded = {t: v for t, v in idf.items() if "." not in t}
+    idf_total = sum(worded.values()) or 1.0
     avg_len = sum(d["len"] for d in idx_docs) / N
     scored = []
     for d in docs:
@@ -669,7 +690,7 @@ def bm25(docs, asked, idx_docs=None, downrank=1.0, phrase=""):
             continue
         if exact:
             score += TITLE_BONUS
-        score += TITLE_COVERAGE * sum(v for t, v in idf.items() if t in d["title_terms"]) / idf_total
+        score += TITLE_COVERAGE * sum(v for t, v in worded.items() if t in d["title_terms"]) / idf_total
         # final score: superseded/archived pages are down-weighted so a live page on
         # the same terms outranks the stale one instead of tying on raw BM25; a zero
         # down-rank excludes them.

@@ -109,6 +109,14 @@ out=$($Q --root "$SE" --limit 3 settings.file 2>&1)
 assert_contains "a typed identifier the first ranked pages lack, and another page has, is flagged" \
   'note: none of the first 3 ranked pages contains "settings.file" as typed; 1 other page(s) contain it, most often concepts/team-layout.md' "$out"
 assert "the note goes to stderr, so stdout stays one row per result" "3" "$($Q --root "$SE" --limit 3 settings.file 2>/dev/null | wc -l | tr -d ' ')"
+printf -- '---\ntype: concept\ntitle: Tool config\n---\nWho sits where, floor by floor, desk by desk, and which rooms can be booked for a visit by\nanother office. Done. Next, the hooks are read from settings.json at start.\n' > "$SE/concepts/tool-config.md"
+for n in 1 2 3; do printf -- '---\ntype: concept\ntitle: Desk notes %s\n---\nThe settings are kept as json.\n' "$n" > "$SE/concepts/json-$n.md"; done
+git -C "$SE" add concepts
+out=$($Q --root "$SE" --limit 3 settings.json 2>&1)
+assert "a dotted name ranks the page that contains it whole" "concepts/tool-config.md" "$(printf '%s\n' "$out" | head -1 | awk '{print $2}')"
+assert "no note when the dotted name's page ranks first" "0" "$(printf '%s\n' "$out" | grep -c '^note:')"
+assert_contains "a dotted name's parts still match alone" "concepts/tool-config.md" "$($Q --root "$SE" --limit 5 json 2>/dev/null)"
+git -C "$SE" rm -q -f concepts/tool-config.md concepts/json-1.md concepts/json-2.md concepts/json-3.md
 git -C "$SE" rm -q -f concepts/settings-1.md concepts/settings-2.md concepts/settings-3.md
 assert "no note when a first ranked page contains the identifier" "0" "$($Q --root "$SE" --limit 3 settings.file 2>&1 | grep -c '^note:')"
 git -C "$SE" rm -q -f concepts/team-layout.md
