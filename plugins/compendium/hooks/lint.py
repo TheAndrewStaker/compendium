@@ -225,6 +225,18 @@ def main(argv):
     ext, ext_err, ext_rc = run("ext.py", "run", "check", kb)
     codes = run("ext.py", "gate-codes", kb)[0].split()
 
+    # lint_on_request: counters this wiki reads as reports, not commit warnings. At a commit
+    # their finding lines are left out (the summary still counts them); a lint run by hand
+    # lists them. Never a gate rule or a budgeted counter: those must name their pages.
+    asked = cfg.get("lint_on_request") or []
+    asked = set(asked) if isinstance(asked, list) else set()
+    quiet = tuple(r[4] for r in RULES
+                  if r[0] in asked and r[4] and r[5] != "gate" and r[3] not in budgeted) \
+        if os.environ.get("WIKI_CHECK_INDEX") == "1" else ()
+
+    def listed(found):
+        return [ln for ln in found if not ln.startswith(quiet)] if quiet else found
+
     stdout = sys.stdout
     if gate_only:
         # Only the lines that can fail the commit, so a blocked commit names its cause.
@@ -254,14 +266,15 @@ def main(argv):
                   file=sys.stderr)
             sys.stderr.write(core_err)
             return 2
-        say([ln for ln in core.split("\n") if not ln.startswith("CORE ")],
-            lines(graph, "  ISLAND"), lines(missed, "  MISSED-LINK"),
+        say(*(listed(found) for found in (
+            [ln for ln in core.split("\n") if not ln.startswith("CORE ")],
+            lines(graph, "  ISLAND"), lines(missed, "  MISSED-LINK "),
             lines(mla_out, "  MISSED-LINK-ADDED"), lines(wanted, "  WANTED"),
             lines(wanted, "  WIKILINK "),
             lines(drift, "  DRIFT"), lines(rubber, "  RUBBER-STAMP"), lines(port, "  PORT-"),
             [ln for ln in (vocab or "").split("\n")
              if ln.startswith(("  UNKNOWN-TYPE ", "  UNCHECKABLE-ADDED "))],
-            lines(neigh, "  NEIGHBOR"), lines(neigh, "  INDEX-BLURB"), lines(vendor, "  VENDOR-"),
+            lines(neigh, "  NEIGHBOR"), lines(neigh, "  INDEX-BLURB"), lines(vendor, "  VENDOR-"))),
             lines(ext, "  "))
 
         src = {"core": core, "graph": graph, "missed": missed, "mla": mla_out, "wanted": wanted,
