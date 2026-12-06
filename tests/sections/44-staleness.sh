@@ -94,6 +94,10 @@ assert_contains "frontmatter on a subdirectory index.md is reported" "PORT-INDEX
 assert "the bundle-root index is not" "0" "$(printf '%s\n' "$port" | grep -c 'PORT-INDEXFM index.md')"
 v=$(python3 "$CORE/bin/wiki-okf" validate "$TW" 2>&1); rc=$?
 assert "and the reference rule refuses it" "1" "$rc"
+python3 -c "import json,sys; p=sys.argv[1]; c=json.load(open(p)); c['advisory_budgets']=dict(c.get('advisory_budgets') or {}, index_fm=0); json.dump(c, open(p,'w'), indent=2)" "$TW/wiki.config.json"
+out=$(bash "$H/lint.sh" "$TW" 2>&1); rc=$?
+assert_contains "an index_fm budget of 0 names the index" "BUDGET index_fm=1 limit=0" "$out"
+assert "and refuses" "1" "$rc"
 fix=$(python3 "$H/lint-fix.py" "$TW" 2>&1)
 assert_contains "lint --fix strips it" "FIXED index-fm concepts/index.md" "$fix"
 assert "keeping the body" "1" "$(grep -c 'Index of `concepts/`' "$TW/concepts/index.md")"

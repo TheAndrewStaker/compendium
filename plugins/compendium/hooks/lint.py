@@ -108,7 +108,7 @@ RULES = (
      "a description outside desc_max_chars or empty"),
     ("okf-status", "port", ("f", "PORT ", "status"), "okf_status", "  PORT-STATUS ", "report",
      "status: outside draft|stable|deprecated"),
-    ("index-fm", "port", ("f", "PORT ", "indexfm"), None, "  PORT-INDEXFM ", "fix",
+    ("index-fm", "port", ("f", "PORT ", "indexfm"), "index_fm", "  PORT-INDEXFM ", "fix",
      "frontmatter on a subdirectory index.md (OKF 8: none; fix: wiki lint --fix)"),
     ("unknown-type", "vocab", ("f", "VOCAB ", "unknown_type"), "unknown_type",
      "  UNKNOWN-TYPE ", "report", "a type: outside the declared types list"),
@@ -126,7 +126,7 @@ RULES = (
 )
 BUDGETS = ("orphan", "islands", "missed_links", "collision", "unindexed", "deadend",
            "external_missing", "ignored_targets", "rubber_stamp", "missed_links_added",
-           "okf_status", "unknown_type", "uncheckable_sources_added", "wikilinks", "no_type_changed", "yaml_parse", "nav_only", "type_drift", "oversize")
+           "okf_status", "unknown_type", "uncheckable_sources_added", "wikilinks", "no_type_changed", "yaml_parse", "nav_only", "type_drift", "oversize", "index_fm")
 assert set(BUDGETS) == {r[3] for r in RULES if r[3]}
 
 
