@@ -100,4 +100,21 @@ A="$(mktemp -d)"; fresh "$A"; printf 'x\n' >> "$A/page.md"; before=$(git -C "$A"
 assert "a relative invocation commits" "yes" "$([ "$(git -C "$A" rev-parse HEAD)" != "$before" ] && echo yes || echo no)"
 rm -rf "$A"
 
+echo "--- a budgeted index_fm refusal reaches the session that wrote the index ---"
+A="$(mktemp -d)/wiki"; cp -r "$W" "$A"
+TR="$(dirname "$A")/t.jsonl"
+python3 -c "import json,os,sys; p=sys.argv[1]; c=json.load(open(p)) if os.path.exists(p) else {}; c['advisory_budgets']=dict(c.get('advisory_budgets') or {}, index_fm=0); json.dump(c, open(p,'w'), indent=2)" "$A/wiki.config.json"
+git -C "$A" add -A; git -C "$A" commit -qm budget --no-verify
+{ printf -- '---\ntype: index\ntitle: Concepts\n---\n\n'; cat "$A/concepts/index.md"; } > "$A/idx.tmp"; mv "$A/idx.tmp" "$A/concepts/index.md"
+python3 - "$TR" "$A/concepts/index.md" <<'PY'
+import json, sys
+with open(sys.argv[1], "w", encoding="utf-8") as fh:
+    fh.write(json.dumps({"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "name": "Write", "input": {"file_path": sys.argv[2], "content": "x"}}]}}) + "\n")
+PY
+out=$(printf '{"transcript_path":"%s"}\n' "$TR" | hook "$A" 2>&1); rc=$?
+assert "the writer is blocked (exit 2)" "2" "$rc"
+assert_contains "naming the index" "PORT-INDEXFM concepts/index.md" "$out"
+rm -rf "$(dirname "$A")"
+
 finish
