@@ -311,6 +311,8 @@ def main():
     a = ap.parse_args()
     if not a.page:
         ap.error("PAGE is required")
+    if a.dry_run and a.cmd != "stamp":
+        ap.error("--dry-run applies to stamp only; set and get take no dry run")
     if a.cmd == "stamp":
         pages = [locate(p, a.root) for p in [a.page, *a.rest]]
         for _, path, _ in pages:

@@ -38,6 +38,13 @@ out=$($FM get "$FW/notes/alpha.md" ask 2>&1)
 assert_contains "get reads it back, as written" 'ask: "is \"this\" right?"' "$out"
 assert "with no word count (a work-tracking leftover, removed)" "0" "$(printf '%s' "$out" | grep -c '(3w)')"
 $FM set "$FW/notes/alpha.md" ask= >/dev/null 2>&1
+
+echo "--- wiki-fm: --dry-run belongs to stamp; set refuses it and writes nothing ---"
+before=$(cat "$FW/notes/beta.md")
+out=$($FM --dry-run set "$FW/notes/beta.md" status=ok 2>&1); rc=$?
+assert "set --dry-run exits 2" "2" "$rc"
+assert_contains "and says which command takes it" "--dry-run applies to stamp only" "$out"
+assert "the page is untouched" "$before" "$(cat "$FW/notes/beta.md")"
 assert "an empty value removes the field" "0" "$(grep -c '^ask:' "$FW/notes/alpha.md")"
 out=$($FM set "$FW/notes/alpha.md" status=x --if-unset status 2>&1); rc=$?
 assert "--if-unset leaves a set field alone" "3" "$rc"
