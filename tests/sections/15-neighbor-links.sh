@@ -176,12 +176,22 @@ top=$($Q --root "$CORP" --limit 1 widget calibration | awk '{print $2}')
 assert "search ranks the wiki page over tooling and memory" "concepts/widget.md" "$top"
 noise=$($Q --root "$CORP" --limit 10 widget calibration | grep -c 'skills/\|/memory/')
 assert "tooling and memory are absent from search results" "0" "$noise"
-cgraph=$(python3 "$H/graph-check.py" "$CORP" 2>&1)
+# A tooling page that a tooling page links, with no path from the entry map: if tooling entered
+# the graph it would be an ISLAND (a linkless fixture could not show that, since an unlinked page
+# is an orphan, never an island).
+printf -- '# guide\nsee [the skill](SKILL.md)\n' > "$CORP/skills/tooling/guide.md"
+printf -- '# SKILL\nwidget calibration, see [guide](guide.md)\n' > "$CORP/skills/tooling/SKILL.md"
+printf -- '# Map\n[Widget](concepts/widget.md)\n' > "$CORP/KNOWLEDGE.md"
+git -C "$CORP" add -A >/dev/null 2>&1
+cgraph=$(python3 "$H/lint-core.py" "$CORP" 2>&1)
 assert "tooling is not an island in the wiki graph" "0" \
   "$(printf '%s\n' "$cgraph" | grep -c 'ISLAND skills/')"
 printf '{"corpus_exclude": []}\n' > "$CORP/wiki.config.json"
 optin=$($Q --root "$CORP" --limit 10 widget calibration | grep -c 'skills/')
 assert "an empty corpus_exclude opts tooling back in" "1" "$optin"
+cgraph=$(python3 "$H/lint-core.py" "$CORP" 2>&1)
+assert_contains "and the fixture can show it: opted in, the linked tooling page is an island" \
+  "  ISLAND skills/tooling/guide.md (has incoming links, but no path from KNOWLEDGE.md)" "$cgraph"
 rm -rf "$CORP"
 
 finish

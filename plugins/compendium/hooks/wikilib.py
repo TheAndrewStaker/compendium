@@ -78,6 +78,12 @@ DEFAULTS = {
     "entity_dirs": ["entities/", "concepts/"],
     # top-level landmark singletons: exempt from type: and orphan checks
     "landmark_files": ["AGENTS.md", "CLAUDE.md", "STATE.md", "KNOWLEDGE.md", "ROADMAP.md", "README.md"],
+    # the entry map: wiki-root-relative pages a reader starts from. A page that has incoming
+    # links but no path to it from these, following links forward, is an ISLAND. When the
+    # default page is absent and the wiki does not set this key, islands fall back to the
+    # undirected check (outside the largest linked cluster); a page named here explicitly
+    # that is not tracked refuses the lint (CONFIG).
+    "entry_pages": ["KNOWLEDGE.md"],
     # extra basenames the user wants orphan-exempt (e.g. a people roster)
     "orphan_exempt_extra": [],
     # path prefixes exempt from the orphan check (parallel to the hardcoded archive/sources/
@@ -268,6 +274,18 @@ def _load_config(kb):
     """Defaults overlaid with wiki.config.json. At the commit gate (WIKI_CHECK_INDEX=1) the
     staged config is read, so an uncommitted edit cannot change the rules a commit is judged by."""
     cfg = dict(DEFAULTS)
+    cfg.update(_user_config(kb, report=True))
+    return cfg
+
+
+def config_sets(kb, key):
+    """True when the wiki's own wiki.config.json (the same snapshot load_config reads) sets
+    `key`, as opposed to inheriting its default."""
+    return key in _user_config(kb)
+
+
+def _user_config(kb, report=False):
+    """The keys wiki.config.json itself sets ({} when it is absent or unreadable)."""
     path = os.path.join(kb, "wiki.config.json")
     try:
         staged = None
@@ -280,13 +298,13 @@ def _load_config(kb):
         else:
             with open(path, encoding="utf-8") as fh:
                 user = json.load(fh)
-        if isinstance(user, dict):
-            cfg.update(user)
+        return user if isinstance(user, dict) else {}
     except FileNotFoundError:
         pass
     except (ValueError, OSError, UnicodeDecodeError) as exc:
-        print(f"# wiki.config.json ignored ({exc})", file=sys.stderr)
-    return cfg
+        if report:
+            print(f"# wiki.config.json ignored ({exc})", file=sys.stderr)
+    return {}
 
 
 def git_files(kb, pattern="*.md"):

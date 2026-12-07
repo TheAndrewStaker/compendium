@@ -39,7 +39,7 @@ import wikilib  # noqa: E402  (also pins UTF-8 on the real standard streams)
 # list and page texts (wikilib.enable_cache). Each checker imports this same module object.
 wikilib.enable_cache()
 
-CHECKERS = ("lint-core.py", "graph-check.py", "missed-links.py", "wanted-pages.py",
+CHECKERS = ("lint-core.py", "missed-links.py", "wanted-pages.py",
             "frontmatter-portability.py", "neighbor-scope.py", "vendor-check.py",
             "vocab-check.py", "ext.py")
 CORE_ = ("f", "CORE ")
@@ -63,8 +63,8 @@ RULES = (
      "frontmatter that does not parse as YAML"),
     ("orphans", "core", CORE_ + ("orphan",), "orphan", "  ORPHAN ", "error",
      "a page nothing links to"),
-    ("islands", "graph", ("islands",), "islands", "  ISLAND", "error",
-     "pages in link components cut off from the main graph"),
+    ("islands", "core", CORE_ + ("island",), "islands", "  ISLAND ", "error",
+     "a page with incoming links but no path from the entry map (entry_pages)"),
     ("missed-links-added", "mla", ("r", "MISSED_LINKS_ADDED="), "missed_links_added",
      "  MISSED-LINK-ADDED ", "error", "this change names another page's title without linking it"),
     ("no-type-changed", "core", CORE_ + ("notypechanged",), "no_type_changed", "  NO-TYPE ",
@@ -128,15 +128,6 @@ def finding_page(line, prefix):
     return m.group(1) if m else (rest_.split() or [""])[0]
 
 
-def finding_weight(rule, line):
-    """How many of the rule's count one finding line stands for (an island line counts its
-    whole cluster)."""
-    if rule == "islands":
-        m = re.search(r"\(\+(\d+) more in its cluster\)$", line)
-        return 1 + (int(m.group(1)) if m else 0)
-    return 1
-
-
 def read_skip(cfg):
     """lint_skip as {rule: set(pages)}, plus the entries that cannot mean anything."""
     raw, skip, bad = cfg.get("lint_skip"), {}, []
@@ -158,9 +149,6 @@ def read_skip(cfg):
 
 def value(text, how):
     """A rule's count from its checker's output, as lint.sh's sed read it ("" when absent)."""
-    if how[0] == "islands":
-        tail = rest(text, "COMPONENTS=")
-        return tail.split(" ISLAND_NODES=", 1)[1] if " ISLAND_NODES=" in tail else ""
     if how[0] == "r":
         return rest(text, how[1])
     return field(text, how[1], how[2], *how[3:])
@@ -244,7 +232,6 @@ def main(argv):
     core, core_err, core_rc = run("lint-core.py", kb)
     if scheduled:
         return scheduled_report(kb, core, core_rc, core_err, since)
-    graph = run("graph-check.py", kb)[0]
     mla_out = run("missed-links.py", "--delta", kb)[0]
     wanted = run("wanted-pages.py", kb)[0]
     port = run("frontmatter-portability.py", kb)[0]
@@ -278,7 +265,7 @@ def main(argv):
                   file=sys.stderr)
             sys.stderr.write(core_err)
             return 2
-        src = {"core": core, "graph": graph, "mla": mla_out, "wanted": wanted, "port": port,
+        src = {"core": core, "mla": mla_out, "wanted": wanted, "port": port,
                "vocab": vocab}
         v = {r[0]: value(src[r[1]], r[2]) for r in RULES if r[5] != "scheduled"}
         # A page lint_skip names is passed over by that rule: its finding is not printed and
@@ -293,14 +280,14 @@ def main(argv):
             hidden.update(gone)
             left[r[0]] = [ln for ln in found if ln not in gone]
             if v[r[0]].isdigit():
-                v[r[0]] = str(max(0, int(v[r[0]]) - sum(finding_weight(r[0], ln) for ln in gone)))
+                v[r[0]] = str(max(0, int(v[r[0]]) - len(gone)))
             unused += [(r[0], pg) for pg in sorted(named - {finding_page(ln, r[4]) for ln in found})]
 
         def keep(text, prefix):
             return [ln for ln in lines(text, prefix) if ln not in hidden]
 
         say([ln for ln in core.split("\n") if ln.startswith(shown) and ln not in hidden],
-            keep(graph, "  ISLAND"), keep(mla_out, "  MISSED-LINK-ADDED"),
+            keep(mla_out, "  MISSED-LINK-ADDED"),
             keep(wanted, "  WIKILINK "), keep(port, "  PORT-"),
             [ln for ln in (vocab or "").split("\n")
              if ln.startswith(("  UNKNOWN-TYPE ", "  UNCHECKABLE-ADDED ")) and ln not in hidden],
@@ -385,6 +372,10 @@ def main(argv):
                         + [f"  SKIP-UNUSED {rule} {pg} (the page no longer fails this rule; "
                            f"remove it from lint_skip in wiki.config.json)" for rule, pg in unused]))
         fail("lint_skip in wiki.config.json names a rule or a page it cannot skip")
+    bad_entry = lines(core, "  CONFIG entry_pages ")
+    if bad_entry or field(core, "CORE ", "entrycfg") not in ("", "0"):
+        print("\n".join(bad_entry))
+        fail("entry_pages in wiki.config.json names no tracked page to start the island check from")
     if isinstance(seen_cfg.get("advisory_budgets"), dict) and seen_cfg["advisory_budgets"]:
         print("  CONFIG advisory_budgets is no longer read: every error rule refuses. Remove it "
               "from wiki.config.json (`lint.py --baseline` removes it and lists in lint_skip the "

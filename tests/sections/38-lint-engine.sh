@@ -33,11 +33,11 @@ out=$(WIKI_LINT_GATE_ONLY=1 bash "$LW/hooks/lint.sh" "$LW" 2>&1)
 assert "gate-only prints no header or summary" "no" "$(printf '%s' "$out" | grep -q '== summary' && echo yes || echo no)"
 assert_contains "but names the gate line" "BROKEN" "$out"
 git -C "$LW" rm -qf concepts/gone.md; git -C "$LW" checkout -q -- concepts/index.md
-mv "$LW/hooks/graph-check.py" "$LW/hooks/graph-check.py.off"
+mv "$LW/hooks/wanted-pages.py" "$LW/hooks/wanted-pages.py.off"
 out=$(bash "$LW/hooks/lint.sh" "$LW" 2>&1); rc=$?
 assert "a missing checker fails closed" "2" "$rc"
-assert_contains "naming it" "graph-check.py" "$out"
-mv "$LW/hooks/graph-check.py.off" "$LW/hooks/graph-check.py"
+assert_contains "naming it" "wanted-pages.py" "$out"
+mv "$LW/hooks/wanted-pages.py.off" "$LW/hooks/wanted-pages.py"
 
 echo "--- fail closed ---"
 cp "$LW/hooks/lint-core.py" "$LW/lint-core.bak"
@@ -46,12 +46,12 @@ out=$(bash "$LW/hooks/lint.sh" "$LW" 2>&1); rc=$?
 assert "a crashing lint-core fails closed" "2" "$rc"
 assert_contains "showing the crash" "boom" "$out"
 mv "$LW/lint-core.bak" "$LW/hooks/lint-core.py"
-cp "$LW/hooks/graph-check.py" "$LW/graph.bak"; cp "$LW/wiki.config.json" "$LW/cfg.bak"
-printf 'raise RuntimeError("boom")\n' > "$LW/hooks/graph-check.py"
+cp "$LW/hooks/wanted-pages.py" "$LW/wanted.bak"; cp "$LW/wiki.config.json" "$LW/cfg.bak"
+printf 'raise RuntimeError("boom")\n' > "$LW/hooks/wanted-pages.py"
 out=$(WIKI_LINT_GATE_ONLY=1 bash "$LW/hooks/lint.sh" "$LW" 2>&1); rc=$?
 assert "a crashing checker fails closed (every error rule refuses, so its counter is always needed)" "2" "$rc"
-assert_contains "naming the counter" "counters could not be read: islands" "$out"
-mv "$LW/graph.bak" "$LW/hooks/graph-check.py"; mv "$LW/cfg.bak" "$LW/wiki.config.json"
+assert_contains "naming the counter" "counters could not be read: wikilinks" "$out"
+mv "$LW/wanted.bak" "$LW/hooks/wanted-pages.py"; mv "$LW/cfg.bak" "$LW/wiki.config.json"
 printf '/notes/hidden.md\n' >> "$LW/.gitignore"
 printf -- '---\ntype: notes\ntitle: H\n---\nh\n' > "$LW/notes/hidden.md"
 out=$(bash "$LW/hooks/lint.sh" "$LW" 2>&1); rc=$?

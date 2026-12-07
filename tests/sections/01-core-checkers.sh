@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deterministic checkers on the shared fixture wiki, carried from commit 1 through c3: orphan and missed-link detection, query basics, the gate on broken links and crashing content, stale-source diff mode, graph-check, reflect-scope, search health, malformed YAML, catalog, collision/index drift, rewrite-links.
+# Deterministic checkers on the shared fixture wiki, carried from commit 1 through c3: orphan and missed-link detection, query basics, the gate on broken links and crashing content, stale-source diff mode, the island check, reflect-scope, search health, malformed YAML, catalog, collision/index drift, rewrite-links.
 # Sourced setup (tests/lib.sh) gives ROOT, H, Q, CR, pathdir, assert helpers and the commit-1
 # fixture wiki in $W; everything else this file uses, it creates.
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib.sh"
@@ -67,15 +67,16 @@ bash "$H/lint.sh" "$W" >/dev/null 2>&1; rc2=$?
 assert "non-utf8 page does not crash the gate open" "yes" "$([ "$rc2" -ne 0 ] && echo yes || echo no)"
 git -C "$W" rm -qf notes/crashy.md notes/binbyte.md >/dev/null 2>&1
 
-echo "--- graph-check.py does not crash on a backticked whitespace-only link target ---"
-# graph-check.py did NOT strip inline code / fenced blocks like lint-core.py, so a page merely
-# documenting the bad-link syntax inside backticks still hit `.split()[0]` on a whitespace-only
-# target and raised IndexError, which made lint.sh's summary print "islands:?".
+echo "--- the island check does not crash on a backticked whitespace-only link target ---"
+# The old graph-check.py did NOT strip inline code / fenced blocks like lint-core.py, so a page
+# merely documenting the bad-link syntax inside backticks still hit `.split()[0]` on a
+# whitespace-only target and raised IndexError, which made lint.sh's summary print "islands:?".
+# Islands are now computed in lint-core.py from the same links as orphans; the guard stays.
 printf -- '---\ntype: notes\ntitle: syntax doc\n---\nBad-link example: `[x](  )`. See [alpha](../entities/alpha.md).\n' > "$W/notes/syntaxdoc.md"
 git -C "$W" add -A >/dev/null 2>&1
-graph=$(python3 "$H/graph-check.py" "$W" 2>&1); rc=$?
-assert "graph-check.py does not crash (exit 0)" "0" "$rc"
-assert_contains "graph-check.py still reports COMPONENTS" "COMPONENTS=" "$graph"
+graph=$(python3 "$H/lint-core.py" "$W" 2>&1); rc=$?
+assert "lint-core.py does not crash (exit 0)" "0" "$rc"
+assert_contains "lint-core.py still reports the island count" " island=" "$graph"
 lint_out=$(bash "$H/lint.sh" "$W" 2>&1)
 assert "lint.sh summary no longer shows islands:?" "0" "$(printf '%s\n' "$lint_out" | grep -c 'islands:?')"
 git -C "$W" rm -qf notes/syntaxdoc.md >/dev/null 2>&1

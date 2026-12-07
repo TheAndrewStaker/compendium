@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Deterministic wiki lint, single-pass (fast). Checks: broken relative links, missing
-type: frontmatter, commit-gate tokens, stale timestamps, orphan pages, title/alias
+type: frontmatter, commit-gate tokens, stale timestamps, orphan pages (no incoming link),
+island pages (incoming links, but no path from the entry map), title/alias
 collisions (two pages claiming the same name), pages missing from their dir's index.md,
 per-type required frontmatter fields, dead-end pages (no outgoing wiki links), live
 pages linking a superseded page, superseded pages chaining to superseded pages, and
@@ -18,7 +19,7 @@ Standalone: python3 hooks/lint-core.py [WIKI_ROOT]
 Ends with a machine line (all counts on one line):
     CORE broken= unresolved= badyaml= notype= stale= orphan= collision= unindexed=
          missingfield= deadend= staleptr= chain= external= extmissing= ignored= navonly=
-         oversize= noreviewdate=
+         oversize= noreviewdate= island= entrycfg=
 """
 import datetime
 import os
@@ -300,6 +301,71 @@ for f in files:
         issues.append(f"  ORPHAN {f}")
         orphan += 1
 
+# island: a page that HAS incoming links (so it is no orphan) but cannot be reached by following
+# links forward from the entry map (entry_pages, default KNOWLEDGE.md). It is the same graph the
+# orphan check reads: page_targets, the navigable relative links to tracked pages (no
+# [[wikilinks]], which the wikilinks rule asks authors to replace). The walk passes through every
+# corpus page, exempt ones included (an index, a landmark, an archive or superseded page); raw
+# sources and the other corpus exclusions stay outside it. Only a page that could be an ORPHAN
+# can be an ISLAND, and never both. A wiki without the default map that does not set
+# entry_pages keeps the undirected check: a page outside the largest linked cluster.
+island = entrycfg = 0
+file_set = set(files)
+corpus = set(wikilib.corpus_files(KB, cfg))
+edges = {f: {t for t in page_targets.get(f, ()) if t in corpus and t != f} for f in corpus}
+entries = cfg.get("entry_pages")
+explicit = wikilib.config_sets(KB, "entry_pages")
+roots, reach, entry_name = [], None, ""
+if not (isinstance(entries, list) and entries and all(isinstance(e, str) and e.strip() for e in entries)):
+    issues.append("  CONFIG entry_pages must be a non-empty list of wiki-root-relative page paths")
+    entrycfg += 1
+else:
+    for e in entries:
+        p = e.strip().lstrip("/")
+        p = os.path.normpath(p).replace(os.sep, "/")
+        if p in file_set:
+            roots.append(p)
+        elif explicit:
+            issues.append(f"  CONFIG entry_pages names {e}, which is not a tracked page")
+            entrycfg += 1
+if roots and not entrycfg:
+    reach, stack = set(roots), list(roots)
+    while stack:
+        for t in edges.get(stack.pop(), ()):
+            if t not in reach:
+                reach.add(t)
+                stack.append(t)
+    entry_name = " or ".join(roots)
+elif not explicit and not entrycfg:
+    # Fallback: undirected components over the same edges; the largest is the main graph.
+    und = {f: set() for f in corpus}
+    for f, ts in edges.items():
+        for t in ts:
+            und[f].add(t)
+            und[t].add(f)
+    seen, best = set(), set()
+    for f in sorted(corpus):
+        if f in seen:
+            continue
+        comp, stack = {f}, [f]
+        seen.add(f)
+        while stack:
+            for t in und[stack.pop()]:
+                if t not in seen:
+                    seen.add(t)
+                    comp.add(t)
+                    stack.append(t)
+        if len(comp) > len(best):
+            best = comp
+    reach = best
+if reach is not None:
+    for f in sorted(files):
+        if f in linked and f not in reach and not orphan_exempt(f, os.path.basename(f)):
+            why = (f"no path from {entry_name}" if entry_name
+                   else "outside the largest linked cluster; no entry map to start from")
+            issues.append(f"  ISLAND {f} (has incoming links, but {why})")
+            island += 1
+
 # collision: the same title/alias claimed by more than one content page breaks
 # "one home per fact" (and makes search/alias resolution ambiguous). Advisory.
 for norm in sorted(names):
@@ -418,4 +484,4 @@ print(f"CORE broken={broken} unresolved={unresolved} badyaml={badyaml} notype={n
       f"stale={stale} orphan={orphan} collision={collision} unindexed={unindexed} "
       f"missingfield={missingfield} deadend={deadend} staleptr={staleptr} chain={chain} "
       f"external={external} extmissing={extmissing} ignored={ignored} navonly={navonly} oversize={oversize} "
-      f"noreviewdate={noreviewdate}")
+      f"noreviewdate={noreviewdate} island={island} entrycfg={entrycfg}")

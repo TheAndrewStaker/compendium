@@ -19,9 +19,9 @@ assert "a fresh install reports no drift" "VENDOR=0/0/ok" \
 assert "wiki-links is vendored too" "yes" \
   "$([ -f "$VD/bin/wiki-links" ] && echo yes || echo no)"
 # the partial-copy case: a checker the manifest promises is simply absent
-rm "$VD/hooks/graph-check.py"
+rm "$VD/hooks/missed-links.py"
 vc=$(python3 "$VD/hooks/vendor-check.py" "$VD")
-assert_contains "a missing vendored file is named" "VENDOR-MISSING hooks/graph-check.py" "$vc"
+assert_contains "a missing vendored file is named" "VENDOR-MISSING hooks/missed-links.py" "$vc"
 assert "and counted" "VENDOR=1/0/drift" "$(printf '%s\n' "$vc" | tail -1)"
 bash "$VD/hooks/lint.sh" "$VD" >/dev/null 2>&1
 assert "lint refuses to run rather than printing a '?' counter" "2" "$?"
@@ -42,8 +42,8 @@ assert "and the state is behind, with no drift" "VENDOR=0/0/behind" "$(printf '%
 printf '{"plugin_root": "%s"}\n' "$UP" > "$VD/wiki.config.json"
 assert_contains "plugin_root in the config finds it without the hook env" "VENDOR-BEHIND hooks/orphans.py" \
   "$(python3 "$VD/hooks/vendor-check.py" "$VD")"
-printf '\n# local fix\n' >> "$VD/hooks/graph-check.py"
-assert_contains "a local edit is named as one to upstream" "VENDOR-AHEAD hooks/graph-check.py" \
+printf '\n# local fix\n' >> "$VD/hooks/missed-links.py"
+assert_contains "a local edit is named as one to upstream" "VENDOR-AHEAD hooks/missed-links.py" \
   "$(python3 "$VD/hooks/vendor-check.py" "$VD")"
 rm "$VD/wiki.config.json"
 assert "a wiki with no manifest is not an error" "VENDOR=-" \

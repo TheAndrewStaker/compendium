@@ -5,11 +5,13 @@
 
 Sections: gated orphans (no inbound link, not exempt), nav-only pages (linked only from an index
 or a landmark: no content page cites them), exempt pages with no inbound link grouped by
-top-level directory, and islands (nodes outside the largest component).
+top-level directory, and islands (pages with incoming links but no path to them from the entry
+map, entry_pages; a page is an orphan or an island, never both).
 Exits 1 when a gated orphan exists, else 0.
 """
 import collections
 import os
+import re
 import subprocess
 import sys
 
@@ -34,7 +36,11 @@ for l in core:
         f = l.split(" ", 1)[1]
         exempt[f.split("/", 1)[0] + "/" if "/" in f else "(root)"].append(f)
 navonly = sorted(l.split(" ", 1)[1].split(" (", 1)[0] for l in core if l.startswith("NAV-ONLY "))
-islands = [l.split(" ", 1)[1] for l in lines("graph-check.py") if l.startswith("ISLAND ")]
+islands = []
+for l in core:
+    m = re.match(r"ISLAND (.*?\.md) \(", l)
+    if m:
+        islands.append(m.group(1))
 
 print(f"Gated orphans (no inbound link, not exempt): {len(orphans)}")
 for f in orphans:
@@ -49,8 +55,8 @@ for d in sorted(exempt):
     if "--all" in sys.argv:
         for f in sorted(exempt[d]):
             print(f"    {f}")
-print(f"Islands (outside the largest component): {len(islands)}")
-by_dir = collections.Counter(i.split("/", 1)[0] + "/" if "/" in i.split(" ")[0] else "(root)" for i in islands)
+print(f"Islands (incoming links, but no path from the entry map): {len(islands)}")
+by_dir = collections.Counter(i.split("/", 1)[0] + "/" if "/" in i else "(root)" for i in islands)
 for d in sorted(by_dir):
     print(f"  {d} {by_dir[d]}")
 if "--all" in sys.argv:
