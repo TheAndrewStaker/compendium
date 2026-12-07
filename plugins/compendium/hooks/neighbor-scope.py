@@ -43,6 +43,9 @@ import wikilib
 
 CAP = 10
 a = sys.argv[1:]
+if "--all" in a:            # no cap: a scheduled job reads every finding
+    a.remove("--all")
+    CAP = 10 ** 9
 rng = None
 if "--range" in a:
     i = a.index("--range")

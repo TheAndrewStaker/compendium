@@ -37,7 +37,7 @@ LOCK_STALE_SECONDS = 120    # far beyond any hook timeout; an older lock is a cr
 LOG_LINES = 500
 CORE_CODES = ("BROKEN LINK", "UNRESOLVED", "BADYAML", "PORT-DUPKEY", "PORT-TAB", "PORT-HASH",
               "PORT-STATUS", "UNKNOWN-TYPE", "UNCHECKABLE-ADDED", "ORPHAN", "UNINDEXED",
-              "DEADEND", "MISSED-LINK-ADDED", "IGNORED-TARGET", "LARGE-FILE", "WIKILINK", "NO-REVIEW-DATE", "PORT-INDEXFM",
+              "MISSING-FIELD", "OVERSIZE", "CHAIN", "PORT-AMBIG", "PORT-DESC", "ISLAND", "MISSED-LINK-ADDED", "IGNORED-TARGET", "LARGE-FILE", "WIKILINK", "NO-REVIEW-DATE", "PORT-INDEXFM",
               "NO-TYPE")
 FIX_HINT = ("Fix them now: frontmatter with wiki-fm set <page> <field>=<value>; a missing index\n"
             "line, link or target by editing the page named.")

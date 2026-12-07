@@ -28,22 +28,8 @@ assert "every page typed one way: no drift" "0" "$(V | grep -c 'TYPE-DRIFT note'
 assert "decision-log alone: none" "0" "$(V | grep -c 'TYPE-DRIFT decision')"
 git -C "$DW" checkout -q -- .
 
-echo "--- lint: advisory by default, a budget gates it ---"
-# no other budget: the fixture pages are not indexed, which is not what this checks
-python3 -c "import json,sys; p=sys.argv[1]; c=json.load(open(p)); c['advisory_budgets']={}; json.dump(c, open(p,'w'), indent=2)" "$DW/wiki.config.json"
-out=$(bash "$H/lint.sh" "$DW" 2>&1); rc=$?
-assert_contains "lint's summary carries the count" "type-drift:3" "$out"
-assert "advisory: lint passes" "0" "$rc"
-python3 - "$DW/wiki.config.json" <<'PY'
-import json, sys
-p = sys.argv[1]; c = json.load(open(p, encoding="utf-8"))
-c.setdefault("advisory_budgets", {})["type_drift"] = 0
-json.dump(c, open(p, "w", encoding="utf-8"), indent=2)
-PY
-out=$(bash "$H/lint.sh" "$DW" 2>&1); rc=$?
-assert "type_drift budget 0 fails lint" "1" "$rc"
-assert_contains "naming the spelling" "TYPE-DRIFT note -> notes" "$out"
-assert_contains "lint --rules lists it" "type-drift" "$(python3 "$H/lint.py" --rules 2>&1)"
+echo "--- lint no longer reports it (an unknown spelling already fails unknown-type) ---"
+assert "lint --rules does not list it" "0" "$(python3 "$H/lint.py" --rules 2>&1 | grep -c '^type-drift')"
 rm -rf "$(dirname "$DW")"
 
 finish

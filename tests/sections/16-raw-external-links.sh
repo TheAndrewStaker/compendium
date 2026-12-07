@@ -58,11 +58,6 @@ rm -rf "$SIB"
 bash "$H/lint.sh" "$W" >/dev/null 2>&1
 assert "the verdict does not move when the sibling disappears" "0" "$?"
 
-# a wiki whose siblings are always present can opt the gate back in
-printf '{"advisory_budgets":{"external_missing":0}}\n' > "$W/wiki.config.json"
-bash "$H/lint.sh" "$W" >/dev/null 2>&1
-assert "advisory_budgets.external_missing re-arms the gate" "1" "$?"
-rm "$W/wiki.config.json"
 
 # and the gate on the wiki's own links is untouched
 printf -- '---\ntype: notes\ntitle: n\n---\n[gone](../concepts/missing.md)\n' > "$W/notes/badlink.md"

@@ -75,14 +75,6 @@ EOF
 printf -- '- [No target](no-target.md)\n' >> "$PW/reference/index.md"
 git -C "$PW" add -A
 assert "a targetless pointer is a dead end" "1" "$(python3 "$H/lint-core.py" "$PW" 2>&1 | grep -c 'DEADEND reference/no-target.md')"
-python3 - "$PW/wiki.config.json" <<'PY'
-import json, sys
-p = sys.argv[1]; c = json.load(open(p)); c["advisory_budgets"]["deadend"] = 0
-json.dump(c, open(p, "w"), indent=2)
-PY
-out=$(bash "$PW/hooks/lint.sh" "$PW" 2>&1); rc=$?
-assert "and the deadend budget refuses it at the gate" "1" "$rc"
-assert_contains "naming it" "DEADEND reference/no-target.md" "$out"
 for k in resource remote_url; do
   printf -- '---\ntype: external-pointer\ntitle: No target\n%s: "https://example.invalid/t"\n---\nPlain notes.\n' "$k" > "$PW/reference/no-target.md"
   assert "a pointer with $k is exempt" "0" "$(python3 "$H/lint-core.py" "$PW" 2>&1 | grep -c 'DEADEND reference/no-target.md')"

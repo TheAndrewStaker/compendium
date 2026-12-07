@@ -21,7 +21,8 @@ echo "--- one interpreter, same contract ---"
 out=$(bash "$LW/hooks/lint.sh" "$LW" 2>&1); rc=$?
 assert "a clean wiki lints OK" "0" "$rc"
 assert_contains "the summary line is there" "== summary ==  broken-links:0" "$out"
-assert_contains "with every counter (vendor last of core's, then index-blurb)" "index-blurb:" "$out"
+assert_contains "with every commit counter (uncheckable-added last of core's)" "uncheckable-added:" "$out"
+assert "and no scheduled counter" "0" "$(printf '%s\n' "$out" | grep -c 'stale:\|neighbors:\|index-blurb:')"
 printf -- '---\ntype: concept\ntitle: G\n---\n[x](nowhere.md)\n' > "$LW/concepts/gone.md"
 printf -- '- [G](gone.md)\n' >> "$LW/concepts/index.md"
 git -C "$LW" add concepts/gone.md          # lint judges tracked pages (staged counts)

@@ -223,6 +223,7 @@ def main():
     mode.add_argument("--write", action="store_true")
     mode.add_argument("--due", action="store_true")
     mode.add_argument("--check", action="store_true")
+    mode.add_argument("--gate", action="store_true", help="lint check phase: SIGNAL-FAIL lines and the EXT summary")
     mode.add_argument("--find", metavar="ID")
     ap.add_argument("--today")
     ap.add_argument("--index", action="store_true")
@@ -242,6 +243,16 @@ def main():
         for p in hits:
             print(f"{os.path.join(cfg['dir'], p['file'])}\t{p['stage']}\t{p['title']}")
         return 0 if hits else 1
+    if args.gate:
+        # The lint's check phase: one line per violation, then the summary ext.py requires.
+        # A schema failure refuses the commit: an open signal with no date would otherwise
+        # never resurface (nothing reads it again).
+        found = issues(pages, cfg)
+        for line in found:
+            f, _, msg = line.partition(": ")
+            print(f"  SIGNAL-FAIL {os.path.join(cfg['dir'], f)} {msg}")
+        print(f"EXT signals fail={len(found)} warn=0")
+        return 0
     if args.check:
         found = issues(pages, cfg)
         for line in found:

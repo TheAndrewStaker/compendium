@@ -188,12 +188,8 @@ GIT_AUTHOR_DATE="2026-07-01 12:00:00 +0000" GIT_COMMITTER_DATE="2026-07-01 12:00
 rs=$(python3 "$H/rubber-stamp.py" "$W")
 assert_contains "blank-line bump flagged" "RUBBER-STAMP notes/rs-blank.md" "$rs"
 
-echo "--- rubber-stamp advisory: advisory_budgets.rubber_stamp gates it ---"
-printf '{"advisory_budgets":{"rubber_stamp":0}}\n' > "$W/wiki.config.json"
-budget_out=$(bash "$H/lint.sh" "$W" 2>&1); rc=$?
-assert "the just-committed rubber-stamp bump busts a 0 budget" "1" "$rc"
-assert_contains "budget failure names rubber_stamp" "BUDGET rubber_stamp=" "$budget_out"
-rm "$W/wiki.config.json"
+echo "--- lint no longer runs rubber-stamp (a date bump proves nothing either way) ---"
+assert "lint --rules does not list it" "0" "$(python3 "$H/lint.py" --rules | grep -c '^rubber-stamp')"
 git -C "$W" rm -qf notes/rs-flagged.md notes/rs-content.md notes/rs-reviewed.md \
   notes/rs-backward.md notes/rs-staged.md notes/rs-reorder.md notes/rs-blank.md \
   >/dev/null 2>&1

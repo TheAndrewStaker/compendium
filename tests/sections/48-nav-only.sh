@@ -100,35 +100,9 @@ assert "the child leaves the full list" "0" "$(printf '%s
 assert_contains "the new nested page, index-linked only, is in it" "notes/sub/deep.md" "$nav"
 git -C "$NW" reset -q --hard HEAD; git -C "$NW" clean -qfd
 
-echo "--- the summary, the full list, the budget ---"
-out=$(bash "$H/lint.sh" "$NW" 2>&1); rc=$?
-assert_contains "lint's summary carries the count" "nav-only:1" "$out"
-assert "with no budget it never fails lint" "0" "$rc"
+echo "--- the full list (lint itself no longer reports nav-only) ---"
+assert "lint's summary has no nav-only counter" "0" "$(bash "$H/lint.sh" "$NW" 2>&1 | grep -c 'nav-only:')"
 assert_contains "orphans.py lists every nav-only page" "concepts/child.md" "$(python3 "$H/orphans.py" "$NW" 2>&1 | sed -n '/^Nav-only/,/^Exempt/p')"
-python3 - "$NW/wiki.config.json" <<'PY'
-import json, sys
-p = sys.argv[1]; c = json.load(open(p, encoding="utf-8"))
-c.setdefault("advisory_budgets", {})["nav_only"] = 0
-json.dump(c, open(p, "w", encoding="utf-8"), indent=2)
-PY
-out=$(bash "$H/lint.sh" "$NW" 2>&1); rc=$?
-assert "a nav_only budget of 0 fails lint" "1" "$rc"
-assert_contains "naming the budget" "BUDGET nav_only=" "$out"
-assert_contains "and the pages behind it, though none is changed" "NAV-ONLY concepts/child.md" "$out"
-git -C "$NW" checkout -q -- wiki.config.json
-assert_contains "lint --rules lists it" "nav-only" "$(python3 "$H/lint.py" --rules 2>&1)"
-
-echo "--- wiki-commit names a new nav-only page it commits (untracked until then) ---"
-page concepts/fresh.md Fresh "A new lesson, with [a picture](pic.png) and [the parent](parent.md)."
-printf 'png' > "$NW/concepts/pic.png"
-printf -- '- [Fresh](fresh.md)\n' >> "$NW/concepts/index.md"
-assert "plain lint cannot see the untracked page" "0" "$(bash "$H/lint.sh" "$NW" 2>&1 | grep -c 'NAV-ONLY concepts/fresh.md')"
-git -C "$NW" config core.hooksPath hooks   # the gate wiki-setup installs
-out=$(python3 "$CORE/bin/wiki-commit" --root "$NW" -m fresh concepts/fresh.md concepts/pic.png concepts/index.md 2>&1); rc=$?
-assert "the commit succeeds: a note, not a gate" "0" "$rc"
-assert_contains "wiki-commit prints its NAV-ONLY line" "NAV-ONLY concepts/fresh.md" "$out"
-assert "the hint lists pages, not the picture" "0" "$(printf '%s\n' "$out" | grep 'NAV-ONLY concepts/fresh.md' | grep -c 'pic.png')"
-git -C "$NW" reset -q --hard HEAD~1
 git -C "$NW" config --unset core.hooksPath
 
 echo "--- reflect takes it, until a re-check records it ---"

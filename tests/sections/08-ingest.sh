@@ -125,8 +125,6 @@ printf -- '---\ntype: concept\ntitle: A\n---\nedited. back to [index](../KNOWLED
 git -C "$TW" add concepts/a.md
 out=$(WIKI_CHECK_INDEX=1 WIKI_LINT_GATE_ONLY=1 bash "$H/lint.sh" "$TW" 2>&1); rc=$?
 assert "an untouched legacy untyped page never blocks another commit" "0" "$rc"
-assert_contains "but a full lint still reports it" "NO type: concepts/old.md" \
-  "$(WIKI_CHECK_INDEX=1 bash "$H/lint.sh" "$TW" 2>&1)"
 printf -- '---\ntitle: B\n---\nnew. [index](../KNOWLEDGE.md)\n' > "$TW/concepts/b.md"
 printf -- '---\ntype: index\ntitle: Index\n---\n[a](concepts/a.md) [old](concepts/old.md) [b](concepts/b.md)\n' > "$TW/KNOWLEDGE.md"
 git -C "$TW" add concepts/b.md KNOWLEDGE.md

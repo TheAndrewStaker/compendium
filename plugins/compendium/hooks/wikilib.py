@@ -109,7 +109,6 @@ DEFAULTS = {
     "page_max_words": 8000,
     "type_requirements": {
         "notes": ["sources"],
-        "analysis": ["sources"],
         "entity": ["description"],
         "external-pointer": ["resource", "remote_path", "audience"],
     },
@@ -683,7 +682,7 @@ def checked_on(fm_text):
 def owes_review_date(text, rel, cfg):
     """Whether a page is evergreen: read as true now, so it carries a review deadline in OKF
     `stale_after`. Not a superseded or deprecated page (its successor carries the claim), not
-    the raw layer or an exempt directory, and not a dated record (`stale_exempt_types`: a
+    the raw layer or an exempt directory, not a root landmark or a folder index, and not a dated record (`stale_exempt_types`: a
     decision, an analysis or a note says what was true when written)."""
     fm = fm_block(text) or ""
     if not fm:
@@ -693,6 +692,11 @@ def owes_review_date(text, rel, cfg):
         return False
     skip = tuple((cfg.get("stale_exempt_dirs") or []) + (cfg.get("corpus_exclude") or []))
     if skip and rel.startswith(skip):
+        return False
+    # Content pages only: a root landmark (the map, a generated board) and a folder index are
+    # navigation, kept current by the pages they list.
+    dirs = tuple(cfg.get("content_dirs") or [])
+    if not rel.startswith(dirs) or os.path.basename(rel) == "index.md":
         return False
     typ = (frontmatter_value(fm, "type") or "").strip().strip("'\"")
     return bool(typ) and typ not in (cfg.get("stale_exempt_types") or [])

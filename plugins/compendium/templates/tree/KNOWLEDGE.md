@@ -57,12 +57,11 @@ keeps `generated` current (`wiki-fm stamp <page>` after a body edit); the commit
 **Commit:** `bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/bin/wiki-commit" -m "<message>" <path>...`
 commits through a private index, so parallel sessions never commit each other's work.
 
-**Lint** (`hooks/lint.sh`, run at every commit). Hard failures: broken links, unresolved commit-gate
-tokens, malformed or duplicate-key frontmatter, a page this commit writes without `type:`, and an
-enabled extension's gate. The rest
-(orphans, missed links, stale dates, missing index rows, ...) is advisory, and `wiki lint --fix`
-repairs the mechanical ones. Pin a cleaned advisory with `advisory_budgets` in
-`wiki.config.json`: past its budget it fails the commit.
+**Lint** (`hooks/lint.sh`, run at every commit) has no warnings: a rule refuses the commit or
+is scheduled. Refuses: broken links, malformed frontmatter, an enabled extension's gate, and
+every rule `advisory_budgets` limits in `wiki.config.json` (`lint.py --baseline` limits them
+all; `wiki lint --fix` repairs the mechanical ones). Scheduled, never shown at a commit: stale
+pages and what another page's change can break (`lint.py --scheduled`, for a daily job).
 
 ## Staleness
 - Lint checks structure per commit; `stale-source.py` and `reflect` catch drift.

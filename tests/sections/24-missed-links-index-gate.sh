@@ -56,24 +56,24 @@ IX="$(mktemp -d)/wiki"
 mkdir -p "$IX"/{notes,initiatives,hooks}
 cp -r "$H"/* "$IX/hooks/" 2>/dev/null
 chmod +x "$IX"/hooks/*.sh "$IX"/hooks/*.py "$IX/hooks/pre-commit" 2>/dev/null
-printf '{"auto_commit": true, "advisory_budgets": {"deadend": 0}}\n' > "$IX/wiki.config.json"
+printf '{"auto_commit": true, "advisory_budgets": {"missing_fields": 0}}\n' > "$IX/wiki.config.json"
 printf -- '---\ntype: index\ntitle: K\n---\n[x](notes/x.md) [b](initiatives/b.md)\n' > "$IX/KNOWLEDGE.md"
-printf -- '---\ntype: notes\ntitle: X\n---\nlinks [k](../KNOWLEDGE.md)\n' > "$IX/notes/x.md"
+printf -- '---\ntype: concept\ntitle: X\n---\nlinks [k](../KNOWLEDGE.md)\n' > "$IX/notes/x.md"
 printf -- '---\ntype: initiative\ntitle: B\ntimestamp: 2026-01-01\n---\nbody [k](../KNOWLEDGE.md)\n' > "$IX/initiatives/b.md"
 printf '/.auto-commit-failed\n' > "$IX/.gitignore"
 git -C "$IX" init -q; git -C "$IX" config user.name t; git -C "$IX" config user.email t@t
 git -C "$IX" config core.hooksPath hooks
 git -C "$IX" add -A && git -C "$IX" commit -qm init >/dev/null 2>&1
-printf -- '---\ntype: notes\ntitle: X\n---\nno links now\n' > "$IX/notes/x.md"
+printf -- '---\ntype: entity\ntitle: X\n---\nnow an entity with no description [k](../KNOWLEDGE.md)\n' > "$IX/notes/x.md"
 bash "$H/lint.sh" "$IX" >/dev/null 2>&1; rc=$?
-assert "the working tree fails the deadend budget" "1" "$rc"
+assert "the working tree fails the missing-field limit" "1" "$rc"
 WIKI_CHECK_INDEX=1 bash "$H/lint.sh" "$IX" >/dev/null 2>&1; rc=$?
 assert "the index, still at HEAD, passes the same budget" "0" "$rc"
 printf 'more\n' >> "$IX/initiatives/b.md"
 out=$(printf '{"hook_event_name":"Stop","stop_hook_active":false}' | WIKI_ROOT="$IX" bash "$H/auto-commit.sh" 2>&1); rc=$?
 assert "a bystander's stop commits" "0" "$rc"
 assert "with its own page" "initiatives/b.md" "$(git -C "$IX" show --name-only --format= HEAD | grep b.md)"
-assert "and holds the other session's dead-end page back" " M notes/x.md" "$(git -C "$IX" status --short notes/x.md)"
+assert "and holds the other session's failing page back" " M notes/x.md" "$(git -C "$IX" status --short notes/x.md)"
 assert_contains "the breadcrumb names the held page, not a failed commit" "held back" "$(cat "$IX/.auto-commit-failed")"
 rm -rf "$(dirname "$IX")"
 

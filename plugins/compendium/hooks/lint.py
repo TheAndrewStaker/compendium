@@ -8,14 +8,18 @@ Here each checker runs through runpy.run_path with sys.argv patched, its stdout 
 captured and SystemExit caught, so the checkers themselves stay unchanged scripts that also run
 on their own.
 
-Gates (fail the commit): broken links, unresolved commit-gate tokens, malformed frontmatter
-YAML, duplicate keys / tabs / values cut at ' #', an enabled extension's gate failures or an
-extension that could not run (fail closed), gitignored pages in content_dirs, and any advisory
-counter that advisory_budgets limits. Everything else is advisory.
+Every rule either refuses the commit or is scheduled:
+- refuses: broken links, unresolved commit-gate tokens, malformed frontmatter YAML, duplicate
+  keys / tabs / values cut at ' #', an enabled extension's gate failures or an extension that
+  could not run (fail closed), gitignored pages in content_dirs, large files, and every error
+  rule over the limit advisory_budgets gives it (a rule with no limit only prints);
+- scheduled (`lint.py --scheduled [--since REV] ROOT`): findings a date or another page's
+  change can create with no edit to the page, for a daily job, never shown at a commit.
+`lint.py --baseline ROOT` writes today's error counts as limits, so an existing backlog stops
+blocking while every new instance still refuses.
 
 Environment: WIKI_LINT_GATE_ONLY=1 prints only lines that can fail the commit (and the
-verdict), runs only checkers whose counter can gate, and writes no history. WIKI_CHECK_INDEX is
-read by the checkers themselves.
+verdict) and writes no history. WIKI_CHECK_INDEX is read by the checkers themselves.
 
 Exit: 0 clean, 1 a gate failed, 2 a checker that must run could not (fail closed).
 """
@@ -35,101 +39,80 @@ import wikilib  # noqa: E402  (also pins UTF-8 on the real standard streams)
 wikilib.enable_cache()
 
 CHECKERS = ("lint-core.py", "graph-check.py", "missed-links.py", "wanted-pages.py",
-            "timestamp-drift.py", "rubber-stamp.py", "frontmatter-portability.py",
-            "neighbor-scope.py", "vendor-check.py", "vocab-check.py", "ext.py")
+            "frontmatter-portability.py", "neighbor-scope.py", "vendor-check.py",
+            "vocab-check.py", "ext.py")
 CORE_ = ("f", "CORE ")
 # The rule table: one row per counter, in summary order. (summary name, checker output, how to
-# read the count, advisory_budgets name or None, the line prefix naming each finding, tier,
-# what it means). Tiers: gate fails the commit; fix has a `wiki lint --fix` repair; report is
-# advisory unless a budget gates it. `lint.py --rules` prints it.
+# read the count, limit name or None, the line prefix naming each finding, tier, what it means).
+# Tiers: gate always refuses the commit. error refuses once advisory_budgets gives the rule a
+# limit: 0, or a baseline for a backlog not yet cleaned (`lint.py --baseline` writes every
+# limit: today's count, 0 where clean). A wiki with every limit set has no warnings. scheduled rules can become true with no edit to the page (a date passes, another
+# page changes), so no commit owns them: `lint.py --scheduled` lists them for a daily job.
+# `lint.py --rules` prints the table.
 RULES = (
     ("broken-links", "core", CORE_ + ("broken",), None, "  BROKEN ", "gate",
      "a relative link to a file that does not exist"),
-    ("external", "core", CORE_ + ("external",), None, "  EXTERNAL ", "report",
-     "links that leave the wiki root (never broken: the target belongs to another repo)"),
-    ("external-missing", "core", CORE_ + ("extmissing",), "external_missing", "  EXTERNAL ",
-     "report", "of those, targets absent on this machine right now"),
     ("ignored-targets", "core", CORE_ + ("ignored",), "ignored_targets",
-     "  IGNORED-TARGET ", "report", "link targets git is set to ignore (present only for you)"),
+     "  IGNORED-TARGET ", "error", "link targets git is set to ignore (present only for you)"),
     ("unresolved", "core", CORE_ + ("unresolved",), None, "  UNRESOLVED ", "gate",
      "an unresolved commit-gate token left in a page"),
     ("bad-yaml", "core", CORE_ + ("badyaml",), None, "  BADYAML ", "gate",
      "frontmatter that does not parse as YAML"),
-    ("yaml-parse", "core", CORE_ + ("yamlold",), "yaml_parse", "  YAML-PARSE ", "report",
-     "untouched pages whose frontmatter a YAML parser rejects (blocks once the page is edited)"),
-    ("orphans", "core", CORE_ + ("orphan",), "orphan", "  ORPHAN ", "report",
+    ("orphans", "core", CORE_ + ("orphan",), "orphan", "  ORPHAN ", "error",
      "a page nothing links to"),
-    ("islands", "graph", ("islands",), "islands", "  ISLAND", "report",
+    ("islands", "graph", ("islands",), "islands", "  ISLAND", "error",
      "pages in link components cut off from the main graph"),
-    ("missed-links", "missed", ("r", "MISSED_LINKS="), "missed_links", "  MISSED-LINK ", "report",
-     "a page names another page's title without linking it"),
     ("missed-links-added", "mla", ("r", "MISSED_LINKS_ADDED="), "missed_links_added",
-     "  MISSED-LINK-ADDED ", "report", "missed links this change introduced"),
-    ("no-type", "core", CORE_ + ("notype",), None, "  NO type: ", "report",
-     "a page without the one required field, type:"),
+     "  MISSED-LINK-ADDED ", "error", "this change names another page's title without linking it"),
     ("no-type-changed", "core", CORE_ + ("notypechanged",), "no_type_changed", "  NO-TYPE ",
-     "report", "of those, pages this change writes (OKF skips an untyped page)"),
-    ("stale", "core", CORE_ + ("stale",), None, "  STALE ", "report",
-     "due a re-check: its stale_after date has passed (OKF 5.5)"),
+     "error", "a page this change writes has no type: (OKF skips an untyped page)"),
     ("no-review-date", "core", CORE_ + ("noreviewdate",), "no_review_date", "  NO-REVIEW-DATE ",
-     "fix", "an evergreen page with no stale_after (fix: wiki-fm stamp, or wiki lint --fix)"),
-    ("collisions", "core", CORE_ + ("collision",), "collision", "  COLLISION ", "report",
-     "one title or alias claimed by two pages"),
-    ("unindexed", "core", CORE_ + ("unindexed",), "unindexed", "  UNINDEXED ", "fix",
+     "error", "an evergreen page with no stale_after (fix: wiki-fm stamp, or wiki lint --fix)"),
+    ("unindexed", "core", CORE_ + ("unindexed",), "unindexed", "  UNINDEXED ", "error",
      "a page missing from its folder's index.md (fix: add the row)"),
-    ("missing-fields", "core", CORE_ + ("missingfield",), None, "  MISSING-FIELD ", "report",
-     "a field type_requirements asks of this type is absent"),
-    ("dead-ends", "core", CORE_ + ("deadend",), "deadend", "  DEADEND ", "report",
-     "a content page with no outgoing wiki link"),
-    ("nav-only", "core", CORE_ + ("navonly",), "nav_only", "  NAV-ONLY ", "report",
-     "a page linked only from indexes and landmarks: no content page cites it "
-     "(listed for pages this change writes; hooks/orphans.py lists all)"),
-    ("oversize", "core", CORE_ + ("oversize",), "oversize", "  OVERSIZE ", "report",
+    ("missing-fields", "core", CORE_ + ("missingfield",), "missing_fields", "  MISSING-FIELD ",
+     "error", "a field type_requirements asks of this type is absent"),
+    ("oversize", "core", CORE_ + ("oversize",), "oversize", "  OVERSIZE ", "error",
      "a content page whose prose passed page_max_words (tables and code do not count)"),
-    ("stale-pointers", "core", CORE_ + ("staleptr",), None, "  STALE-POINTER ", "report",
-     "a live link to a superseded page"),
-    ("chains", "core", CORE_ + ("chain",), None, "  CHAIN ", "report",
+    ("chains", "core", CORE_ + ("chain",), "chains", "  CHAIN ", "error",
      "a superseded page superseded again"),
-    ("wanted", "wanted", ("f", "WANTED=", "WANTED"), None, "  WANTED", "report",
-     "red links ([[name]]) ranked by mentions: pages worth writing"),
-    ("wikilinks", "wanted", ("f", "WANTED=", "WIKILINKS"), "wikilinks", "  WIKILINK ", "report",
+    ("wikilinks", "wanted", ("f", "WANTED=", "WIKILINKS"), "wikilinks", "  WIKILINK ", "error",
      "a [[name]] that names an existing page: write it as a relative link (GitHub, link checks)"),
-    ("drift", "drift", ("f", "DRIFT=", "DRIFT"), None, "  DRIFT", "report",
-     "a page edited long after its reviewed:/timestamp:"),
-    ("rubber-stamp", "rubber", ("f", "RUBBER-STAMP=", "RUBBER-STAMP"), "rubber_stamp",
-     "  RUBBER-STAMP", "fix", "timestamp: bumped with no content change (fix: wiki fm stamp)"),
     ("dup-keys", "port", ("f", "PORT ", "dupkey"), None, "  PORT-DUPKEY ", "gate",
      "a frontmatter key given twice (parsers silently keep one)"),
     ("fm-tabs", "port", ("f", "PORT ", "tab"), None, "  PORT-TAB ", "gate",
      "tab indentation in frontmatter"),
     ("fm-hash", "port", ("f", "PORT ", "hash"), None, "  PORT-HASH ", "gate",
      "a value cut at ' #' (YAML reads the rest as a comment)"),
-    ("ambig-yaml", "port", ("f", "PORT ", "ambig"), None, "  PORT-AMBIG", "report",
+    ("ambig-yaml", "port", ("f", "PORT ", "ambig"), "ambig_yaml", "  PORT-AMBIG", "error",
      "a value YAML may read as another type (yes, 1.0, a date)"),
-    ("desc-quality", "port", ("f", "PORT ", "desc"), None, "  PORT-DESC", "report",
+    ("desc-quality", "port", ("f", "PORT ", "desc"), "desc_quality", "  PORT-DESC", "error",
      "a description outside desc_max_chars or empty"),
-    ("okf-status", "port", ("f", "PORT ", "status"), "okf_status", "  PORT-STATUS ", "report",
+    ("okf-status", "port", ("f", "PORT ", "status"), "okf_status", "  PORT-STATUS ", "error",
      "status: outside draft|stable|deprecated"),
-    ("index-fm", "port", ("f", "PORT ", "indexfm"), "index_fm", "  PORT-INDEXFM ", "fix",
+    ("index-fm", "port", ("f", "PORT ", "indexfm"), "index_fm", "  PORT-INDEXFM ", "error",
      "frontmatter on a subdirectory index.md (OKF 8: none; fix: wiki lint --fix)"),
     ("unknown-type", "vocab", ("f", "VOCAB ", "unknown_type"), "unknown_type",
-     "  UNKNOWN-TYPE ", "report", "a type: outside the declared types list"),
+     "  UNKNOWN-TYPE ", "error", "a type: outside the declared types list"),
     ("uncheckable-added", "vocab", ("f", "VOCAB ", "uncheckable_added"),
-     "uncheckable_sources_added", "  UNCHECKABLE-ADDED ", "report",
-     "a free-text synthesized_from entry this change added"),
-    ("type-drift", "vocab", ("f", "VOCAB ", "type_drift"), "type_drift", "  TYPE-DRIFT ", "report",
-     "two spellings of one type (note/notes, decision/decision-log); per-type rules see only one"),
-    ("neighbors", "neigh", ("r", "NEIGHBORS="), None, "  NEIGHBOR ", "report",
-     "pages linking to what changed, not edited with it: reconcile or leave (trailer)"),
-    ("vendor", "vendor", ("r", "VENDOR="), None, "  VENDOR-", "report",
-     "the wiki's engine copy differs from the plugin's"),
-    ("index-blurb", "neigh", ("r", "INDEX_BLURB="), None, "  INDEX-BLURB ", "report",
+     "uncheckable_sources_added", "  UNCHECKABLE-ADDED ", "error",
+     "a free-text source entry this change added"),
+    ("stale", "core", CORE_ + ("stale",), None, "  STALE ", "scheduled",
+     "due a re-check: its stale_after date has passed (OKF 5.5)"),
+    ("collisions", "core", CORE_ + ("collision",), None, "  COLLISION ", "scheduled",
+     "one title or alias claimed by two pages"),
+    ("stale-pointers", "core", CORE_ + ("staleptr",), None, "  STALE-POINTER ", "scheduled",
+     "a live link to a superseded page"),
+    ("neighbors", "neigh", ("r", "NEIGHBORS="), None, "  NEIGHBOR ", "scheduled",
+     "pages linking to what changed, not edited with it"),
+    ("index-blurb", "neigh", ("r", "INDEX_BLURB="), None, "  INDEX-BLURB ", "scheduled",
      "a page's title or description changed but its index.md row did not"),
+    ("vendor", "vendor", ("r", "VENDOR="), None, "  VENDOR-", "scheduled",
+     "the wiki's engine copy differs from the plugin's"),
 )
-BUDGETS = ("orphan", "islands", "missed_links", "collision", "unindexed", "deadend",
-           "external_missing", "ignored_targets", "rubber_stamp", "missed_links_added",
-           "okf_status", "unknown_type", "uncheckable_sources_added", "wikilinks", "no_type_changed", "yaml_parse", "nav_only", "type_drift", "oversize", "index_fm", "no_review_date")
-assert set(BUDGETS) == {r[3] for r in RULES if r[3]}
+ERRORS = tuple(r for r in RULES if r[5] == "error")
+SCHEDULED = tuple(r for r in RULES if r[5] == "scheduled")
+BUDGETS = tuple(r[3] for r in ERRORS)
 
 
 def value(text, how):
@@ -175,8 +158,18 @@ def main(argv):
             print(f"{name:<20} {tier:<7} {prefix.strip() or '-':<18} "
                   f"{('budget ' + budget) if budget else '':<34} {doc}")
         return 0
-    kb = argv[1] if len(argv) > 1 else (os.environ.get("CLAUDE_PLUGIN_OPTION_WIKI_ROOT")
-                                        or os.environ.get("WIKI_ROOT") or "~/wiki")
+    args = list(argv[1:])
+    scheduled, baseline, since = "--scheduled" in args, "--baseline" in args, None
+    if "--since" in args:
+        i = args.index("--since")
+        if i + 1 >= len(args):
+            print("lint: --since needs a revision", file=sys.stderr)
+            return 2
+        since = args[i + 1]
+        del args[i:i + 2]
+    args = [a for a in args if a not in ("--scheduled", "--baseline")]
+    kb = args[0] if args else (os.environ.get("CLAUDE_PLUGIN_OPTION_WIKI_ROOT")
+                               or os.environ.get("WIKI_ROOT") or "~/wiki")
     kb = os.path.expanduser(kb)
     if not os.path.isdir(kb):
         print(f"lint: wiki root not found: {kb}", file=sys.stderr)
@@ -202,42 +195,23 @@ def main(argv):
         cfg = {}
     limits = cfg.get("advisory_budgets") or {}
     limits = limits if isinstance(limits, dict) else {}
+    # An error rule's limit: 0, or the baseline this wiki recorded for a backlog.
     # (bool is an int here on purpose: lint.sh always read `true` as a limit of 1)
     budgeted = {k for k, v in limits.items() if isinstance(v, int) and v >= 0}
 
-    def needed(name):
-        return not gate_only or name in budgeted
-
     core, core_err, core_rc = run("lint-core.py", kb)
-    graph = run("graph-check.py", kb)[0] if needed("islands") else ""
-    missed = run("missed-links.py", kb)[0] if needed("missed_links") else ""
-    mla_out = run("missed-links.py", "--delta", kb)[0] if needed("missed_links_added") else ""
-    rubber = run("rubber-stamp.py", kb)[0] if needed("rubber_stamp") else ""
-    wanted = run("wanted-pages.py", kb)[0] if needed("wikilinks") else ""
-    drift = neigh = vendor = ""
-    if not gate_only:
-        drift = run("timestamp-drift.py", kb)[0]
-        neigh = run("neighbor-scope.py", kb)[0]
-        vendor = run("vendor-check.py", kb)[0]
+    if scheduled:
+        return scheduled_report(kb, core, core_rc, core_err, since)
+    graph = run("graph-check.py", kb)[0]
+    mla_out = run("missed-links.py", "--delta", kb)[0]
+    wanted = run("wanted-pages.py", kb)[0]
     port = run("frontmatter-portability.py", kb)[0]
-    vocab = run("vocab-check.py", kb)[0] \
-        if needed("unknown_type") or needed("uncheckable_sources_added") or needed("type_drift") else ""
+    vocab = run("vocab-check.py", kb)[0]
     # Enabled extensions' check phase. It fails closed itself (exit 2) when an extension
     # crashes, omits its summary line, declares an unsupported api, or lacks a script.
     ext, ext_err, ext_rc = run("ext.py", "run", "check", kb)
     codes = run("ext.py", "gate-codes", kb)[0].split()
-
-    # lint_on_request: counters this wiki reads as reports, not commit warnings. At a commit
-    # their finding lines are left out (the summary still counts them); a lint run by hand
-    # lists them. Never a gate rule or a budgeted counter: those must name their pages.
-    asked = cfg.get("lint_on_request") or []
-    asked = set(asked) if isinstance(asked, list) else set()
-    quiet = tuple(r[4] for r in RULES
-                  if r[0] in asked and r[4] and r[5] != "gate" and r[3] not in budgeted) \
-        if os.environ.get("WIKI_CHECK_INDEX") == "1" else ()
-
-    def listed(found):
-        return [ln for ln in found if not ln.startswith(quiet)] if quiet else found
+    shown = tuple(r[4] for r in RULES if r[5] != "scheduled" and r[1] == "core")
 
     stdout = sys.stdout
     if gate_only:
@@ -247,12 +221,6 @@ def main(argv):
             for ln in (text or "").split("\n"):
                 if ln.startswith(gate):
                     print(ln)
-        # Not a gate line: a note on the pages this commit writes (lint-core names only changed
-        # pages unless asked), shown here because a page is untracked until wiki-commit stages it,
-        # so this is the first run that can see it.
-        for ln in (core or "").split("\n"):
-            if ln.startswith("  NAV-ONLY "):
-                print(ln)
         sys.stdout = open(os.devnull, "w", encoding="utf-8")
 
     def say(*parts):
@@ -268,21 +236,16 @@ def main(argv):
                   file=sys.stderr)
             sys.stderr.write(core_err)
             return 2
-        say(*(listed(found) for found in (
-            [ln for ln in core.split("\n") if not ln.startswith("CORE ")],
-            lines(graph, "  ISLAND"), lines(missed, "  MISSED-LINK "),
-            lines(mla_out, "  MISSED-LINK-ADDED"), lines(wanted, "  WANTED"),
-            lines(wanted, "  WIKILINK "),
-            lines(drift, "  DRIFT"), lines(rubber, "  RUBBER-STAMP"), lines(port, "  PORT-"),
+        say([ln for ln in core.split("\n") if ln.startswith(shown)],
+            lines(graph, "  ISLAND"), lines(mla_out, "  MISSED-LINK-ADDED"),
+            lines(wanted, "  WIKILINK "), lines(port, "  PORT-"),
             [ln for ln in (vocab or "").split("\n")
              if ln.startswith(("  UNKNOWN-TYPE ", "  UNCHECKABLE-ADDED "))],
-            lines(neigh, "  NEIGHBOR"), lines(neigh, "  INDEX-BLURB"), lines(vendor, "  VENDOR-"))),
             lines(ext, "  "))
 
-        src = {"core": core, "graph": graph, "missed": missed, "mla": mla_out, "wanted": wanted,
-               "drift": drift, "rubber": rubber, "vendor": vendor, "port": port, "vocab": vocab,
-               "neigh": neigh}
-        v = {r[0]: value(src[r[1]], r[2]) for r in RULES}
+        src = {"core": core, "graph": graph, "mla": mla_out, "wanted": wanted, "port": port,
+               "vocab": vocab}
+        v = {r[0]: value(src[r[1]], r[2]) for r in RULES if r[5] != "scheduled"}
         b, u, by = v["broken-links"], v["unresolved"], v["bad-yaml"]
         ext_counters, ext_fail, ext_values = "", 0, {}
         for ln in lines(ext, "EXT "):
@@ -296,14 +259,8 @@ def main(argv):
                     ext_counters += f"  {mm.group(1)}:{mm.group(2)}"
                     # budgetable as <extension>.<counter> in advisory_budgets
                     ext_values[f"{m.group(1)}.{mm.group(1)}"] = mm.group(2)
-        parts = []
-        for name, *_ in RULES:
-            if name == "external-missing":
-                continue                 # shown with external, as external:<leaving>/<absent>
-            shown = v[name] or ("-" if name == "missed-links-added" else "?")
-            if name == "external":
-                shown += "/" + (v["external-missing"] or "?")
-            parts.append(f"{name}:{shown}")
+        parts = [f"{r[0]}:{v[r[0]] or ('-' if r[0] == 'missed-links-added' else '?')}"
+                 for r in RULES if r[5] != "scheduled"]
         summary = "  ".join(parts) + ext_counters
         say(f"{C}== summary =={Z}  {summary}")
     finally:
@@ -348,12 +305,14 @@ def main(argv):
     if ignored:
         print("\n".join(f"  IGNORED-PAGE {p}" for p in ignored))
         fail("wiki pages in content_dirs are gitignored, so they are never committed or linted")
-    # Budgets: core's budgetable rules in BUDGETS order, then extension counters.
-    values = {r[3]: v[r[0]] for r in RULES if r[3]}
-    behind = {r[3]: (src[r[1]], r[4]) for r in RULES if r[3] and r[4]}
+    # Error rules in table order, then extension counters a wiki chose to limit.
+    values = {r[3]: v[r[0]] for r in ERRORS}
+    behind = {r[3]: (src[r[1]], r[4]) for r in ERRORS}
     values.update(ext_values)
-    # A budget turns a counter into a gate, so a counter that could not be read (its checker
-    # crashed or printed no count) must fail closed like the hard checks, never pass blind.
+    if baseline:
+        return write_baseline(kb, values)
+    # A counter that could not be read (its checker crashed or printed no count) must fail
+    # closed like the hard checks, never pass blind.
     unread = [n for n in BUDGETS if n in budgeted and not values[n].isdigit()]
     if unread:
         fail(f"budgeted counters could not be read: {', '.join(unread)}; their checker failed "
@@ -382,7 +341,56 @@ def main(argv):
         print(f"{G}OK{Z} (hard checks clean on tracked pages; {len(new)} new page(s) not checked "
               f"until staged)")
         return 0
-    print(f"{G}OK{Z} (hard checks clean; warnings advisory)")
+    print(f"{G}OK{Z} (hard checks clean; warnings advisory)"
+          if set(BUDGETS) - budgeted else f"{G}OK{Z} (no errors)")
+    return 0
+
+
+def scheduled_report(kb, core, core_rc, core_err, since):
+    """The scheduled rules' findings and one SCHEDULED count line, for a daily job. Exit 0 on a
+    completed scan (whatever it found), 2 when a checker could not run."""
+    if core_rc != 0:
+        sys.stderr.write(core_err)
+        return 2
+    extra = ("--range", f"{since}..HEAD") if since else ()
+    neigh = run("neighbor-scope.py", "--all", *extra, kb)[0]   # a job reads every line
+    vendor = run("vendor-check.py", kb)[0]
+    src = {"core": core, "neigh": neigh, "vendor": vendor}
+    counts = []
+    for name, where, how, _, prefix, _, _ in SCHEDULED:
+        found = lines(src[where], prefix)
+        if found:
+            print("\n".join(found))
+        n = value(src[where], how)
+        if name == "vendor" and n:      # VENDOR=<missing>/<modified>/<state>, not one number
+            n = str(len(found))
+        if not n.isdigit():
+            print(f"lint: could not read {name} (its checker failed)", file=sys.stderr)
+            return 2
+        counts.append(f"{name}={n}")
+    print("SCHEDULED " + " ".join(counts))
+    return 0
+
+
+def write_baseline(kb, values):
+    """Record today's error counts as this wiki's limits (advisory_budgets), so a backlog found
+    on upgrade stops blocking and every new instance still refuses: after it, every error rule has a limit."""
+    path = os.path.join(kb, "wiki.config.json")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            cfg = json.load(fh)
+    except (OSError, ValueError):
+        cfg = {}
+    old = cfg.get("advisory_budgets") if isinstance(cfg.get("advisory_budgets"), dict) else {}
+    new = {k: v for k, v in old.items() if k not in BUDGETS}
+    for n in BUDGETS:
+        if values.get(n, "").isdigit():
+            new[n] = int(values[n])
+    cfg["advisory_budgets"] = new
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        json.dump(cfg, fh, indent=2, ensure_ascii=False)
+        fh.write("\n")
+    print("BASELINE " + " ".join(f"{n}={new[n]}" for n in BUDGETS if n in new))
     return 0
 
 

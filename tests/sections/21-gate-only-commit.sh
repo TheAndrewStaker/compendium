@@ -18,14 +18,15 @@ printf -- '---\ntype: entity\ntitle: A\n---\nsee [gone](gone.md)\n' > "$GW/entit
 out=$(WIKI_LINT_GATE_ONLY=1 bash "$H/lint.sh" "$GW" 2>&1); rc=$?
 assert "a broken link still fails gate-only" "1" "$rc"
 assert_contains "and names the link" "BROKEN" "$out"
-printf '{"advisory_budgets": {"missed_links": 0}}\n' > "$GW/wiki.config.json"
+printf '{"advisory_budgets": {"orphan": 0}}\n' > "$GW/wiki.config.json"
 printf -- '---\ntype: entity\ntitle: Alpha Widget\n---\nsee [b](b.md)\n' > "$GW/entities/a.md"
 printf -- '---\ntype: entity\ntitle: B\n---\nThe Alpha Widget, unlinked. [c](c.md)\n' > "$GW/entities/b.md"
 printf -- '---\ntype: entity\ntitle: C\n---\n[a](a.md)\n' > "$GW/entities/c.md"
+printf -- '---\ntype: entity\ntitle: D\n---\nnothing links here. [a](a.md)\n' > "$GW/entities/d.md"
 git -C "$GW" add -A
 out=$(WIKI_LINT_GATE_ONLY=1 bash "$H/lint.sh" "$GW" 2>&1); rc=$?
-assert "a budgeted advisory checker still gates in gate-only" "1" "$rc"
-assert_contains "and reports its budget" "BUDGET missed_links=1 limit=0" "$out"
+assert "an error rule with a limit refuses in gate-only" "1" "$rc"
+assert_contains "and reports its limit" "BUDGET orphan=1 limit=0" "$out"
 rm -rf "$(dirname "$GW")"
 
 echo "--- wiki-commit: a private index, so sessions never commit each other's staging ---"

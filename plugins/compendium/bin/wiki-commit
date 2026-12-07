@@ -62,7 +62,7 @@ def shared_blob(kb, path):
 
 
 CORE_CODES = ("BROKEN LINK", "UNRESOLVED", "BADYAML", "PORT-DUPKEY", "PORT-TAB", "PORT-HASH",
-              "PORT-STATUS", "UNKNOWN-TYPE", "UNCHECKABLE-ADDED", "ORPHAN", "UNINDEXED", "DEADEND",
+              "PORT-STATUS", "UNKNOWN-TYPE", "UNCHECKABLE-ADDED", "ORPHAN", "UNINDEXED", "MISSING-FIELD", "OVERSIZE", "CHAIN", "PORT-AMBIG", "PORT-DESC", "ISLAND",
               "MISSED-LINK-ADDED", "IGNORED-TARGET", "IGNORED-PAGE", "BUDGET", "LARGE-FILE", "WIKILINK", "NO-TYPE", "NO-REVIEW-DATE", "PORT-INDEXFM")
 
 
@@ -155,11 +155,6 @@ def main():
             sync_shared(kb, detail)
             gate_log(kb, os.environ["WIKI_GATE_ATTEMPT"], blob(kb, "HEAD")[:8])
             print(f"committed {blob(kb, 'HEAD')[:8]}: {a.message.splitlines()[0]}")
-            # NAV-ONLY: a page this commit writes is linked only from navigation. Shown here
-            # because the page was untracked until now, so no earlier lint could name it.
-            for ln in notes.splitlines():
-                if ln.startswith("  NAV-ONLY "):
-                    print(ln)
             return 0
         if status == "empty":
             print("nothing to commit")

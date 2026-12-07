@@ -70,6 +70,16 @@ assert "check exits nonzero on issues" "1" "$rc"
 assert_contains "stage outside the kind's vocabulary is flagged" "stage 'final' not allowed for kind 'market'" "$chk"
 assert_contains "unknown relevance is flagged" "relevance 'sideways'" "$chk"
 assert_contains "an open signal with no date is flagged" "story-b.md: open signal has neither next_expected nor recheck" "$chk"
+# The same violations refuse a commit: before the check phase existed they printed during
+# index generation and the commit went through, so an open signal with no date was never read again.
+gate=$(python3 "$H/signals-board.py" "$SW" --gate)
+assert_contains "the lint check names the page" "  SIGNAL-FAIL signals/story-b.md open signal has neither next_expected nor recheck" "$gate"
+assert_contains "and ends with the extension summary" "EXT signals fail=" "$(printf '%s\n' "$gate" | tail -1)"
+assert "with a non-zero failure count" "0" "$(printf '%s\n' "$gate" | tail -1 | grep -c 'fail=0 ')"
+assert_contains "SIGNAL-FAIL is a gate code the save hook recognises" "SIGNAL-FAIL" "$(python3 "$H/ext.py" gate-codes "$SW")"
+lint_out=$(bash "$H/lint.sh" "$SW" 2>&1); lint_rc=$?
+assert "lint refuses the wiki" "1" "$lint_rc"
+assert_contains "saying why" "signal schema violations" "$lint_out"
 assert_contains "find matches an alias across punctuation" "signals/rule-a.md" "$(python3 "$H/signals-board.py" "$SW" --find "rule a")"
 python3 "$H/signals-board.py" "$SW" --find "no-such-thing" >/dev/null; assert "find exits 1 with no match" "1" "$?"
 printf -- '---\ntype: signal\ntitle: Other\nkind: rule\nstage: proposed\nrelevance: direct\nrecheck: 2030-02-01\naliases: [REG-1234]\n---\n' > "$SW/signals/other.md"
