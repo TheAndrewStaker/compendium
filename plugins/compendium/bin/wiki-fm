@@ -155,10 +155,11 @@ def apply(text, updates, touch, kb=None, by=None):
     if not m:
         raise SystemExit("wiki-fm: page has no frontmatter block")
     lines = m.group(1).split("\n")
-    # A field edit moves generated.at; recording a re-verification alone does not (it is not a
-    # content change, and OKF reads a verification as current only against generated.at).
+    # A field edit moves generated.at; recording a re-verification or a review deadline alone
+    # does not (neither is a content change, and OKF reads a verification as current only
+    # against generated.at).
     if touch and not {"generated", "timestamp"} & set(updates) \
-            and not set(updates) <= {"verified", "reviewed"} \
+            and not set(updates) <= {"verified", "reviewed", "stale_after"} \
             and any(l.startswith(("generated:", "timestamp:")) for l in lines):
         updates = dict(updates, generated="now")
     updates = okf_events(lines, updates, kb, by)
@@ -172,6 +173,8 @@ def apply(text, updates, touch, kb=None, by=None):
                 del lines[idx]
             continue
         line = f"{key}: {render(value)}"
+        if key == "stale_after":        # an OKF timestamp is a string: quoted, never a YAML date
+            line = 'stale_after: "' + value.strip().strip("'\"") + '"'
         if idx is None:
             lines.append(line)
         else:
@@ -221,9 +224,22 @@ def cmd_stamp(kb, pages, dry_run):
     trivial edit does not move generated.at). A page new since HEAD counts as changed; a page
     with neither field is left alone."""
     today = wikilib.now_instant()[:10]      # UTC, the calendar generated.at is written in
+    cfg = wikilib.load_config(kb) if kb else {}
     for path, rel in pages:
         text = open(path, encoding="utf-8").read()
         m = FM.match(text)
+        # An evergreen page states when it is due a re-check (OKF stale_after). The first date
+        # comes from the day it was last checked; later edits never move it, only a recorded
+        # re-check does (set verified=now), so a rewrite cannot postpone a check nobody did.
+        if m and wikilib.owes_review_date(text, rel, cfg) \
+                and not (wikilib.frontmatter_value(m.group(1), "stale_after") or "").strip():
+            due = wikilib.review_deadline(wikilib.checked_on(m.group(1)) or today, cfg)
+            if not dry_run:
+                text, _, _ = apply(text, {"stale_after": due}, touch=False, kb=kb)
+                write_atomic(path, text)
+                m = FM.match(text)
+            print(f"stamp {rel}: stale_after {due} (first review date)"
+                  + (" (dry run)" if dry_run else ""))
         if not m or not re.search(r"(?m)^(generated|timestamp):", m.group(1)):
             print(f"stamp {rel}: no generated field; left alone")
             continue
@@ -271,8 +287,15 @@ def cmd_set(kb, path, rel, pairs, if_unset=None, by=None):
             raise SystemExit(f"wiki-fm: {k} must be one line")
         updates[k.strip()] = v.strip()
 
+    rechecked = bool(updates.get("verified") or updates.get("reviewed"))
     for _ in range(3):
         before = open(path, encoding="utf-8").read()
+        # A recorded re-check sets the next review date on an evergreen page (OKF stale_after),
+        # counted from the day of the check, unless this call names a date itself.
+        if rechecked and "stale_after" not in updates \
+                and wikilib.owes_review_date(before, rel, wikilib.load_config(kb) if kb else {}):
+            at = event_at(updates.get("verified") or updates.get("reviewed"))
+            updates["stale_after"] = wikilib.review_deadline(at, wikilib.load_config(kb) if kb else {})
         if if_unset and has_value(before, if_unset):
             print(f"wiki-fm: {if_unset} is already set in {rel}; nothing written", file=sys.stderr)
             return 3

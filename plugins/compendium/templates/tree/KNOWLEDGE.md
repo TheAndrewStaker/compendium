@@ -66,8 +66,9 @@ repairs the mechanical ones. Pin a cleaned advisory with `advisory_budgets` in
 
 ## Staleness
 - Lint checks structure per commit; `stale-source.py` and `reflect` catch drift.
-- **STALE:** a page's own `stale_after:` decides (never invent one); else an evergreen page
-  unchecked for `stale_days`. Dated records are exempt. Still holds: `wiki-fm set <page> verified=now`.
+- **STALE:** only `stale_after:` decides (OKF 5.5). The tools write it: `stale_days` after
+  creation, then after each recorded re-check. Dated records carry none. Still holds:
+  `wiki-fm set <page> verified=now`.
 - **Supersede, don't delete:** `superseded_by:` with `status: deprecated` and a link to the successor.
 
 ## Layout

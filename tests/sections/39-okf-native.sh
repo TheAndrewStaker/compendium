@@ -60,7 +60,7 @@ assert_contains "synthesized_from becomes sources" 'sources:
   - resource: "repo X, docs/_private handoff"' "$a"
 assert "no legacy key is left" "0" "$(grep -cE '^(timestamp|reviewed|synthesized_from):' "$OW/concepts/a.md")"
 assert "the body is untouched" "Body." "$(tail -1 "$OW/concepts/a.md")"
-assert "an already-native page is left alone" "0" "$(git -C "$OW" diff --name-only -- concepts/b.md | wc -l | tr -d ' ')"
+assert "an already-native page gains only its review date" "0" "$(git -C "$OW" diff -U0 -- concepts/b.md | grep -E '^[+-][^+-]' | grep -vc '^+stale_after: ')"
 assert "a second run changes nothing" "FIXES=0" "$(python3 "$H/lint-fix.py" "$OW" | tail -1)"
 out=$(python3 "$H/rubber-stamp.py" "$OW")
 assert_contains "a migration is not a rubber stamp" "RUBBER-STAMP=0" "$out"

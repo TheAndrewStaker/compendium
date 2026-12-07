@@ -70,7 +70,9 @@ RULES = (
     ("no-type-changed", "core", CORE_ + ("notypechanged",), "no_type_changed", "  NO-TYPE ",
      "report", "of those, pages this change writes (OKF skips an untyped page)"),
     ("stale", "core", CORE_ + ("stale",), None, "  STALE ", "report",
-     "due a re-check: stale_after passed, or an evergreen page unchecked for stale_days"),
+     "due a re-check: its stale_after date has passed (OKF 5.5)"),
+    ("no-review-date", "core", CORE_ + ("noreviewdate",), "no_review_date", "  NO-REVIEW-DATE ",
+     "fix", "an evergreen page with no stale_after (fix: wiki-fm stamp, or wiki lint --fix)"),
     ("collisions", "core", CORE_ + ("collision",), "collision", "  COLLISION ", "report",
      "one title or alias claimed by two pages"),
     ("unindexed", "core", CORE_ + ("unindexed",), "unindexed", "  UNINDEXED ", "fix",
@@ -126,7 +128,7 @@ RULES = (
 )
 BUDGETS = ("orphan", "islands", "missed_links", "collision", "unindexed", "deadend",
            "external_missing", "ignored_targets", "rubber_stamp", "missed_links_added",
-           "okf_status", "unknown_type", "uncheckable_sources_added", "wikilinks", "no_type_changed", "yaml_parse", "nav_only", "type_drift", "oversize", "index_fm")
+           "okf_status", "unknown_type", "uncheckable_sources_added", "wikilinks", "no_type_changed", "yaml_parse", "nav_only", "type_drift", "oversize", "index_fm", "no_review_date")
 assert set(BUDGETS) == {r[3] for r in RULES if r[3]}
 
 

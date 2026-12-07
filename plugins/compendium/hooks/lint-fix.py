@@ -16,11 +16,13 @@ and touches nothing else; nothing is staged or committed (review with `git diff`
 
   index-fm   a subdirectory index.md with frontmatter -> the block removed (OKF v0.3 §8: only
              the bundle-root index.md may carry frontmatter). The body is kept as it is.
+  review-date an evergreen page with no stale_after -> stale_after: its last-checked day plus
+             stale_days (OKF 5.5: the page states its own review deadline). A past deadline stays past.
   deprecate  a page with superseded_by: and no status: -> status: deprecated (OKF §5.4 gives
              superseded_by its meaning only beside status: deprecated). A status the page already
              has is left for a person (PORT-STATUS reports one outside the OKF values).
 
-Usage: lint-fix.py [--dry-run] [WIKI_ROOT]       Exit 0 (fixing is best-effort; lint judges).
+Usage: lint-fix.py [--dry-run] [--only=FIXER] [WIKI_ROOT]       Exit 0 (fixing is best-effort; lint judges).
 """
 import json
 import os
@@ -226,6 +228,23 @@ def index_fm(kb, dry):
     return sum(_rewrite(kb, p, dry, strip, "index-fm") for p in wikilib.git_files(kb))
 
 
+def review_date(kb, dry):
+    """An evergreen page with no stale_after gets one: the day it was last checked (the later
+    of generated.at and the newest verified[].at) plus stale_days. A deadline already in the
+    past stays in the past, so a page nobody re-read does not start to look checked. Nothing
+    else in the header moves (a deadline is not a content change)."""
+    cfg = wikilib.load_config(kb)
+
+    def add(page, text):
+        m = re.match(r"^---\n(.*?)\n---", text, re.S)
+        if not m or not wikilib.owes_review_date(text, page, cfg) \
+                or (wikilib.frontmatter_value(m.group(1), "stale_after") or "").strip():
+            return None
+        due = wikilib.review_deadline(wikilib.checked_on(m.group(1)), cfg)
+        return text[:m.end(1)] + f'\nstale_after: "{due}"' + text[m.end(1):]
+    return sum(_rewrite(kb, p, dry, add, "review-date") for p in wikilib.git_files(kb))
+
+
 def deprecate(kb, dry):
     def mark(page, text):
         m = re.match(r"^---\n(.*?)\n---", text, re.S)
@@ -240,9 +259,15 @@ def deprecate(kb, dry):
 def main(argv):
     dry = "--dry-run" in argv
     rest = [a for a in argv[1:] if a != "--dry-run"]
+    only = next((a.split("=", 1)[1] for a in rest if a.startswith("--only=")), None)
+    rest = [a for a in rest if not a.startswith("--only=")]
     kb = wikilib.resolve_root(rest[0] if rest else None)
-    n = okf_migrate(kb, dry) + index_fm(kb, dry) + deprecate(kb, dry) + unindexed(kb, dry) \
-        + stamp(kb, dry)
+    fixers = {"okf": okf_migrate, "index-fm": index_fm, "deprecate": deprecate,
+              "review-date": review_date, "unindexed": unindexed, "stamp": stamp}
+    if only and only not in fixers:
+        print(f"lint-fix: no fixer named {only}; one of: {', '.join(fixers)}", file=sys.stderr)
+        return 2
+    n = sum(fn(kb, dry) for name, fn in fixers.items() if not only or name == only)
     print(f"FIXES={n}")
     return 0
 

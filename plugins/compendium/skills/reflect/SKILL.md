@@ -153,8 +153,8 @@ When the user says go (applied lane), answers questions, or ticks proposals:
    `stale_after:` on it for a near re-check. An answer is not a review of the page: never `--by human:`.
 5. For each **holds** line that passed the evidence check: record `wiki-fm set <page> verified=now`.
    The actor stays the process (`okf.actor`): the "go" is not a person reviewing the page, so never
-   `--by human:`. A page with a passed `stale_after:` is
-   not cleared by this; propose a new date or its removal as an edit instead.
+   `--by human:`. Recording it also moves the page's `stale_after:`
+   to the next review date (`stale_days` later), so a passed date clears only through a real re-check.
 6. For an extension's finding kind, apply it as that extension's `AGENTS.md` section says.
 7. Mark each applied item `- [x] APPLIED`, and each answered question with its answer.
 8. Run the lint (green) + `stale-source.py` (touched pages should clear).

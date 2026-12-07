@@ -680,39 +680,55 @@ def checked_on(fm_text):
     return max(verified_on(fm_text), changed_on(fm_text))
 
 
+def owes_review_date(text, rel, cfg):
+    """Whether a page is evergreen: read as true now, so it carries a review deadline in OKF
+    `stale_after`. Not a superseded or deprecated page (its successor carries the claim), not
+    the raw layer or an exempt directory, and not a dated record (`stale_exempt_types`: a
+    decision, an analysis or a note says what was true when written)."""
+    fm = fm_block(text) or ""
+    if not fm:
+        return False
+    status = (frontmatter_value(fm, "status") or "").strip().strip("'\"").lower()
+    if supersede_marker(text) or status == "deprecated":
+        return False
+    skip = tuple((cfg.get("stale_exempt_dirs") or []) + (cfg.get("corpus_exclude") or []))
+    if skip and rel.startswith(skip):
+        return False
+    typ = (frontmatter_value(fm, "type") or "").strip().strip("'\"")
+    return bool(typ) and typ not in (cfg.get("stale_exempt_types") or [])
+
+
+def review_deadline(since, cfg):
+    """The review deadline for a page last checked on `since` (YYYY-MM-DD; "" means today):
+    that day plus `stale_days`, as an OKF date. The interval is the producer's policy; the
+    page carries the resulting absolute date (OKF 5.5 has no relative form)."""
+    try:
+        day = datetime.date.fromisoformat((since or "")[:10])
+    except ValueError:
+        day = datetime.datetime.now(datetime.timezone.utc).date()
+    return (day + datetime.timedelta(days=int(cfg.get("stale_days") or 120))).isoformat()
+
+
 def stale_reason(text, rel, cfg, today=None):
-    """Why a page is due a re-check, or "" when it is not. One rule for lint and reflect:
-    1. superseded or `status: deprecated` -> never stale (its successor carries the claim);
-    2. OKF `stale_after` present -> it alone decides (§5.5); a value that does not parse is
-       never fresh (§11.2);
-    3. else the calendar: last checked (checked_on) more than `stale_days` ago, except in
-       `stale_exempt_dirs` and for `stale_exempt_types` (dated records: a decision, an
-       analysis or a note says what was true when written, so age alone is no reason)."""
+    """Why a page is due a re-check, or "" when it is not. One rule for lint and reflect, and
+    it is OKF's (5.5, 11.2): only `stale_after` decides. A superseded or `status: deprecated`
+    page is never stale (its successor carries the claim); a value that does not parse is
+    never fresh. A page with no `stale_after` declares no review date and is not stale; an
+    evergreen page without one is reported separately (NO-REVIEW-DATE), and the tools write
+    the date (`wiki-fm stamp`, `wiki-fm set verified=now`, `wiki lint --fix`)."""
     fm = fm_block(text) or ""
     status = (frontmatter_value(fm, "status") or "").strip().strip("'\"").lower()
     if supersede_marker(text) or status == "deprecated":
         return ""
     raw = (frontmatter_value(fm, "stale_after") or "").strip()
-    if raw:
-        sa = _instant(raw)
-        if sa is None:
-            return f"stale_after {raw!r} does not parse as a date"
-        now = datetime.datetime.combine(today, datetime.time(), datetime.timezone.utc) if today \
-            else datetime.datetime.now(datetime.timezone.utc)
-        return f"stale_after {raw.strip(chr(39) + chr(34))} passed" if now >= sa else ""
-    if rel.startswith(tuple(cfg.get("stale_exempt_dirs") or [])):
+    if not raw:
         return ""
-    typ = (frontmatter_value(fm, "type") or "").strip().strip("'\"")
-    if typ in (cfg.get("stale_exempt_types") or []):
-        return ""
-    seen = checked_on(fm)
-    if not seen:
-        return ""
-    try:
-        age = ((today or datetime.date.today()) - datetime.date.fromisoformat(seen)).days
-    except ValueError:
-        return ""
-    return f"{age}d" if age > int(cfg.get("stale_days") or 120) else ""
+    sa = _instant(raw)
+    if sa is None:
+        return f"stale_after {raw!r} does not parse as a date"
+    now = datetime.datetime.combine(today, datetime.time(), datetime.timezone.utc) if today \
+        else datetime.datetime.now(datetime.timezone.utc)
+    return f"stale_after {raw.strip(chr(39) + chr(34))} passed" if now >= sa else ""
 
 
 OKF_STATUS = ("draft", "stable", "deprecated")

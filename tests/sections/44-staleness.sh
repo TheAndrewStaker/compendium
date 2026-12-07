@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Staleness is one rule (wikilib.stale_reason, used by lint and reflect), in this order:
 # superseded/deprecated -> never; OKF stale_after present -> it alone decides (an unparseable one
-# is never fresh); else the calendar on the later of generated and verified, with dated-record
-# types and stale_exempt_dirs exempt.
+# is never fresh); no stale_after -> never stale (OKF 5.5, 11.2). An evergreen page without one is
+# NO-REVIEW-DATE instead; dated-record types and stale_exempt_dirs owe none.
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib.sh"
 
 echo "--- staleness precedence ---"
@@ -26,11 +26,11 @@ page analyses/passed.md 'type: analysis' 'title: Passed' "$old" 'stale_after: 20
 page concepts/garbage.md 'type: concept' 'title: Garbage' "$old" 'stale_after: next spring'
 git -C "$SW" add -A
 core=$(python3 "$H/lint-core.py" "$SW" 2>&1)
-assert_contains "an old concept is stale (calendar)" "STALE concepts/old-concept.md (" "$core"
-assert "a page rewritten after an old verification is not stale (later of the two)" "0" \
-  "$(printf '%s\n' "$core" | grep -c 'STALE concepts/rewritten.md')"
+assert "an old concept with no stale_after is not stale (no calendar)" "0" "$(printf '%s\n' "$core" | grep -c 'STALE concepts/old-concept.md')"
+assert_contains "it owes a review date instead" "NO-REVIEW-DATE concepts/old-concept.md" "$core"
+assert "a page with a stale_after owes none" "0" "$(printf '%s\n' "$core" | grep -c 'NO-REVIEW-DATE concepts/future.md')"
 for p in decisions/old-decision.md analyses/old-analysis.md notes/old-note.md; do
-  assert "a dated record is exempt from the calendar: $p" "0" "$(printf '%s\n' "$core" | grep -c "STALE $p")"
+  assert "a dated record is never stale and owes no review date: $p" "0" "$(printf '%s\n' "$core" | grep -cE "(STALE|NO-REVIEW-DATE) $p")"
 done
 assert "a superseded page is never stale" "0" "$(printf '%s\n' "$core" | grep -c 'STALE concepts/superseded.md')"
 assert "a deprecated page is never stale" "0" "$(printf '%s\n' "$core" | grep -c 'STALE concepts/deprecated.md')"
@@ -48,7 +48,7 @@ p = sys.argv[1]; c = json.load(open(p)); c["stale_exempt_types"] = []
 json.dump(c, open(p, "w"))
 PY
 core=$(python3 "$H/lint-core.py" "$SW" 2>&1)
-assert_contains "stale_exempt_types: [] restores the calendar for every type" "STALE decisions/old-decision.md (" "$core"
+assert_contains "stale_exempt_types: [] makes every type owe a review date" "NO-REVIEW-DATE decisions/old-decision.md" "$core"
 python3 - "$H" <<'PY'
 import sys; sys.path.insert(0, sys.argv[1]); import wikilib
 assert wikilib.DEFAULTS["stale_exempt_types"] == ["decision-log", "decision", "analysis", "notes", "note", "archive"]
@@ -76,7 +76,7 @@ assert_contains "and keeps its event" 'human:andrew' "$v"
 assert "and leaves no dangling list item" "0" "$(grep -c '^  - by' "$SW/concepts/block.md")"
 page concepts/sa.md 'type: concept' 'title: SA' "$old" 'stale_after: 2021-01-01'
 out=$($FM set "$SW/concepts/sa.md" verified=now 2>&1)
-assert_contains "a verification says it does not clear a passed stale_after" "does not clear" "$out"
+assert "a recorded re-check moves a passed stale_after forward" "0" "$(python3 "$H/lint-core.py" "$SW" 2>&1 | grep -c 'STALE concepts/sa.md')"
 rm -rf "$(dirname "$SW")"
 
 echo "--- OKF tree conformance: index frontmatter, superseded pages (lint --fix) ---"

@@ -18,7 +18,7 @@ Standalone: python3 hooks/lint-core.py [WIKI_ROOT]
 Ends with a machine line (all counts on one line):
     CORE broken= unresolved= badyaml= notype= stale= orphan= collision= unindexed=
          missingfield= deadend= staleptr= chain= external= extmissing= ignored= navonly=
-         oversize=
+         oversize= noreviewdate=
 """
 import datetime
 import os
@@ -69,6 +69,7 @@ fence = re.compile(r"^\s*(```|~~~)")
 keyline = re.compile(r"^([A-Za-z_][\w-]*):[ \t]*(.*)$")
 issues, linked = [], set()
 broken = unresolved = notype = notypechanged = stale = orphan = badyaml = collision = unindexed = 0
+noreviewdate = 0
 yamlold = 0
 changed = wikilib.changed_paths(KB)
 try:  # a real YAML parser when one is installed: OKF's one hard producer MUST is parseable YAML
@@ -273,6 +274,11 @@ for f in files:
     if why:
         issues.append(f"  STALE {f} ({why})")
         stale += 1
+    if fmblock and wikilib.owes_review_date(text, f, stale_cfg) \
+            and not (wikilib.frontmatter_value(fmblock.group(1), "stale_after") or "").strip():
+        issues.append(f"  NO-REVIEW-DATE {f} (an evergreen page with no stale_after, so nothing "
+                      "says when it is due a re-check; fix: wiki-fm stamp, or wiki lint --fix)")
+        noreviewdate += 1
 
 # A link target git is configured to ignore resolves for whoever wrote it and for nobody
 # else: it is absent from every clone, and search and the graph cannot see it either, since
@@ -417,4 +423,5 @@ print(f"CORE broken={broken} unresolved={unresolved} badyaml={badyaml} notype={n
       f"notypechanged={notypechanged} yamlold={yamlold} "
       f"stale={stale} orphan={orphan} collision={collision} unindexed={unindexed} "
       f"missingfield={missingfield} deadend={deadend} staleptr={staleptr} chain={chain} "
-      f"external={external} extmissing={extmissing} ignored={ignored} navonly={navonly} oversize={oversize}")
+      f"external={external} extmissing={extmissing} ignored={ignored} navonly={navonly} oversize={oversize} "
+      f"noreviewdate={noreviewdate}")
