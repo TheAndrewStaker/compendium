@@ -48,6 +48,25 @@ NG="$(mktemp -d)"; cp -R "$DW/analyses" "$NG/"
 assert "a non-git wiki reports nothing due, without error" "RECHECK=0" "$(python3 "$H/stale-source.py" --due "$NG" 2>&1 | tail -1 | cut -d' ' -f1)"
 rm -rf "$(dirname "$DW")" "$NG"
 
+echo "--- stale-source --due: same-day precision from verification time and commit time ---"
+SW="$(mktemp -d)/wiki"
+mkdir -p "$SW/notes" "$SW/analyses"
+printf -- '---\ntype: index\ntitle: K\n---\n' > "$SW/KNOWLEDGE.md"
+printf -- '---\ntype: notes\ntitle: Src\n---\nv1\n' > "$SW/notes/src.md"
+printf -- '---\ntype: analysis\ntitle: Later\ngenerated: {by: "t", at: "2030-03-01T08:00:00Z"}\nverified: [{by: "t", at: "2030-03-01T09:00:00Z"}]\nsources: [../notes/src.md]\n---\nx\n' > "$SW/analyses/later.md"
+printf -- '---\ntype: analysis\ntitle: Earlier\ngenerated: {by: "t", at: "2030-03-01T08:00:00Z"}\nverified: [{by: "t", at: "2030-03-01T16:00:00Z"}]\nsources: [../notes/src.md]\n---\nx\n' > "$SW/analyses/earlier.md"
+printf -- '---\ntype: analysis\ntitle: Dateonly\ngenerated: {by: "t", at: "2030-03-01"}\nverified: [{by: "t", at: "2030-03-01"}]\nsources: [../notes/src.md]\n---\nx\n' > "$SW/analyses/dateonly.md"
+git -C "$SW" init -q
+git -C "$SW" add -A
+GIT_COMMITTER_DATE=2030-02-01T12:00:00+00:00 git -C "$SW" -c user.name=t -c user.email=t@t commit -qm one
+printf 'v2\n' >> "$SW/notes/src.md"
+GIT_COMMITTER_DATE=2030-03-01T15:00:00+00:00 git -C "$SW" -c user.name=t -c user.email=t@t commit -qam two
+due=$(python3 "$H/stale-source.py" --due "$SW")
+assert_contains "checked at 09:00, source changed at 15:00 the same day: flagged" "RE-CHECK analyses/later.md" "$due"
+assert "checked at 16:00, source changed at 15:00: not flagged" "0" "$(printf '%s\n' "$due" | grep -c 'RE-CHECK analyses/earlier.md')"
+assert "date-only evidence on the same day keeps the old behaviour" "0" "$(printf '%s\n' "$due" | grep -c 'RE-CHECK analyses/dateonly.md')"
+rm -rf "$(dirname "$SW")"
+
 echo "--- vocab-check: type vocabulary and newly added free-text citations ---"
 VW="$(mktemp -d)/wiki"
 mkdir -p "$VW/concepts"

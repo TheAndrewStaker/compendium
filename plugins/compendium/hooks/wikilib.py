@@ -709,6 +709,34 @@ def verified_on(fm_text):
     return max(dates) if dates else _date(frontmatter_value(fm_text, "reviewed"))
 
 
+def _timed_instant(v):
+    """An RFC 3339 date-time as an aware datetime, or None for a date-only or unreadable value."""
+    m = re.match(r"\s*['\"]?(\d{4}-\d{2}-\d{2}T[^'\"\s]+)", v or "")
+    if not m:
+        return None
+    t = m.group(1).replace("Z", "+00:00")
+    try:
+        d = datetime.datetime.fromisoformat(t)
+    except ValueError:
+        return None
+    return d if d.tzinfo else None
+
+
+def checked_instant(fm_text):
+    """The moment a page was last known right, when its newest event (the later of `generated.at`
+    and each `verified[].at`) records a time of day: an aware datetime. None when that event is
+    date-only (a legacy `reviewed:`/`timestamp:`, or a bare date), so callers compare dates."""
+    events = [e.get("at") for e in okf_entries(fm_text, "verified")]
+    events += [e.get("at") for e in okf_entries(fm_text, "generated")[:1]]
+    top = checked_on(fm_text)
+    if not top:
+        return None
+    same = [v for v in events if _date(v) == top]
+    if not same or any(_timed_instant(v) is None for v in same):
+        return None
+    return max(_timed_instant(v) for v in same)
+
+
 def checked_on(fm_text):
     """The date a page was last known right: the later of its last change and its last
     verification (a verification older than a rewrite checked a version that no longer exists)."""

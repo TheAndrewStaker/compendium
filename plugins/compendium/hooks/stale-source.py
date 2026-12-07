@@ -10,7 +10,8 @@ Modes:
              diff (default HEAD~1..HEAD; override with --range A..B). Whitespace-only source
              changes are ignored (git diff -w).
   --standing BACKSTOP for sources OUTSIDE this repo (external abs paths): compare the
-             source's commit date to the page's verification date.
+             source's commit time to the page's verification time when both record a time of
+             day, else their dates.
   --due      every path source, inside the repo or out: a source whose last commit is
              newer than the page's verification date. No range or cursor, so a flag
              clears only when the page records a re-verification (OKF `verified`; legacy `reviewed:`). Pages under
@@ -60,6 +61,10 @@ def verif_date(text):
     return wikilib.checked_on(wikilib.fm_block(text))
 
 
+def verif_instant(text):
+    return wikilib.checked_instant(wikilib.fm_block(text))
+
+
 def resolve(page, sf):
     sf = re.sub(r'\s+"[^"]*"$', "", sf).strip()
     kind = wikilib.citation_kind(sf)
@@ -69,6 +74,26 @@ def resolve(page, sf):
     if not os.path.isabs(p):
         p = os.path.normpath(os.path.join(os.path.dirname(page), sf))
     return ("path", p)
+
+
+def parse_instant(v):
+    try:
+        d = datetime.datetime.fromisoformat((v or "").strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return d if d.tzinfo else None
+
+
+def git_instant(path):
+    """Commit time (aware) of a source outside this repo, or None."""
+    d = path if os.path.isdir(path) else (os.path.dirname(path) or ".")
+    root = sh("git", "-C", d, "rev-parse", "--show-toplevel").strip()
+    if not root:
+        return None
+    follow = [] if os.path.isdir(path) else ["--follow"]
+    out = sh("git", "-C", root, "log", "-1", *follow, "--format=%cI", "--",
+             os.path.relpath(path, root)).strip()
+    return parse_instant(out)
 
 
 def git_date(path):
@@ -87,13 +112,14 @@ def git_date(path):
 
 
 def kb_dates():
-    """{repo-relative path: date of its last commit}, from one log pass."""
-    out = subprocess.run(["git", "log", "--format=%x00%cs", "--name-only"],
+    """{repo-relative path: (date, commit instant) of its last commit}, from one log pass."""
+    out = subprocess.run(["git", "log", "--format=%x00%cs %cI", "--name-only"],
                          capture_output=True, text=True).stdout
     dates, cur = {}, None
     for line in out.splitlines():
         if line.startswith("\0"):
-            cur = line[1:]
+            d, _, i = line[1:].partition(" ")
+            cur = (d, parse_instant(i))
         elif line and cur:
             dates.setdefault(os.path.normpath(line), cur)
     return dates
@@ -128,12 +154,19 @@ for f in files:
             if inside_kb:
                 if not os.path.isfile(target):
                     continue
-                sd = dates.get(os.path.normpath(os.path.relpath(real_target, real_kb)))
+                sd, si = dates.get(os.path.normpath(os.path.relpath(real_target, real_kb)),
+                                   (None, None))
             else:
-                sd = git_date(target)
+                sd, si = git_date(target), git_instant(target)
             vd = verif_date(text)
-            if sd and vd and sd > vd:
-                recheck.append((f, sf, f"source {sd} > verified {vd}"))
+            vi = verif_instant(text)
+            if sd and vd:
+                if vi and si:
+                    # both sides carry a time of day: a source changed later the same day counts
+                    if si > vi:
+                        recheck.append((f, sf, f"source {si.isoformat()} > verified {vi.isoformat()}"))
+                elif sd > vd:
+                    recheck.append((f, sf, f"source {sd} > verified {vd}"))
         else:
             if inside_kb and os.path.isfile(target):
                 rel = os.path.normpath(os.path.relpath(real_target, real_kb))
