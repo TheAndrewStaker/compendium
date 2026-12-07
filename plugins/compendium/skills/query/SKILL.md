@@ -40,7 +40,7 @@ and to *grow* it, so the next query is cheaper. **Wiki root.** The configured ro
    ```bash
    bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/bin/wiki-query" --trust <page> <page> ...
    ```
-   The command lists the pages most trustworthy first. **When cited pages disagree**, prefer them
+   The command lists the pages most trustworthy first. **When cited pages disagree** and a controlling primary artifact they cite settles it (a repo file, a commit, a staged source), read it and follow it. Only when none does, prefer them
    in that order (a current `stable` page, then the higher tier, then not stale, then the later
    `generated`), say in the answer that they disagree and which one you followed, and do not blend
    the two claims into one. A page shown "verified ..., before its last change" was checked, then
