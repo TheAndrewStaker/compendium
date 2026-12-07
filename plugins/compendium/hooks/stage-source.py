@@ -7,7 +7,8 @@ large_file_mb is refused there, because git keeps a big file in history for good
 --media instead: it is MOVED into sources-media/ (gitignored, machine-local), so a large
 recording is not kept twice; stage its text (a transcript, an extract) into sources/ as usual.
 
-Exit: 0 staged or already staged, 2 usage or I/O error, 3 too large for sources/ (use --media).
+Exit: 0 staged or already staged, 2 usage or I/O error, 3 too large for sources/ (use --media),
+4 the source or its --source-ref holds key material (the rule and place are named, never the text).
 """
 import argparse
 import datetime
@@ -19,6 +20,7 @@ import shutil
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import secretscreen  # noqa: E402
 import wikilib  # noqa: E402
 
 
@@ -59,6 +61,17 @@ def main():
         parser.error(f"source is not a file: {source}")
     if base != destination.parent and base not in destination.parents:
         parser.error(f"destination must be below {area}/")
+
+    leaks = [(r, "--source-ref", n) for r, n in secretscreen.findings([args.source_ref or ""])]
+    if not args.media:
+        with source.open(encoding="utf-8", errors="replace") as stream:
+            leaks += [(r, source.name, n) for r, n in secretscreen.findings(stream)]
+    if leaks:
+        for rule, where, n in leaks:
+            print(f"stage-source: refused, {rule} at {where}:{n}", file=sys.stderr)
+        print("stage-source: nothing was copied or recorded. Remove the key material from the "
+              "source (or say so to the user) and rerun.", file=sys.stderr)
+        return 4
 
     source_hash, source_size = digest(source)
     limit = limit_mb(root)

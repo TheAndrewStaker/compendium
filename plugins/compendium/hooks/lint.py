@@ -346,6 +346,10 @@ def main(argv):
                         f"sources-media/, which git ignores, or raise large_file_mb)"
                         for p, mb in large))
         fail("files over large_file_mb would stay in git history for good")
+    leaks = secret_additions(kb)
+    if leaks:
+        print("\n".join(f"  SECRET-ADDED {rule} {path}:{n}" for rule, path, n in leaks))
+        fail("this change adds key material (rule and place named above; the text is not shown)")
     ignored = ignored_pages(kb, cfg)
     if ignored:
         print("\n".join(f"  IGNORED-PAGE {p}" for p in ignored))
@@ -536,6 +540,26 @@ def large_files(kb):
         if mb > limit:
             found.append((rel, mb))
     return found, limit
+
+
+def secret_additions(kb):
+    """Key material on lines this change ADDS: what the index stages at the commit gate, else the
+    working tree's change against HEAD. Lines already committed are never re-judged, so adding
+    the rule never fails an existing wiki on an unrelated commit."""
+    def git(*args):
+        r = subprocess.run(["git", "-c", "core.quotepath=false", *args], cwd=kb,
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+        return r.returncode, r.stdout
+    if git("rev-parse", "--git-dir")[0] != 0:
+        return []
+    base = ["diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", "--diff-filter=AM"]
+    has_head = git("rev-parse", "--verify", "-q", "HEAD")[0] == 0
+    if os.environ.get("WIKI_CHECK_INDEX") == "1":
+        args = base + ["--cached"] + (["HEAD"] if has_head else [])
+    else:
+        args = base + (["HEAD"] if has_head else ["--cached"])
+    import secretscreen
+    return secretscreen.diff_findings(git(*args)[1])
 
 
 def untracked_pages(kb):

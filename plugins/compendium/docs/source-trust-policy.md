@@ -14,7 +14,7 @@ Synthesized pages, proposals and metadata (frontmatter, ledger references, commi
 credential ("the deploy token"), never its value.
 
 Before staging, check whether the source contains credentials, private keys, regulated personal data, or
-licensed material that should not enter git. Stop and ask before persisting questionable material. A URL is
+licensed material that should not enter git. Stop and ask before persisting questionable material. A narrow screen backs this up: `stage-source.py` (the source and its `--source-ref`) and the commit gate (lines a commit adds) refuse high-confidence key material (PEM private key headers, GitHub and Anthropic tokens, AWS access key ids), naming the rule and the file:line, never the text. A URL is
 not proof of trustworthiness; preserve its provenance and distinguish source claims from corroborated facts.
 
 For a local file (including a temporary file produced by a URL fetch), stage with:
