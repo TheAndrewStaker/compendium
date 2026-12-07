@@ -133,11 +133,11 @@ Alpha. See [beta](e2e-beta.md).
 ' > "$GW2/concepts/e2e-alpha.md"
 git -C "$GW2" add -A
 out=$(cd "$GW2" && WIKI_CHECK_INDEX=1 WIKI_LINT_GATE_ONLY=1 python3 hooks/lint.py . 2>&1); rc=$?
-assert "a broken link plus budget failures still exits 1" "1" "$rc"
+assert "a broken link plus error-rule failures still exits 1" "1" "$rc"
 assert_contains "the broken link is named" "BROKEN LINK concepts/e2e-alpha.md" "$out"
 assert_contains "and, in the same run, the orphan" "ORPHAN concepts/e2e-alpha.md" "$out"
 assert_contains "and the unindexed page" "UNINDEXED concepts/e2e-alpha.md" "$out"
-assert_contains "one FAIL line names both reasons" "malformed YAML frontmatter; configured advisory budget exceeded" "$out"
+assert_contains "one FAIL line names both reasons" "malformed YAML frontmatter; errors: orphans" "$out"
 rm -rf "$(dirname "$GW2")"
 
 echo "--- skill texts ---"

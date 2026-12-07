@@ -43,7 +43,7 @@ assert "it fails the commit gate" "1" "$rc"
 assert_contains "naming the line" "PORT-HASH concepts/cut.md" "$hl"
 rm -rf "$(dirname "$HW")"
 
-echo "--- status: is OKF's lifecycle enum; other values are flagged, a budget gates them ---"
+echo "--- status: is OKF's lifecycle enum; other values are flagged, every wiki's gate refuses it ---"
 STAT_W="$(mktemp -d)/wiki"
 mkdir -p "$STAT_W/concepts"
 printf '%s\n' '---' 'type: concept' 'title: Free' 'status: "EXECUTED, see log"' '---' 'body' > "$STAT_W/concepts/free.md"
@@ -53,12 +53,17 @@ stat_port=$(python3 "$H/frontmatter-portability.py" "$STAT_W")
 assert_contains "a free-text status is flagged" "PORT-STATUS concepts/free.md" "$stat_port"
 assert "an enum status is not flagged" "0" "$(printf '%s\n' "$stat_port" | grep -c 'PORT-STATUS concepts/enum.md')"
 assert_contains "machine line counts it" "status=1" "$(printf '%s\n' "$stat_port" | tail -1)"
-bash "$H/lint.sh" "$STAT_W" >/dev/null 2>&1; rc=$?
-assert "without a budget it stays advisory" "0" "$rc"
-printf '{"advisory_budgets":{"okf_status":0}}\n' > "$STAT_W/wiki.config.json"
 stat_lint=$(bash "$H/lint.sh" "$STAT_W" 2>&1); rc=$?
-assert "advisory_budgets.okf_status gates it" "1" "$rc"
+assert "a free-text status refuses the gate with no config" "1" "$rc"
+assert_contains "the verdict names the okf-status rule" "ERROR okf-status=" "$stat_lint"
 assert_contains "the gate names the page" "PORT-STATUS concepts/free.md" "$stat_lint"
+# the fixture is also orphaned and undated: --baseline lists every failing page under lint_skip
+python3 "$H/lint.py" --baseline "$STAT_W" >/dev/null
+assert "baseline lists the free-text status page under okf-status" "yes" \
+  "$(python3 -c "import json,sys; print('yes' if 'concepts/free.md' in json.load(open(sys.argv[1]))['lint_skip'].get('okf-status',[]) else 'no')" "$STAT_W/wiki.config.json")"
+stat_lint=$(bash "$H/lint.sh" "$STAT_W" 2>&1); rc=$?
+assert "with the page in lint_skip the gate passes" "0" "$rc"
+assert "and the skipped finding is not printed" "0" "$(printf '%s\n' "$stat_lint" | grep -c 'PORT-STATUS concepts/free.md')"
 rm -rf "$(dirname "$STAT_W")"
 
 echo "--- description length is an outlier guard, not a house style ---"

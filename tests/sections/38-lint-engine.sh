@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The one-interpreter lint (hooks/lint.py behind hooks/lint.sh) and the P5 lint features:
-# extension counters as <ext>.<counter> budgets, INDEX-BLURB, the Neighbors-Left: trailer,
+# extension counters (never limited; an extension refuses by its own fail= count), INDEX-BLURB, the Neighbors-Left: trailer,
 # `wiki fm stamp` and `wiki lint --fix`.
 # Sourced setup (tests/lib.sh) gives CORE, H, assert helpers.
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib.sh"
@@ -10,7 +10,7 @@ python3 "$CORE/bin/wiki-scaffold" "$LW" >/dev/null 2>&1
 git -C "$LW" init -q; git -C "$LW" config user.name t; git -C "$LW" config user.email t@t
 git -C "$LW" config core.hooksPath hooks
 mk() { # mk <rel> <title> <description> <body>
-  printf -- '---\ntype: concept\ntitle: %s\ndescription: %s\ntimestamp: 2026-01-01\n---\n%s\n' "$2" "$3" "$4" > "$LW/$1"; }
+  printf -- '---\ntype: concept\ntitle: %s\ndescription: %s\ntimestamp: 2026-01-01\nstale_after: "2999-01-01"\n---\n%s\n' "$2" "$3" "$4" > "$LW/$1"; }
 mk concepts/alpha.md Alpha "The first letter." "Alpha is 42.5% of [beta](beta.md)."
 mk concepts/beta.md Beta "The second letter." "Beta links [alpha](alpha.md)."
 printf -- '- [Alpha](alpha.md) — The first letter.\n- [Beta](beta.md) — The second letter.\n' >> "$LW/concepts/index.md"
@@ -48,14 +48,9 @@ assert_contains "showing the crash" "boom" "$out"
 mv "$LW/lint-core.bak" "$LW/hooks/lint-core.py"
 cp "$LW/hooks/graph-check.py" "$LW/graph.bak"; cp "$LW/wiki.config.json" "$LW/cfg.bak"
 printf 'raise RuntimeError("boom")\n' > "$LW/hooks/graph-check.py"
-python3 - "$LW/wiki.config.json" <<'PY'
-import json, sys
-p = sys.argv[1]; c = json.load(open(p)); c.setdefault("advisory_budgets", {})["islands"] = 0
-json.dump(c, open(p, "w"), indent=2)
-PY
 out=$(WIKI_LINT_GATE_ONLY=1 bash "$LW/hooks/lint.sh" "$LW" 2>&1); rc=$?
-assert "a crashing checker whose counter is budgeted fails closed" "2" "$rc"
-assert_contains "naming the counter" "budgeted counters could not be read: islands" "$out"
+assert "a crashing checker fails closed (every error rule refuses, so its counter is always needed)" "2" "$rc"
+assert_contains "naming the counter" "counters could not be read: islands" "$out"
 mv "$LW/graph.bak" "$LW/hooks/graph-check.py"; mv "$LW/cfg.bak" "$LW/wiki.config.json"
 printf '/notes/hidden.md\n' >> "$LW/.gitignore"
 printf -- '---\ntype: notes\ntitle: H\n---\nh\n' > "$LW/notes/hidden.md"
@@ -64,30 +59,42 @@ assert "a gitignored page in a default content folder fails (no content_dirs in 
 assert_contains "naming it" "IGNORED-PAGE notes/hidden.md" "$out"
 rm "$LW/notes/hidden.md"; git -C "$LW" checkout -q -- .gitignore
 
-echo "--- extension counters are budgetable as <ext>.<counter> ---"
+echo "--- extension counters cannot be limited: an extension refuses by its own fail= count ---"
 mkdir -p "$LW/.wiki/ext/cnt"
 printf '{"api": 1, "name": "cnt", "phases": {"check": [{"run": "c.py"}]}}\n' > "$LW/.wiki/ext/cnt/ext.json"
 printf 'print("  CNT-NOTE something")\nprint("EXT cnt fail=0 warn=1 notes=3")\n' > "$LW/.wiki/ext/cnt/c.py"
 python3 - "$LW/wiki.config.json" <<'PY'
 import json, sys
 p = sys.argv[1]; c = json.load(open(p))
-c["extensions"] = ["cnt"]; c.setdefault("advisory_budgets", {})["cnt.notes"] = 2
+c["extensions"] = ["cnt"]
 json.dump(c, open(p, "w"), indent=2)
 PY
 out=$(bash "$LW/hooks/lint.sh" "$LW" 2>&1); rc=$?
-assert "an extension counter over its budget fails" "1" "$rc"
-assert_contains "with a BUDGET line" "BUDGET cnt.notes=3 limit=2" "$out"
+assert "an extension counter alone never refuses" "0" "$rc"
+assert_contains "it shows in the summary" "notes:3" "$out"
 python3 - "$LW/wiki.config.json" <<'PY'
 import json, sys
 p = sys.argv[1]; c = json.load(open(p))
-c["advisory_budgets"]["cnt.notes"] = 3
+c["advisory_budgets"] = {"cnt.notes": 2}
 json.dump(c, open(p, "w"), indent=2)
 PY
-assert "and passes within it" "0" "$(bash "$LW/hooks/lint.sh" "$LW" >/dev/null 2>&1; echo $?)"
+out=$(bash "$LW/hooks/lint.sh" "$LW" 2>&1); rc=$?
+assert "a <ext>.<counter> limit is no longer read: refused" "1" "$rc"
+assert_contains "with the CONFIG line" "  CONFIG advisory_budgets is no longer read" "$out"
+assert "and no BUDGET line exists" "0" "$(printf '%s\n' "$out" | grep -c 'BUDGET')"
+printf 'print("  CNT-BAD something")\nprint("EXT cnt fail=1 warn=0 notes=3")\n' > "$LW/.wiki/ext/cnt/c.py"
 python3 - "$LW/wiki.config.json" <<'PY'
 import json, sys
 p = sys.argv[1]; c = json.load(open(p))
-c["extensions"] = []; del c["advisory_budgets"]["cnt.notes"]
+c.pop("advisory_budgets", None)
+json.dump(c, open(p, "w"), indent=2)
+PY
+out=$(bash "$LW/hooks/lint.sh" "$LW" 2>&1); rc=$?
+assert "an extension's own fail= count refuses" "1" "$rc"
+python3 - "$LW/wiki.config.json" <<'PY'
+import json, sys
+p = sys.argv[1]; c = json.load(open(p))
+c["extensions"] = []
 json.dump(c, open(p, "w"), indent=2)
 PY
 rm -r "$LW/.wiki"; git -C "$LW" add -A; git -C "$LW" commit -qm cfg >/dev/null 2>&1

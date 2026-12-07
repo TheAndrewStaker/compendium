@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # OVERSIZE (plan V5): a content page whose prose outgrew one subject. On the home wiki it names
 # initiatives/mcp-midi-control.md (17k words of status log) and not reference/movie-collection.md
-# (21k words, 90% table rows: a catalogue, scaled by content). Advisory, budget `oversize`,
+# (21k words, 90% table rows: a catalogue, scaled by content). An error rule (`oversize`; a page can be named in lint_skip),
 # threshold `page_max_words` (default 8000; 0 turns it off).
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib.sh"
 
@@ -23,8 +23,9 @@ put("reference/catalogue.md", "reference", "| Title | Year | Format |\n|---|---|
     + "\nA catalogue.\n")                                                            # tables: data
 put("concepts/coded.md", "concept", "```\n" + ("token " * 5000) + "\n```\nShort prose.\n")
 PY
-git -C "$ZW" add -A; git -C "$ZW" commit -qm seed --no-verify
-setmax() { python3 -c "import json,sys; p=sys.argv[1]; c=json.load(open(p)); c['page_max_words']=int(sys.argv[2]); c['advisory_budgets']={}; json.dump(c, open(p,'w'), indent=2)" "$ZW/wiki.config.json" "$1"; }
+# the fixture is deliberately untidy (orphans, no review dates): record that backlog, not oversize
+git -C "$ZW" add -A; python3 "$H/lint.py" --baseline "$ZW" >/dev/null; git -C "$ZW" add -A; git -C "$ZW" commit -qm seed --no-verify
+setmax() { python3 -c "import json,sys; p=sys.argv[1]; c=json.load(open(p)); c['page_max_words']=int(sys.argv[2]); json.dump(c, open(p,'w'), indent=2)" "$ZW/wiki.config.json" "$1"; }
 core() { python3 "$H/lint-core.py" "$ZW" 2>&1; }
 
 echo "--- default 8000: nothing here is that large ---"
@@ -39,13 +40,15 @@ assert "a short page is not flagged" "0" "$(core | grep -c 'OVERSIZE concepts/sm
 assert "counted" "1" "$(core | sed -n 's/.*oversize=\([0-9]*\).*/\1/p')"
 out=$(bash "$H/lint.sh" "$ZW" 2>&1); rc=$?
 assert_contains "lint's summary carries it" "oversize:1" "$out"
-assert "advisory: lint passes" "0" "$rc"
+assert "an error rule: lint refuses" "1" "$rc"
+assert_contains "with its ERROR line" "  ERROR oversize=1" "$out"
 setmax 0
 assert "page_max_words 0 turns it off" "0" "$(core | grep -c 'OVERSIZE')"
 setmax 2000
-python3 -c "import json,sys; p=sys.argv[1]; c=json.load(open(p)); c['advisory_budgets']={'oversize':0}; json.dump(c, open(p,'w'), indent=2)" "$ZW/wiki.config.json"
-bash "$H/lint.sh" "$ZW" >/dev/null 2>&1
-assert "an oversize budget of 0 gates it" "1" "$?"
+python3 -c "import json,sys; p=sys.argv[1]; c=json.load(open(p)); c['lint_skip']=dict(c.get('lint_skip') or {}, oversize=['concepts/big.md']); json.dump(c, open(p,'w'), indent=2)" "$ZW/wiki.config.json"
+out=$(bash "$H/lint.sh" "$ZW" 2>&1); rc=$?
+assert "a lint_skip entry passes the oversize page" "0" "$rc"
+assert "and hides its finding" "0" "$(printf '%s\n' "$out" | grep -c 'OVERSIZE')"
 rm -rf "$(dirname "$ZW")"
 
 finish

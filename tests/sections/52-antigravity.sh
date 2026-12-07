@@ -20,7 +20,8 @@ printf '/.auto-commit-failed\n' > "$FW/.gitignore"
 git -C "$FW" init -q
 git -C "$FW" config user.name t; git -C "$FW" config user.email t@t
 git -C "$FW" config core.hooksPath hooks
-git -C "$FW" add -A && git -C "$FW" commit -qm init >/dev/null 2>&1
+# the fixture is untidy (no review dates, no folder index): record that backlog so the gate passes
+git -C "$FW" add -A && python3 "$H/lint.py" --baseline "$FW" >/dev/null && git -C "$FW" add -A && git -C "$FW" commit -qm init >/dev/null 2>&1
 TR="$(dirname "$FW")/transcript.jsonl"
 J() { python3 -c "import json,sys; d=json.load(sys.stdin); print(eval(sys.argv[1]))" "$1"; }
 

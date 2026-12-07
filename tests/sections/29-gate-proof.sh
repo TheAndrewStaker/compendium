@@ -6,11 +6,11 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib.sh"
 
 echo "--- gate proof, gate log ---"
 GW="$(mktemp -d)/wiki"; mkdir -p "$GW"/notes
-printf -- '{"content_dirs": ["notes/"], "advisory_budgets": {"orphan": 0, "unindexed": 0}}\n' > "$GW/wiki.config.json"
+printf -- '{"content_dirs": ["notes/"]}\n' > "$GW/wiki.config.json"
 printf -- '---\ntype: index\ntitle: Map\n---\n[notes](notes/index.md) [state](STATE.md)\n' > "$GW/KNOWLEDGE.md"
 printf -- '---\ntype: state\n---\nFocus.\n' > "$GW/STATE.md"
-printf -- '---\ntype: index\ntitle: Notes\n---\n- [A](a.md): first\n' > "$GW/notes/index.md"
-printf -- '---\ntype: notes\ntitle: A\n---\nbody, see [catalog](index.md)\n' > "$GW/notes/a.md"
+printf -- '- [A](a.md): first\n' > "$GW/notes/index.md"
+printf -- '---\ntype: analysis\ntitle: A\ndescription: d\n---\nbody, see [catalog](index.md)\n' > "$GW/notes/a.md"
 python3 "$CORE/bin/wiki-vendor" --install "$GW" >/dev/null 2>&1
 git -C "$GW" init -q && git -C "$GW" config user.email t@example.com && git -C "$GW" config user.name T
 git -C "$GW" add -A >/dev/null 2>&1 && git -C "$GW" commit -qm base --no-verify
@@ -28,11 +28,11 @@ assert_contains "and reads them back from the gate log" "2 refusals and 1 commit
 assert "gate-proof leaves the wiki's HEAD alone" "$gw_head" "$(git -C "$GW" rev-parse HEAD)"
 assert "and its working tree clean" "" "$(git -C "$GW" status --porcelain)"
 
-printf -- '---\ntype: notes\ntitle: B\n---\n[gone](missing.md) [catalog](index.md)\n' > "$GW/notes/b.md"
+printf -- '---\ntype: analysis\ntitle: B\ndescription: d\nstale_after: 2099-01-01\n---\n[gone](missing.md) [catalog](index.md)\n' > "$GW/notes/b.md"
 printf -- '- [B](b.md): second\n' >> "$GW/notes/index.md"
 nocc python3 "$CORE/bin/wiki-commit" --root "$GW" -m "bad" notes/b.md notes/index.md >/dev/null 2>&1
 assert "a broken link is refused" "1" "$?"
-printf -- '---\ntype: notes\ntitle: B\n---\n[catalog](index.md)\n' > "$GW/notes/b.md"
+printf -- '---\ntype: analysis\ntitle: B\ndescription: d\nstale_after: 2099-01-01\n---\n[catalog](index.md)\n' > "$GW/notes/b.md"
 nocc python3 "$CORE/bin/wiki-commit" --root "$GW" -m "good" notes/b.md notes/index.md >/dev/null 2>&1
 assert "the repaired page commits" "0" "$?"
 gl=$(python3 "$CORE/bin/wiki" --root "$GW" gate-log 2>&1)

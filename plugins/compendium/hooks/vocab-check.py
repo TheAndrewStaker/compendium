@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Frontmatter vocabulary advisories. Advisory only, always exits 0; lint.sh decides the
-gate through advisory_budgets (unknown_type, uncheckable_sources_added).
+refuse the commit as error rules (unknown-type, uncheckable-added).
 
   UNKNOWN-TYPE        a page's `type:` is not in config `types` (no check when unset).
   TYPE-DRIFT          two spellings of one type across the wiki: case, separators or a plural

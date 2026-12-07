@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # git pre-commit gate for the wiki: let extensions regenerate their files, then run the
-# deterministic lint. Blocks the commit only on the hard checks, a configured budget, or an
-# enabled extension's gate codes; other advisory warnings pass.
+# deterministic lint. Blocks the commit on any gate or error rule and on an enabled extension's
+# gate codes; the lint has no warnings.
 # This is the wiki's OWN copy (installed by wiki-setup into <wiki>/hooks/), so a bare clone
 # lints without the plugin present. Bypass once with: git commit --no-verify
 # Lint the repo being committed (its toplevel), NOT a configured WIKI_ROOT: a plain-terminal
@@ -69,7 +69,7 @@ out=$(WIKI_CHECK_INDEX=1 "$L/lint.sh" "$KB"); rc=$?
   if [ "$rc" -ne 0 ]; then
     ext_codes=$("$PY" "$H/ext.py" gate-codes "$KB" 2>/dev/null | tr ' ' '|')
     checks=$(printf '%s\n' "$out" | sed -nE \
-      -e 's/^  BUDGET ([a-z_]*)=.*/\1/p' \
+      -e 's/^  ERROR ([a-z-]*)=.*/\1/p' \
       -e "s/^  (BROKEN|UNRESOLVED|BADYAML|PORT-DUPKEY|PORT-TAB|PORT-HASH${ext_codes:+|$ext_codes}) .*/\\1/p" \
       | tr 'A-Z' 'a-z' | sort -u | paste -sd, -)
     [ -n "$checks" ] || checks="other"

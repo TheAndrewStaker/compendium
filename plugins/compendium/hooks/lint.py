@@ -2,7 +2,7 @@
 """lint.py: the knowledge-base lint, every checker in one interpreter.
 
 Behavior is lint.sh's (that file is now a thin wrapper around this one): the same checkers, the
-same output, summary line, budgets, history and exit codes. Before, each checker started its own
+same output, summary line, history and exit codes. Before, each checker started its own
 Python; on Windows an interpreter start costs about 60-100 ms, and a lint ran a dozen of them.
 Here each checker runs through runpy.run_path with sys.argv patched, its stdout and stderr
 captured and SystemExit caught, so the checkers themselves stay unchanged scripts that also run
@@ -12,11 +12,12 @@ Every rule either refuses the commit or is scheduled:
 - refuses: broken links, unresolved commit-gate tokens, malformed frontmatter YAML, duplicate
   keys / tabs / values cut at ' #', an enabled extension's gate failures or an extension that
   could not run (fail closed), gitignored pages in content_dirs, large files, and every error
-  rule over the limit advisory_budgets gives it (a rule with no limit only prints);
+  rule, except on a page lint_skip in wiki.config.json names for that rule;
 - scheduled (`lint.py --scheduled [--since REV] ROOT`): findings a date or another page's
   change can create with no edit to the page, for a daily job, never shown at a commit.
-`lint.py --baseline ROOT` writes today's error counts as limits, so an existing backlog stops
-blocking while every new instance still refuses.
+`lint.py --baseline ROOT` lists in lint_skip the pages that fail an error rule today, so a
+backlog found when the gate is first turned on stops blocking and each page still has to be fixed
+to leave the list.
 
 Environment: WIKI_LINT_GATE_ONLY=1 prints only lines that can fail the commit (and the
 verdict) and writes no history. WIKI_CHECK_INDEX is read by the checkers themselves.
@@ -44,11 +45,13 @@ CHECKERS = ("lint-core.py", "graph-check.py", "missed-links.py", "wanted-pages.p
 CORE_ = ("f", "CORE ")
 # The rule table: one row per counter, in summary order. (summary name, checker output, how to
 # read the count, limit name or None, the line prefix naming each finding, tier, what it means).
-# Tiers: gate always refuses the commit. error refuses once advisory_budgets gives the rule a
-# limit: 0, or a baseline for a backlog not yet cleaned (`lint.py --baseline` writes every
-# limit: today's count, 0 where clean). A wiki with every limit set has no warnings. scheduled rules can become true with no edit to the page (a date passes, another
-# page changes), so no commit owns them: `lint.py --scheduled` lists them for a daily job.
-# `lint.py --rules` prints the table.
+# Tiers: gate and error both refuse the commit, in every wiki; there is no warning tier. An
+# error differs from a gate in one way: `lint_skip` in wiki.config.json may name pages a rule
+# passes over ({"oversize": ["analyses/long.md"]}), for a backlog found when the gate is first
+# turned on (`lint.py --baseline` writes today's). An entry whose page no longer fails the rule
+# is itself refused, so the list only shrinks. scheduled rules can become true with no edit to
+# the page (a date passes, another page changes), so no commit owns them: `lint.py --scheduled`
+# lists them for a daily job. `lint.py --rules` prints the table.
 RULES = (
     ("broken-links", "core", CORE_ + ("broken",), None, "  BROKEN ", "gate",
      "a relative link to a file that does not exist"),
@@ -112,7 +115,45 @@ RULES = (
 )
 ERRORS = tuple(r for r in RULES if r[5] == "error")
 SCHEDULED = tuple(r for r in RULES if r[5] == "scheduled")
-BUDGETS = tuple(r[3] for r in ERRORS)
+# Rules that judge only what the current change adds: there is no backlog to skip.
+CHANGE_ONLY = ("missed-links-added", "no-type-changed", "uncheckable-added")
+SKIPPABLE = tuple(r[0] for r in ERRORS if r[0] not in CHANGE_ONLY)
+
+
+def finding_page(line, prefix):
+    """The page a finding line names: the path after the rule's prefix, up to its .md (a path
+    may hold spaces, so the first word is not enough)."""
+    rest_ = line[len(prefix):].strip()
+    m = re.match(r"(.*?\.md)(?=\s|$)", rest_)
+    return m.group(1) if m else (rest_.split() or [""])[0]
+
+
+def finding_weight(rule, line):
+    """How many of the rule's count one finding line stands for (an island line counts its
+    whole cluster)."""
+    if rule == "islands":
+        m = re.search(r"\(\+(\d+) more in its cluster\)$", line)
+        return 1 + (int(m.group(1)) if m else 0)
+    return 1
+
+
+def read_skip(cfg):
+    """lint_skip as {rule: set(pages)}, plus the entries that cannot mean anything."""
+    raw, skip, bad = cfg.get("lint_skip"), {}, []
+    if raw is None:
+        return skip, bad
+    if not isinstance(raw, dict):
+        return skip, ["lint_skip must be an object of rule name to a list of page paths"]
+    for rule, pages in raw.items():
+        if rule in CHANGE_ONLY:
+            bad.append(f"{rule} judges only what a change adds, so it takes no skip entries")
+        elif rule not in SKIPPABLE:
+            bad.append(f"{rule} is not an error rule (lint.py --rules lists them)")
+        elif not (isinstance(pages, list) and all(isinstance(x, str) for x in pages)):
+            bad.append(f"{rule} must be a list of page paths")
+        else:
+            skip[rule] = set(pages)
+    return skip, bad
 
 
 def value(text, how):
@@ -154,9 +195,8 @@ def rest(text, prefix):
 
 def main(argv):
     if argv[1:2] == ["--rules"]:
-        for name, _, _, budget, prefix, tier, doc in RULES:
-            print(f"{name:<20} {tier:<7} {prefix.strip() or '-':<18} "
-                  f"{('budget ' + budget) if budget else '':<34} {doc}")
+        for name, _, _, _, prefix, tier, doc in RULES:
+            print(f"{name:<20} {tier:<9} {prefix.strip() or '-':<18} {doc}")
         return 0
     args = list(argv[1:])
     scheduled, baseline, since = "--scheduled" in args, "--baseline" in args, None
@@ -193,11 +233,13 @@ def main(argv):
             cfg = {}
     except (OSError, ValueError):
         cfg = {}
-    limits = cfg.get("advisory_budgets") or {}
-    limits = limits if isinstance(limits, dict) else {}
-    # An error rule's limit: 0, or the baseline this wiki recorded for a backlog.
-    # (bool is an int here on purpose: lint.sh always read `true` as a limit of 1)
-    budgeted = {k for k, v in limits.items() if isinstance(v, int) and v >= 0}
+    # The skip list comes from the same snapshot as the pages: at the commit gate that is the
+    # staged config (wikilib.load_config), so an uncommitted edit to it cannot pass a commit.
+    try:
+        seen_cfg = wikilib.load_config(kb)
+    except Exception:  # noqa: BLE001 -- an unreadable config is reported by the checkers
+        seen_cfg = cfg
+    skip, skip_bad = read_skip(seen_cfg)
 
     core, core_err, core_rc = run("lint-core.py", kb)
     if scheduled:
@@ -236,18 +278,36 @@ def main(argv):
                   file=sys.stderr)
             sys.stderr.write(core_err)
             return 2
-        say([ln for ln in core.split("\n") if ln.startswith(shown)],
-            lines(graph, "  ISLAND"), lines(mla_out, "  MISSED-LINK-ADDED"),
-            lines(wanted, "  WIKILINK "), lines(port, "  PORT-"),
-            [ln for ln in (vocab or "").split("\n")
-             if ln.startswith(("  UNKNOWN-TYPE ", "  UNCHECKABLE-ADDED "))],
-            lines(ext, "  "))
-
         src = {"core": core, "graph": graph, "mla": mla_out, "wanted": wanted, "port": port,
                "vocab": vocab}
         v = {r[0]: value(src[r[1]], r[2]) for r in RULES if r[5] != "scheduled"}
+        # A page lint_skip names is passed over by that rule: its finding is not printed and
+        # not counted. `left` keeps what still fails, `unused` the entries nothing matched.
+        hidden, left, unused = set(), {}, []
+        for r in ERRORS:
+            found = lines(src[r[1]], r[4])
+            named = skip.get(r[0], set())
+            gone = [ln for ln in found if finding_page(ln, r[4]) in named]
+            if baseline:
+                gone = []
+            hidden.update(gone)
+            left[r[0]] = [ln for ln in found if ln not in gone]
+            if v[r[0]].isdigit():
+                v[r[0]] = str(max(0, int(v[r[0]]) - sum(finding_weight(r[0], ln) for ln in gone)))
+            unused += [(r[0], pg) for pg in sorted(named - {finding_page(ln, r[4]) for ln in found})]
+
+        def keep(text, prefix):
+            return [ln for ln in lines(text, prefix) if ln not in hidden]
+
+        say([ln for ln in core.split("\n") if ln.startswith(shown) and ln not in hidden],
+            keep(graph, "  ISLAND"), keep(mla_out, "  MISSED-LINK-ADDED"),
+            keep(wanted, "  WIKILINK "), keep(port, "  PORT-"),
+            [ln for ln in (vocab or "").split("\n")
+             if ln.startswith(("  UNKNOWN-TYPE ", "  UNCHECKABLE-ADDED ")) and ln not in hidden],
+            lines(ext, "  "))
+
         b, u, by = v["broken-links"], v["unresolved"], v["bad-yaml"]
-        ext_counters, ext_fail, ext_values = "", 0, {}
+        ext_counters, ext_fail = "", 0
         for ln in lines(ext, "EXT "):
             m = re.match(r"^EXT (\S+) fail=(\d+) warn=\d+(.*)$", ln)
             if not m:
@@ -257,8 +317,6 @@ def main(argv):
                 mm = re.match(r"^([A-Za-z0-9_.-]*)=(\d*)$", tok)
                 if mm:
                     ext_counters += f"  {mm.group(1)}:{mm.group(2)}"
-                    # budgetable as <extension>.<counter> in advisory_budgets
-                    ext_values[f"{m.group(1)}.{mm.group(1)}"] = mm.group(2)
         parts = [f"{r[0]}:{v[r[0]] or ('-' if r[0] == 'missed-links-added' else '?')}"
                  for r in RULES if r[5] != "scheduled"]
         summary = "  ".join(parts) + ext_counters
@@ -268,7 +326,7 @@ def main(argv):
             sys.stdout.close()
             sys.stdout = stdout
 
-    if not gate_only:
+    if not gate_only and not baseline:   # --baseline writes config, it is not a lint run
         write_history(kb, summary)
     # Every failing category is reported, not only the first: an agent told only about a broken
     # link fixes it, then meets the orphan and unindexed lines it was never shown, with its one
@@ -305,29 +363,33 @@ def main(argv):
     if ignored:
         print("\n".join(f"  IGNORED-PAGE {p}" for p in ignored))
         fail("wiki pages in content_dirs are gitignored, so they are never committed or linted")
-    # Error rules in table order, then extension counters a wiki chose to limit.
-    values = {r[3]: v[r[0]] for r in ERRORS}
-    behind = {r[3]: (src[r[1]], r[4]) for r in ERRORS}
-    values.update(ext_values)
     if baseline:
-        return write_baseline(kb, values)
+        return write_baseline(kb, v, left)
     # A counter that could not be read (its checker crashed or printed no count) must fail
     # closed like the hard checks, never pass blind.
-    unread = [n for n in BUDGETS if n in budgeted and not values[n].isdigit()]
+    unread = [r[0] for r in ERRORS if not v[r[0]].isdigit()]
     if unread:
-        fail(f"budgeted counters could not be read: {', '.join(unread)}; their checker failed "
+        fail(f"counters could not be read: {', '.join(unread)}; their checker failed "
              f"-- failing closed; run lint on its own to see why", 2)
-    over = [(n, values[n], limits[n]) for n in list(BUDGETS) + sorted(ext_values)
-            if n in budgeted and values[n].isdigit() and int(values[n]) > limits[n]]
+    over = [(r[0], v[r[0]]) for r in ERRORS if v[r[0]].isdigit() and int(v[r[0]]) > 0]
     if over:
-        # Name the pages behind each exceeded counter (gate-only included), so a blocked commit
-        # says what to fix, not only by how much.
-        print("\n".join(f"  BUDGET {n}={val} limit={lim}" for n, val, lim in over))
-        for n, _, _ in over:
-            if n in behind:
-                text, prefix = behind[n]
-                say(lines(text, prefix))
-        fail("configured advisory budget exceeded")
+        # One line per rule that refuses, so the gate log and a reader can name it. Gate-only
+        # output printed no finding lines above, so name the pages here.
+        print("\n".join(f"  ERROR {n}={val}" for n, val in over))
+        if gate_only:
+            for n, _ in over:
+                say(left[n])
+        fail("errors: " + ", ".join(n for n, _ in over))
+    if skip_bad or unused:
+        print("\n".join([f"  SKIP-INVALID {why}" for why in skip_bad]
+                        + [f"  SKIP-UNUSED {rule} {pg} (the page no longer fails this rule; "
+                           f"remove it from lint_skip in wiki.config.json)" for rule, pg in unused]))
+        fail("lint_skip in wiki.config.json names a rule or a page it cannot skip")
+    if isinstance(seen_cfg.get("advisory_budgets"), dict) and seen_cfg["advisory_budgets"]:
+        print("  CONFIG advisory_budgets is no longer read: every error rule refuses. Remove it "
+              "from wiki.config.json (`lint.py --baseline` removes it and lists in lint_skip the "
+              "pages that fail today)")
+        fail("wiki.config.json still sets advisory_budgets")
     if whys:
         print(f"{R}FAIL{Z} ({'; '.join(whys)})")
         return rc
@@ -341,8 +403,7 @@ def main(argv):
         print(f"{G}OK{Z} (hard checks clean on tracked pages; {len(new)} new page(s) not checked "
               f"until staged)")
         return 0
-    print(f"{G}OK{Z} (hard checks clean; warnings advisory)"
-          if set(BUDGETS) - budgeted else f"{G}OK{Z} (no errors)")
+    print(f"{G}OK{Z} (no errors)")
     return 0
 
 
@@ -385,17 +446,12 @@ def scheduled_report(kb, core, core_rc, core_err, since):
     return 0
 
 
-# Rules that count only what the current change adds: a baseline above 0 would let every later
-# commit add that many, so their limit is always 0.
-CHANGE_ONLY = ("missed_links_added", "no_type_changed", "uncheckable_sources_added")
-
-
-def write_baseline(kb, values):
-    """Give every error rule a limit in advisory_budgets, so a backlog found on upgrade stops
-    blocking and every new instance still refuses. A limit the wiki already set is kept (never
-    loosened); a rule without one gets today's count, or 0 for a rule that counts only what a
-    change adds. Refuses (exit 2), writing nothing, when the config does not parse or a counter
-    could not be read: a guess would erase settings or record a wrong limit."""
+def write_baseline(kb, values, left):
+    """For a wiki turning the gate on with a backlog: list in lint_skip every page that fails an
+    error rule today, so commits can go on and each page still has to be fixed to leave the list.
+    Rules that judge only the current change get no entries. Removes advisory_budgets, which is
+    no longer read. Refuses (exit 2), writing nothing, when the config does not parse or a
+    counter could not be read: a guess would erase settings or record a wrong list."""
     path = os.path.join(kb, "wiki.config.json")
     cfg = {}
     if os.path.exists(path):
@@ -409,24 +465,27 @@ def write_baseline(kb, values):
             print(f"lint: --baseline: {path} is not a JSON object; nothing written",
                   file=sys.stderr)
             return 2
-    unread = [n for n in BUDGETS if not values.get(n, "").isdigit()]
+    unread = [r[0] for r in ERRORS if not values.get(r[0], "").isdigit()]
     if unread:
         print(f"lint: --baseline could not read {', '.join(unread)} (their checker failed); "
               f"nothing written", file=sys.stderr)
         return 2
-    old = cfg.get("advisory_budgets") if isinstance(cfg.get("advisory_budgets"), dict) else {}
-    new = dict(old)
-    for n in BUDGETS:
-        if isinstance(old.get(n), int) and old[n] >= 0:
-            continue
-        new[n] = 0 if n in CHANGE_ONLY else int(values[n])
-    cfg["advisory_budgets"] = new
+    prefix = {r[0]: r[4] for r in ERRORS}
+    new = {}
+    for rule in SKIPPABLE:
+        pages = sorted({finding_page(ln, prefix[rule]) for ln in left[rule]} - {""})
+        if pages:
+            new[rule] = pages
+    cfg.pop("advisory_budgets", None)
+    cfg.pop("lint_skip", None)
+    if new:
+        cfg["lint_skip"] = new
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
         json.dump(cfg, fh, indent=2, ensure_ascii=False)
         fh.write("\n")
     os.replace(tmp, path)
-    print("BASELINE " + " ".join(f"{n}={new[n]}" for n in BUDGETS))
+    print("BASELINE " + " ".join(f"{rule}={len(new.get(rule, []))}" for rule in SKIPPABLE))
     return 0
 
 

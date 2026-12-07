@@ -31,14 +31,14 @@ git -C "$T" add -A
 git -C "$T" -c user.name=t -c user.email=t@t commit -qm bad >/dev/null 2>&1; rc=$?
 assert "pre-commit blocks a broken-link commit" "yes" "$([ "$rc" -ne 0 ] && echo yes || echo no)"
 git -C "$T" reset -q; rm "$T/notes/bad.md"
-printf -- '---\ntype: concept\ntitle: Lonely\n---\n\nNothing links here.\n' > "$T/concepts/lonely.md"
+printf -- '---\ntype: concept\ntitle: Lonely\nstale_after: 2099-01-01\n---\n\nNothing links here.\n' > "$T/concepts/lonely.md"
 git -C "$T" add -A
 out=$(git -C "$T" -c user.name=t -c user.email=t@t commit -qm orphan 2>&1); rc=$?
 assert "a fresh wiki refuses an orphan page" "yes" "$([ "$rc" -ne 0 ] && echo yes || echo no)"
 assert_contains "and names it" "concepts/lonely.md" "$out"
 printf -- '- [Lonely](lonely.md)\n' >> "$T/concepts/index.md"
 git -C "$T" add -A
-git -C "$T" -c user.name=t -c user.email=t@t commit -qm indexed >/dev/null 2>&1; rc=$?
+out=$(git -C "$T" -c user.name=t -c user.email=t@t commit -qm indexed 2>&1); rc=$?
 assert "linking it from its index lets it commit" "0" "$rc"
 rm -rf "$(dirname "$T")"
 

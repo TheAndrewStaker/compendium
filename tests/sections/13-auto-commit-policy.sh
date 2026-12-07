@@ -4,21 +4,46 @@
 # fixture wiki in $W; everything else this file uses, it creates.
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib.sh"
 
+# Every error rule refuses, so the fixtures here are typed pages (NO-TYPE has no skip list) and
+# list their deliberate backlog (an orphan, no review date) through lint_skip.
+# page_text <body>: a typed page. cfg_set <dir> <json>: merge keys into wiki.config.json.
+page_text() { printf -- '---\ntype: concept\ntitle: Page\n---\n%s\n' "$1"; }
+cfg_set() {
+  python3 - "$1" "$2" <<'PY'
+import json, os, sys
+p = os.path.join(sys.argv[1], "wiki.config.json")
+try:
+    c = json.load(open(p))
+except FileNotFoundError:
+    c = {}
+c.update(json.loads(sys.argv[2]))
+json.dump(c, open(p, "w"), indent=2)
+PY
+}
+# baseline_commit <dir>: list the tracked backlog in lint_skip and commit the config.
+baseline_commit() {
+  git -C "$1" add -A
+  python3 "$H/lint.py" --baseline "$1" >/dev/null
+  git -C "$1" add -A
+  git -C "$1" commit -qm baseline
+}
+
 echo "--- auto-commit policy and lifecycle lock ---"
 AUTO_TMP="$(mktemp -d)"
 git -C "$AUTO_TMP" init -q
 git -C "$AUTO_TMP" config user.name test
 git -C "$AUTO_TMP" config user.email test@example.invalid
-printf 'initial\n' > "$AUTO_TMP/page.md"
+page_text initial > "$AUTO_TMP/page.md"
 git -C "$AUTO_TMP" add page.md
 git -C "$AUTO_TMP" commit -qm initial
-printf '{"auto_commit": false, "auto_push": false}\n' > "$AUTO_TMP/wiki.config.json"
+cfg_set "$AUTO_TMP" '{"auto_commit": false, "auto_push": false}'
+baseline_commit "$AUTO_TMP"
 printf 'changed\n' >> "$AUTO_TMP/page.md"
 before=$(git -C "$AUTO_TMP" rev-parse HEAD)
 printf '{}\n' | WIKI_ROOT="$AUTO_TMP" bash "$H/auto-commit.sh" >/dev/null 2>&1; rc=$?
 assert "disabled auto-commit is a clean no-op" "0" "$rc"
 assert "disabled auto-commit creates no commit" "$before" "$(git -C "$AUTO_TMP" rev-parse HEAD)"
-printf '{"auto_commit": true, "auto_push": false}\n' > "$AUTO_TMP/wiki.config.json"
+cfg_set "$AUTO_TMP" '{"auto_commit": true, "auto_push": false}'
 mkdir "$AUTO_TMP/.git/wiki-auto-commit.lock"
 printf '%s\n' "$$" > "$AUTO_TMP/.git/wiki-auto-commit.lock/pid"
 printf '{}\n' | WIKI_ROOT="$AUTO_TMP" bash "$H/auto-commit.sh" >/dev/null 2>&1; rc=$?
@@ -78,9 +103,10 @@ BIG_TMP="$(mktemp -d)"
 git -C "$BIG_TMP" init -q
 git -C "$BIG_TMP" config user.name test
 git -C "$BIG_TMP" config user.email test@example.invalid
-printf 'initial\n' > "$BIG_TMP/page.md"
-printf '{"auto_commit": true, "auto_push": false, "large_file_mb": 0.001}\n' > "$BIG_TMP/wiki.config.json"
+page_text initial > "$BIG_TMP/page.md"
+cfg_set "$BIG_TMP" '{"auto_commit": true, "auto_push": false, "large_file_mb": 0.001}'
 git -C "$BIG_TMP" add -A; git -C "$BIG_TMP" commit -qm initial
+baseline_commit "$BIG_TMP"
 head -c 4096 /dev/zero | tr '\0' 'x' > "$BIG_TMP/recording.mp4"
 printf 'a small edit\n' >> "$BIG_TMP/page.md"
 printf '{}\n' | WIKI_ROOT="$BIG_TMP" bash "$H/auto-commit.sh" >/dev/null 2>&1
@@ -101,7 +127,10 @@ mkdir -p "$PC_TMP/hooks"
 cp "$H/pre-commit" "$PC_TMP/hooks/pre-commit"
 cp "$H/lint.sh" "$H/wiki-python.sh" "$H"/*.py "$PC_TMP/hooks/"
 chmod +x "$PC_TMP/hooks/pre-commit" "$PC_TMP/hooks/lint.sh"
-printf 'page\n' > "$PC_TMP/page.md"
+page_text page > "$PC_TMP/page.md"
+git -C "$PC_TMP" add -A
+python3 "$H/lint.py" --baseline "$PC_TMP" >/dev/null
+rm -rf "$PC_TMP/.git/compendium"   # the baseline run logged a lint too; the commit below must be the first record
 git -C "$PC_TMP" add -A
 git -C "$PC_TMP" -c core.hooksPath=hooks commit -qm first >/dev/null 2>&1
 assert "the lint history lives in the git dir" "1" \
@@ -117,8 +146,9 @@ echo "--- auto_push pushes only what is ahead of the upstream ---"
 PUSH_TMP="$(mktemp -d)"; git init -q --bare "$PUSH_TMP/remote.git"
 git -C "$PUSH_TMP" init -q w; PW="$PUSH_TMP/w"
 git -C "$PW" config user.name test; git -C "$PW" config user.email test@example.invalid
-printf '{"auto_commit": true, "auto_push": true}\n' > "$PW/wiki.config.json"
-printf 'one\n' > "$PW/page.md"; git -C "$PW" add -A; git -C "$PW" commit -qm one
+cfg_set "$PW" '{"auto_commit": true, "auto_push": true}'
+page_text one > "$PW/page.md"; git -C "$PW" add -A; git -C "$PW" commit -qm one
+baseline_commit "$PW"
 git -C "$PW" remote add origin "$PUSH_TMP/remote.git"; git -C "$PW" push -qu origin HEAD 2>/dev/null
 turn() { printf '{}\n' | WIKI_ROOT="$PW" bash "$H/auto-commit.sh" >/dev/null 2>&1; }
 printf 'two\n' >> "$PW/page.md"; turn

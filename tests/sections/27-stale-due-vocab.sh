@@ -79,29 +79,31 @@ assert "a rename compares with the old path" "0" "$(WIKI_CHECK_INDEX=1 python3 "
 git -C "$VW" -c user.name=t -c user.email=t@t commit -qm three
 printf -- '---\ntype: concpet\ntitle: B\n---\nsee [a](a2.md)\n' > "$VW/concepts/b.md"
 git -C "$VW" -c user.name=t -c user.email=t@t commit -qam relink
-bash "$H/lint.sh" "$VW" >/dev/null 2>&1; rc=$?
-assert "without budgets both stay advisory" "0" "$rc"
-printf '{"types": ["concept"], "advisory_budgets": {"unknown_type": 0}}\n' > "$VW/wiki.config.json"
 vl=$(bash "$H/lint.sh" "$VW" 2>&1); rc=$?
-assert "advisory_budgets.unknown_type gates it" "1" "$rc"
+assert "an unknown type refuses with no budget needed" "1" "$rc"
+assert_contains "with its ERROR line" "ERROR unknown-type=" "$vl"
 assert_contains "and names the page" "UNKNOWN-TYPE concepts/b.md" "$vl"
 vl=$(WIKI_LINT_GATE_ONLY=1 bash "$H/lint.sh" "$VW" 2>&1); rc=$?
 assert "gate-only mode gates it too" "1" "$rc"
 assert_contains "and names the page in gate-only mode" "UNKNOWN-TYPE concepts/b.md" "$vl"
 printf -- '---\ntype: concept\ntitle: B\n---\nsee [a](a2.md)\n' > "$VW/concepts/b.md"
-printf '{"types": ["concept"], "advisory_budgets": {"unknown_type": 0, "uncheckable_sources_added": 0}}\n' > "$VW/wiki.config.json"
-git -C "$VW" -c user.name=t -c user.email=t@t commit -qam fixed
+printf '{"types": ["concept"]}\n' > "$VW/wiki.config.json"
+# this wiki is deliberately untidy (no stale_after): record that backlog, as an adopting wiki does
+git -C "$VW" add -A
+python3 "$H/lint.py" --baseline "$VW" >/dev/null
+git -C "$VW" add -A
+git -C "$VW" -c user.name=t -c user.email=t@t commit -qm fixed
 bash "$H/lint.sh" "$VW" >/dev/null 2>&1; rc=$?
-assert "a clean wiki passes with both budgets on" "0" "$rc"
+assert "a clean wiki passes" "0" "$rc"
 printf -- '---\ntype: concept\ntitle: C\nsynthesized_from: a hallway chat\n---\nsee [a](a2.md)\n' > "$VW/concepts/c.md"
 printf -- '---\ntype: concept\ntitle: B\n---\nsee [a](a2.md) and [c](c.md)\n' > "$VW/concepts/b.md"
 vl=$(bash "$H/lint.sh" "$VW" 2>&1); rc=$?
-assert "a new page citing free text fails the budget" "1" "$rc"
+assert "a new page citing free text is refused" "1" "$rc"
 assert_contains "naming it" "UNCHECKABLE-ADDED concepts/c.md" "$vl"
 rm -f "$VW/concepts/c.md"
 printf -- '---\ntype: concept\ntitle: B\n---\nsee [a](a2.md)\n' > "$VW/concepts/b.md"
 
-echo "--- auto-commit: a budgeted UNKNOWN-TYPE page is held back, a bystander commits ---"
+echo "--- auto-commit: an UNKNOWN-TYPE page is held back, a bystander commits ---"
 VT="$(dirname "$VW")/writer.jsonl"; VR="$(dirname "$VW")/reader.jsonl"
 python3 - "$VT" "$VR" "$VW" <<'PYEOF'
 import json, sys

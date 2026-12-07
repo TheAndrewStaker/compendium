@@ -149,6 +149,10 @@ echo "original source text" > "$W/sources/beta-src.md"
 
 git -C "$W" init -q
 git -C "$W" add -A
+# The fixture is a wiki with a backlog (an orphan, untidy headers). Every error rule refuses, so
+# it starts the way such a wiki adopts the gate: lint_skip names the pages that fail today.
+python3 "$H/lint.py" --baseline "$W" >/dev/null
+git -C "$W" add -A
 git -C "$W" -c user.name=t -c user.email=t@t commit -qm c1
 
 # w_at_c3: bring $W to the state the single-file suite reached at its commit c3 (the source

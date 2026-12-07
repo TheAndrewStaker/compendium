@@ -21,7 +21,14 @@ printf -- '---\ntype: notes\ntitle: N\n---\nx [k](../KNOWLEDGE.md)\n' > "$XW/not
 printf '{}\n' > "$XW/wiki.config.json"
 git -C "$XW" init -q; git -C "$XW" config user.name t; git -C "$XW" config user.email t@t
 git -C "$XW" config core.hooksPath hooks
-git -C "$XW" add -A; git -C "$XW" commit -qm init --no-verify
+# the fixture's pages carry a small backlog (no review dates): record it with --baseline and keep
+# that config as the "no extensions" config the later steps restore
+git -C "$XW" add -A; python3 "$H/lint.py" --baseline "$XW" >/dev/null; git -C "$XW" add -A
+# DEMO.md is the extension's generated file (no frontmatter, exact text asserted): not a page
+python3 -c "import json,sys; p=sys.argv[1]; c=json.load(open(p)); c['corpus_exclude']=['sources/','commands/','skills/','hooks/','DEMO.md']; json.dump(c, open(p,'w'), indent=2)" "$XW/wiki.config.json"
+git -C "$XW" add -A
+BASECFG="$(cat "$XW/wiki.config.json")"
+git -C "$XW" commit -qm init --no-verify
 export DEMO_TRACE="$(dirname "$XW")/trace"
 PAYLOAD='{"hook_event_name":"Stop","stop_hook_active":false,"transcript_path":""}'
 stop_hook() { printf '%s' "$PAYLOAD" | env -u CLAUDECODE CLAUDE_PLUGIN_OPTION_WIKI_ROOT="$XW" bash "$H/auto-commit.sh"; }
@@ -56,7 +63,7 @@ assert "every phase is a no-op in-process: no spawn, no git" "[0, 0, 0, 0, 0] []
 assert "a subagent gets nothing" "" "$(sub "$XW")"
 printf '{"signals": {"dir": "signals/"}}\n' > "$XW/wiki.config.json"
 assert_contains "a built-in runs only once its config key is set" "signals" "$(python3 "$H/ext.py" list "$XW")"
-printf '{}\n' > "$XW/wiki.config.json"
+printf '%s\n' "$BASECFG" > "$XW/wiki.config.json"
 git -C "$XW" add -A; git -C "$XW" commit -qm "back to plain" --no-verify
 
 echo "--- enabled: each phase runs at its point in core's order ---"
@@ -98,7 +105,7 @@ assert "the commit gate refuses it" "1" "$rc"
 git -C "$XW" reset -q
 # A page failing the check but left unstaged (held back) must not refuse someone else's commit:
 # the check judges the staged view, per the ext.py contract.
-printf -- '---\ntype: notes\ntitle: O\n---\nother [k](../KNOWLEDGE.md)\n' > "$XW/notes/o.md"
+printf -- '---\ntype: notes\ntitle: O\nstale_after: "2999-01-01"\nsources: ../KNOWLEDGE.md\n---\nother [k](../KNOWLEDGE.md)\n' > "$XW/notes/o.md"
 printf '[o](notes/o.md)\n' >> "$XW/KNOWLEDGE.md"
 git -C "$XW" add notes/o.md KNOWLEDGE.md; git -C "$XW" commit -qm "other" >/dev/null 2>&1; rc=$?
 assert "a held-back failing page on disk does not refuse an unrelated commit" "0" "$rc"
@@ -162,7 +169,7 @@ out=$(bash "$H/lint.sh" "$XW" 2>&1); rc=$?
 assert "a listed extension whose files are gone fails closed" "2" "$rc"
 assert_contains "with EXT-MISSING" "EXT-MISSING demo" "$out"
 assert_contains "and session start says so instead of failing" "EXT-MISSING demo" "$(start_hook 2>/dev/null)"
-printf '{}\n' > "$XW/wiki.config.json"
+printf '%s\n' "$BASECFG" > "$XW/wiki.config.json"
 out=$(bash "$H/lint.sh" "$XW" 2>&1); rc=$?
 assert "unlisting the extension is the way out" "0" "$rc"
 rm -rf "$(dirname "$XW")"

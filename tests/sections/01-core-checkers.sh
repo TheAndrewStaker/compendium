@@ -23,14 +23,16 @@ before=$(printf '%s\n' "$missed" | sed -n 's/^MISSED_LINKS=//p')
 echo '{"missed_link_stop": ["Beta Concept"]}' > "$W/wiki.config.json"
 after=$(python3 "$H/missed-links.py" "$W" | sed -n 's/^MISSED_LINKS=//p')
 assert "stoplist drops the missed link" "$((before-1))" "$after"
-rm "$W/wiki.config.json"
+git -C "$W" show HEAD:wiki.config.json > "$W/wiki.config.json"
 printf -- '---\ntype: entity\ntitle: Zedd\n---\nA product.\n' > "$W/entities/zedd.md"
 printf -- '---\ntype: notes\ntitle: Zedd talk\n---\nWe discussed Zedd at length.\n' > "$W/notes/zedd-talk.md"
 git -C "$W" add entities/zedd.md notes/zedd-talk.md 2>/dev/null
 assert "a title under six characters is not checked" "$before" "$(python3 "$H/missed-links.py" "$W" | sed -n 's/^MISSED_LINKS=//p')"
 echo '{"missed_link_short": ["Zedd"]}' > "$W/wiki.config.json"
 assert "a listed short title is checked" "$((before+1))" "$(python3 "$H/missed-links.py" "$W" | sed -n 's/^MISSED_LINKS=//p')"
-rm "$W/wiki.config.json" "$W/entities/zedd.md" "$W/notes/zedd-talk.md"; git -C "$W" add -A 2>/dev/null
+rm "$W/entities/zedd.md" "$W/notes/zedd-talk.md"
+# put the fixture config (its lint_skip backlog) back; the two probes above overwrote it
+git -C "$W" show HEAD:wiki.config.json > "$W/wiki.config.json"; git -C "$W" add -A 2>/dev/null
 
 echo "--- gate fails on a broken link ---"
 cat > "$W/notes/orphan.md" <<'EOF'
@@ -147,11 +149,17 @@ assert_contains "collision names the duplicate page" "concepts/beta-dup.md" "$co
 assert_contains "unindexed page flagged" "UNINDEXED concepts/gamma.md" "$core"
 assert "indexed page not flagged" "0" "$(printf '%s\n' "$core" | grep -c 'UNINDEXED concepts/beta.md')"
 bash "$H/lint.sh" "$W" >/dev/null 2>&1; rc=$?
-assert "collision/unindexed stay advisory (gate passes)" "0" "$rc"
-echo '{"collision_exempt": ["beta concept"]}' > "$W/wiki.config.json"
+assert "unindexed page refuses the gate (every error rule refuses)" "1" "$rc"
+python3 - "$W" <<'PY'
+import json, sys
+p = sys.argv[1] + "/wiki.config.json"
+c = json.load(open(p)); c["collision_exempt"] = ["beta concept"]
+json.dump(c, open(p, "w"))
+PY
+git -C "$W" add wiki.config.json >/dev/null 2>&1   # the gate reads the staged config
 core=$(python3 "$H/lint-core.py" "$W")
 assert "collision_exempt drops the collision" "0" "$(printf '%s\n' "$core" | grep -c 'COLLISION')"
-rm "$W/wiki.config.json"
+git -C "$W" show HEAD:wiki.config.json > "$W/wiki.config.json"; git -C "$W" add wiki.config.json >/dev/null 2>&1
 git -C "$W" rm -qf concepts/beta-dup.md concepts/gamma.md >/dev/null 2>&1
 
 echo "--- rewrite-links: dry-run plans, apply repoints, lint stays green ---"

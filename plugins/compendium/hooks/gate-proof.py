@@ -86,8 +86,6 @@ if not wired:
 ok(f"clone of {SRC} with its gate wired the same way")
 
 cfg = wikilib.load_config(KB)
-budgets = cfg.get("advisory_budgets") or {}
-gated = [n for n in ("orphan", "unindexed") if isinstance(budgets.get(n), int) and budgets[n] >= 0]
 target = None
 # Seed into a core content folder: an extension's folder may carry its own schema gate.
 core_dirs = {x.strip("/") for x in wikilib.DEFAULTS["content_dirs"]}
@@ -104,7 +102,9 @@ for name in sorted(os.listdir(os.path.join(KB, target))):
         m = re.match(r"^---\n(.*?)\n---", open(os.path.join(KB, target, name),
                                                  encoding="utf-8").read(), re.S)
         t = wikilib.frontmatter_value(m.group(1), "type") if m else None
-        if t:
+        # The seeded page must pass every error rule once linked, so take a type that asks no
+        # field of it beyond the description written below.
+        if t and not set((cfg.get("type_requirements") or {}).get(t) or []) - {"description"}:
             ptype = t
             break
 
@@ -112,7 +112,9 @@ tag = str(os.getpid())
 page = f"{target}/gate-proof-{tag}.md"
 index = f"{target}/index.md"
 today = datetime.date.today().isoformat()
-head = (f"---\ntype: {ptype}\ntitle: Gate proof {tag}\n{wikilib.event_line('generated', wikilib.DEFAULT_ACTOR, today)}\n---\n\n"
+head = (f"---\ntype: {ptype}\ntitle: Gate proof {tag}\ndescription: Seeded by the gate proof.\n"
+        f"{wikilib.event_line('generated', wikilib.DEFAULT_ACTOR, today)}\n"
+        f'stale_after: "{wikilib.review_deadline(today, cfg)}"\n---\n\n'
         f"# Gate proof {tag}\n\nSeeded by the gate proof. Listed in the [catalog](index.md).\n")
 broken = head + f"\nSee [the missing page](gate-proof-missing-{tag}.md).\n"
 index_before = open(os.path.join(KB, index), encoding="utf-8").read()
@@ -167,12 +169,8 @@ refused("page with a broken link", ("BROKEN",), (page, index), {page: broken, in
 
 write(page, head)
 write(index, index_before)
-if gated:
-    refused("repaired page that nothing links to", ("ORPHAN", "UNINDEXED"), (page,),
-            {page: head, index: index_before})
-else:
-    print("skip  unlinked page: this wiki does not gate orphans or unindexed pages "
-          "(advisory_budgets)")
+refused("repaired page that nothing links to", ("ORPHAN", "UNINDEXED"), (page,),
+        {page: head, index: index_before})
 
 write(index, index_after)
 rc, out = commit("gate-proof: linked page", page, index)
@@ -189,7 +187,7 @@ ok(f"linked page: committed {new[:8]} with the page and its index entry")
 log = os.path.join(KB, ".git", "wiki-gate.log")
 if os.path.isfile(log):
     rows = [l.rstrip("\n").split("\t") for l in open(log, encoding="utf-8")]
-    want = 2 if gated else 1
+    want = 2
     n_ref = sum(1 for r in rows if len(r) == 5 and r[2] == "refused")
     n_com = sum(1 for r in rows if len(r) == 5 and r[2] == "committed")
     if n_ref != want or n_com != 1:
@@ -200,6 +198,6 @@ if os.path.isfile(log):
 else:
     print("skip  gate log: this wiki's pre-commit hook does not write one")
 
-proven = "broken link" + (", unlinked page" if gated else "")
+proven = "broken link, unlinked page"
 print(f"PROVEN ({proven}); {SRC} was not written")
 cleanup()

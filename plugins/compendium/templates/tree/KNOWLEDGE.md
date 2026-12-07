@@ -59,8 +59,8 @@ commits through a private index, so parallel sessions never commit each other's 
 
 **Lint** (`hooks/lint.sh`, run at every commit) has no warnings: a rule refuses the commit or
 is scheduled. Refuses: broken links, malformed frontmatter, an enabled extension's gate, and
-every rule `advisory_budgets` limits in `wiki.config.json` (`lint.py --baseline` limits them
-all; `wiki lint --fix` repairs the mechanical ones). Scheduled, never shown at a commit: stale
+every error rule (`lint.py --rules`; `wiki lint --fix` repairs the mechanical ones), except on
+a page `lint_skip` in `wiki.config.json` names. Scheduled, never shown at a commit: stale
 pages and what another page's change can break (`lint.py --scheduled`, for a daily job).
 
 ## Staleness

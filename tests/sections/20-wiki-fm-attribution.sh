@@ -16,6 +16,7 @@ type: notes
 title: $n
 timestamp: 2026-01-01
 status: draft
+sources: [none]
 ---
 body [k](../KNOWLEDGE.md)
 EOF
@@ -28,7 +29,7 @@ git -C "$FW" add -A && git -C "$FW" commit -qm init >/dev/null 2>&1
 FM="python3 $CORE/bin/wiki-fm"
 
 echo "--- wiki-fm: one edit, escaped, in place ---"
-out=$($FM set "$FW/notes/alpha.md" 'ask=is "this" right?' status=ok 2>&1); rc=$?
+out=$($FM set "$FW/notes/alpha.md" 'ask=is "this" right?' status=stable 2>&1); rc=$?
 assert "set exits 0" "0" "$rc"
 assert_contains "a value with quotes is escaped" 'ask: "is \"this\" right?"' "$(cat "$FW/notes/alpha.md")"
 assert_contains "the legacy timestamp becomes generated, moved to now" "at: \"$(date -u +%Y-%m-%d)T" \
@@ -67,7 +68,7 @@ assert "a read with a stderr redirect is not" "" "$(python3 "$H/session-touched.
 assert "a Write tool call is attributed" "notes/alpha.md" "$(python3 "$H/session-touched.py" "$RD" "$FW" notes/alpha.md)"
 
 echo "--- auto-commit: the writer is blocked once, a bystander commits around it ---"
-printf -- '---\ntype: notes\ntitle: beta\ntimestamp: 2026-01-01\n---\nbody [gone](missing.md) [k](../KNOWLEDGE.md)\n' > "$FW/notes/beta.md"
+printf -- '---\ntype: notes\ntitle: beta\ntimestamp: 2026-01-01\nsources: [none]\n---\nbody [gone](missing.md) [k](../KNOWLEDGE.md)\n' > "$FW/notes/beta.md"
 printf 'other session finding\n' > "$FW/notes/note.txt"
 head0=$(git -C "$FW" rev-parse HEAD)
 out=$(printf '{"hook_event_name":"Stop","stop_hook_active":false,"transcript_path":"%s"}' "$TR" \
@@ -93,7 +94,7 @@ out=$(printf '{"hook_event_name":"Stop","stop_hook_active":true,"transcript_path
   | WIKI_ROOT="$FW" bash "$H/auto-commit.sh" 2>&1); rc=$?
 assert "the writer's second stop does not loop" "1" "$rc"
 assert_contains "it reports the held page once" "held back" "$out"
-printf -- '---\ntype: notes\ntitle: beta\ntimestamp: 2026-01-01\n---\nbody fixed [k](../KNOWLEDGE.md)\n' > "$FW/notes/beta.md"
+printf -- '---\ntype: notes\ntitle: beta\ntimestamp: 2026-01-01\nsources: [none]\n---\nbody fixed [k](../KNOWLEDGE.md)\n' > "$FW/notes/beta.md"
 printf '{"hook_event_name":"Stop"}' | WIKI_ROOT="$FW" bash "$H/auto-commit.sh" >/dev/null 2>&1; rc=$?
 assert "once fixed the page commits" "0" "$rc"
 assert "the tree is clean" "" "$(git -C "$FW" status --short)"

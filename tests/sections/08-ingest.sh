@@ -92,7 +92,7 @@ echo "--- lint refuses a large file in the commit (LARGE-FILE) ---"
 LW="$(mktemp -d)/wiki"
 mkdir -p "$LW/concepts"
 printf -- '---\ntype: index\ntitle: Index\n---\n[c](concepts/a.md)\n' > "$LW/KNOWLEDGE.md"
-printf -- '---\ntype: concept\ntitle: A\n---\nback to [index](../KNOWLEDGE.md)\n' > "$LW/concepts/a.md"
+printf -- '---\ntype: concept\ntitle: A\nstale_after: 2099-01-01\n---\nback to [index](../KNOWLEDGE.md)\n' > "$LW/concepts/a.md"
 printf '{"large_file_mb": 0.001}\n' > "$LW/wiki.config.json"
 git -C "$LW" init -q
 git -C "$LW" -c user.name=t -c user.email=t@t add -A
@@ -111,28 +111,27 @@ out=$(WIKI_LINT_GATE_ONLY=1 bash "$H/lint.sh" "$LW" 2>&1); rc=$?
 assert "large_file_mb 0 disables the check" "0" "$rc"
 rm -rf "$(dirname "$LW")"
 
-echo "--- a page this change writes must carry type: (NO-TYPE, gated by no_type_changed) ---"
+echo "--- a page this change writes must carry type: (NO-TYPE, an error rule in every wiki) ---"
 TW="$(mktemp -d)/wiki"
 mkdir -p "$TW/concepts"
 printf -- '---\ntype: index\ntitle: Index\n---\n[a](concepts/a.md) [old](concepts/old.md)\n' > "$TW/KNOWLEDGE.md"
-printf -- '---\ntype: concept\ntitle: A\n---\nback to [index](../KNOWLEDGE.md)\n' > "$TW/concepts/a.md"
-printf -- '---\ntitle: Old\n---\nlegacy, untyped. [index](../KNOWLEDGE.md)\n' > "$TW/concepts/old.md"
-printf '{"advisory_budgets": {"no_type_changed": 0}}\n' > "$TW/wiki.config.json"
+printf -- '---\ntype: concept\ntitle: A\nstale_after: 2099-01-01\n---\nback to [index](../KNOWLEDGE.md)\n' > "$TW/concepts/a.md"
+printf -- '---\ntitle: Old\nstale_after: 2099-01-01\n---\nlegacy, untyped. [index](../KNOWLEDGE.md)\n' > "$TW/concepts/old.md"
 git -C "$TW" init -q
 git -C "$TW" -c user.name=t -c user.email=t@t add -A
 git -C "$TW" -c user.name=t -c user.email=t@t commit -qm base --no-verify >/dev/null
-printf -- '---\ntype: concept\ntitle: A\n---\nedited. back to [index](../KNOWLEDGE.md)\n' > "$TW/concepts/a.md"
+printf -- '---\ntype: concept\ntitle: A\nstale_after: 2099-01-01\n---\nedited. back to [index](../KNOWLEDGE.md)\n' > "$TW/concepts/a.md"
 git -C "$TW" add concepts/a.md
 out=$(WIKI_CHECK_INDEX=1 WIKI_LINT_GATE_ONLY=1 bash "$H/lint.sh" "$TW" 2>&1); rc=$?
 assert "an untouched legacy untyped page never blocks another commit" "0" "$rc"
-printf -- '---\ntitle: B\n---\nnew. [index](../KNOWLEDGE.md)\n' > "$TW/concepts/b.md"
+printf -- '---\ntitle: B\nstale_after: 2099-01-01\n---\nnew. [index](../KNOWLEDGE.md)\n' > "$TW/concepts/b.md"
 printf -- '---\ntype: index\ntitle: Index\n---\n[a](concepts/a.md) [old](concepts/old.md) [b](concepts/b.md)\n' > "$TW/KNOWLEDGE.md"
 git -C "$TW" add concepts/b.md KNOWLEDGE.md
 out=$(WIKI_CHECK_INDEX=1 WIKI_LINT_GATE_ONLY=1 bash "$H/lint.sh" "$TW" 2>&1); rc=$?
 assert "a new untyped page in the commit fails the gate" "1" "$rc"
 assert_contains "and the gate names it with the fix" "NO-TYPE concepts/b.md (written in this change; add type:" "$out"
 assert "the legacy page is not named as this change's" "0" "$(printf '%s\n' "$out" | grep -c 'NO-TYPE concepts/old.md')"
-printf -- '---\ntype: concept\ntitle: B\n---\nnew. [index](../KNOWLEDGE.md)\n' > "$TW/concepts/b.md"
+printf -- '---\ntype: concept\ntitle: B\nstale_after: 2099-01-01\n---\nnew. [index](../KNOWLEDGE.md)\n' > "$TW/concepts/b.md"
 git -C "$TW" add concepts/b.md
 out=$(WIKI_CHECK_INDEX=1 WIKI_LINT_GATE_ONLY=1 bash "$H/lint.sh" "$TW" 2>&1); rc=$?
 assert "adding type: clears it" "0" "$rc"

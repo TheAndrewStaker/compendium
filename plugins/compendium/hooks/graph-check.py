@@ -46,10 +46,7 @@ for f in files:
             continue
         stripped = re.sub(r"`[^`]*`", "", line)
         for m in mdlink.finditer(stripped):
-            parts = m.group(1).split()
-            if not parts:  # whitespace-only target like [x](  ) -> not a link
-                continue
-            t = parts[0].split("#")[0]
+            t = wikilib.link_dest(m.group(1))   # "" for a whitespace-only [x](  )
             if not t or t.startswith(("http", "mailto", "tel", "ftp")):
                 continue
             tgt = t.lstrip("/") if t.startswith("/") else os.path.normpath(os.path.join(d, t)).replace(os.sep, "/")

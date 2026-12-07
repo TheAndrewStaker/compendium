@@ -5,8 +5,7 @@
     "entity": ["description"],
     "external-pointer": ["resource", "remote_path", "audience"]
   },
-  "_comment_budgets": "The lint has no warnings: a rule with a limit here refuses the commit over that count (0 = none allowed); a rule with no limit only prints. A wiki with a backlog raises a limit to its count (lint.py --baseline writes them all) and lowers it as it cleans. Keys: ignored_targets, orphan, islands, missed_links_added, no_type_changed, no_review_date, unindexed, missing_fields, oversize, chains, wikilinks, ambig_yaml, desc_quality, okf_status, index_fm, unknown_type, uncheckable_sources_added. Scheduled rules (stale, collisions, stale pointers, neighbors, index blurbs, vendor) never run at a commit: lint.py --scheduled lists them for a daily job.",
-  "advisory_budgets": {"orphan": 0, "unindexed": 0, "wikilinks": 0, "no_type_changed": 0, "index_fm": 0, "chains": 0, "okf_status": 0, "ignored_targets": 0},
+  "_comment_lint": "The lint has no warnings: every gate and error rule refuses the commit (lint.py --rules lists them). lint_skip may name pages one rule passes over, for a backlog found when the gate is first turned on: {\"oversize\": [\"analyses/long.md\"]}. lint.py --baseline writes it; an entry whose page no longer fails is refused. Scheduled rules (stale, collisions, stale pointers, neighbors, index blurbs, vendor) never run at a commit: lint.py --scheduled lists them for a daily job.",
   "topology": "single-wiki",
   "stale_days": 120,
   "auto_commit": true,

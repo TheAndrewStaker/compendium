@@ -17,6 +17,7 @@ import functools
 import json
 import os
 import re
+import urllib.parse
 import subprocess
 import sys
 
@@ -150,7 +151,10 @@ DEFAULTS = {
     "large_file_mb": 25,
     # where meeting-notes looks for a new transcript when the user gives no path
     "source_inbox": "~/Downloads",
-    "advisory_budgets": {},
+    # pages an error rule passes over, by rule name: {"oversize": ["analyses/long.md"]}. For a
+    # backlog found when the gate is first turned on (lint.py --baseline writes it); an entry
+    # whose page no longer fails the rule is refused.
+    "lint_skip": {},
     # wiki-resident extensions to run (<wiki>/.wiki/ext/<name>/), see hooks/ext.py
     "extensions": [],
     # former built-ins the owner dropped on purpose (wiki-vendor --force-core-only records it)
@@ -396,6 +400,20 @@ def read(kb, rel):
 # Page types the engine's own commands write (`wiki pointer`). A wiki's `types` list never has
 # to name them, and a pointer, whose job is to link out, is never a dead end.
 ENGINE_TYPES = ("external-pointer",)
+
+
+def link_dest(inner):
+    """The file a markdown link's parentheses point at: the destination without its title or
+    #anchor, with the <angle bracket> form and %20-style escapes CommonMark uses for a path
+    that holds a space. "" when there is no destination ([x](  ))."""
+    inner = inner.strip()
+    if inner.startswith("<"):
+        end = inner.find(">")
+        t = inner[1:end] if end > 0 else ""
+    else:
+        t = (inner.split() or [""])[0]
+    t = t.split("#")[0]
+    return urllib.parse.unquote(t) if "%" in t else t
 
 
 def fm_block(text):

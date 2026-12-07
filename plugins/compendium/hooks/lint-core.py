@@ -178,10 +178,7 @@ for f in files:
         if in_fence:
             continue
         for m in mdlink.finditer(re.sub(r"`[^`]*`", "", line)):
-            parts = m.group(1).split()
-            if not parts:  # whitespace-only target like [x](  ) -> not a link
-                continue
-            t = parts[0].split("#")[0]
+            t = wikilib.link_dest(m.group(1))   # "" for a whitespace-only [x](  )
             if not t or t.startswith(("http://", "https://", "mailto:", "tel:", "ftp:")):
                 continue
             tgt = t.lstrip("/") if t.startswith("/") else os.path.normpath(os.path.join(d, t)).replace(os.sep, "/")
@@ -372,11 +369,8 @@ def citer(src):
 
 
 # Every NAV-ONLY page is listed (not only changed ones) when hooks/orphans.py or reflect-scope.py
-# asks (WIKI_LINT_LIST_NAV=1), or when nav_only is budgeted, so a budget that blocks a commit names
-# the pages behind it.
-_budgets = cfg.get("advisory_budgets") if isinstance(cfg.get("advisory_budgets"), dict) else {}
-list_nav = (os.environ.get("WIKI_LINT_LIST_NAV") == "1"
-            or isinstance(_budgets.get("nav_only"), int))
+# asks (WIKI_LINT_LIST_NAV=1).
+list_nav = os.environ.get("WIKI_LINT_LIST_NAV") == "1"
 
 
 cited_by = {}

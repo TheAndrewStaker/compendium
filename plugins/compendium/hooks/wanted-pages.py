@@ -15,7 +15,7 @@ Ends with: WANTED=<distinct names> MENTIONS=<total> WIKILINKS=<resolved [[...]] 
 A RESOLVED [[name]] is also reported, as WIKILINK: the wiki links existing pages with relative
 markdown links, which GitHub renders, the link checks and orphan accounting follow, and
 merge/split repoints. A [[name]] to an existing page gets none of that (Obsidian's own agent
-skill recommends wikilinks, and editors type them by habit). lint's `wikilinks` budget can gate it.
+skill recommends wikilinks, and editors type them by habit). lint's `wikilinks` rule refuses it.
 """
 import collections
 import os

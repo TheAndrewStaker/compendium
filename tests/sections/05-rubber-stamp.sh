@@ -5,6 +5,10 @@
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib.sh"
 
 w_at_c3
+# the c3 rename moved beta.md: refresh the fixture's lint_skip so its backlog is still listed
+python3 "$H/lint.py" --baseline "$W" >/dev/null
+git -C "$W" add -A >/dev/null 2>&1
+git -C "$W" -c user.name=t -c user.email=t@t commit -qm c3-baseline
 
 echo "--- rubber-stamp advisory: a bare forward timestamp bump is flagged ---"
 cat > "$W/notes/rs-flagged.md" <<'EOF'
@@ -26,8 +30,12 @@ GIT_AUTHOR_DATE="2026-07-01 12:00:00 +0000" GIT_COMMITTER_DATE="2026-07-01 12:00
   git -C "$W" -c user.name=t -c user.email=t@t commit -qm "bump timestamp" >/dev/null 2>&1
 rs=$(python3 "$H/rubber-stamp.py" "$W")
 assert_contains "bare forward bump flagged" "RUBBER-STAMP notes/rs-flagged.md" "$rs"
-bash "$H/lint.sh" "$W" >/dev/null 2>&1; rc=$?
-assert "rubber-stamp stays advisory (gate passes)" "0" "$rc"
+# the fixture page is deliberately orphaned (the test is about rubber-stamp): list it in lint_skip
+python3 "$H/lint.py" --baseline "$W" >/dev/null
+git -C "$W" add -A >/dev/null 2>&1
+out=$(bash "$H/lint.sh" "$W" 2>&1); rc=$?
+assert "rubber-stamp is not a lint error (gate passes once the fixture backlog is listed)" "0" "$rc"
+assert "and the gate output carries no rubber-stamp finding" "0" "$(printf '%s\n' "$out" | grep -ci 'RUBBER-STAMP')"
 
 echo "--- rubber-stamp advisory: a timestamp bump WITH a content edit is not flagged ---"
 cat > "$W/notes/rs-content.md" <<'EOF'

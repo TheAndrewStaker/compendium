@@ -7,26 +7,26 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib.sh"
 echo "--- lint gate-only mode: the commit verdict without the advisory sweep ---"
 GW="$(mktemp -d)/wiki"
 mkdir -p "$GW/entities"
-printf -- '---\ntype: entity\ntitle: A\n---\nsee [b](b.md)\n' > "$GW/entities/a.md"
-printf -- '---\ntype: entity\ntitle: B\n---\nsee [a](a.md)\n' > "$GW/entities/b.md"
+printf -- '---\ntype: entity\ntitle: A\ndescription: d\nstale_after: 2099-01-01\n---\nsee [b](b.md)\n' > "$GW/entities/a.md"
+printf -- '---\ntype: entity\ntitle: B\ndescription: d\nstale_after: 2099-01-01\n---\nsee [a](a.md)\n' > "$GW/entities/b.md"
 git -C "$GW" init -q && git -C "$GW" add -A
 out=$(WIKI_LINT_GATE_ONLY=1 bash "$H/lint.sh" "$GW" 2>&1); rc=$?
 assert "a clean wiki passes gate-only" "0" "$rc"
 assert "and prints only the verdict" "1" "$(printf '%s\n' "$out" | grep -c .)"
 assert "gate-only writes no history line" "no" "$([ -e "$GW/.compendium/lint-history.tsv" ] && echo yes || echo no)"
-printf -- '---\ntype: entity\ntitle: A\n---\nsee [gone](gone.md)\n' > "$GW/entities/a.md"
+printf -- '---\ntype: entity\ntitle: A\ndescription: d\nstale_after: 2099-01-01\n---\nsee [gone](gone.md)\n' > "$GW/entities/a.md"
 out=$(WIKI_LINT_GATE_ONLY=1 bash "$H/lint.sh" "$GW" 2>&1); rc=$?
 assert "a broken link still fails gate-only" "1" "$rc"
 assert_contains "and names the link" "BROKEN" "$out"
-printf '{"advisory_budgets": {"orphan": 0}}\n' > "$GW/wiki.config.json"
-printf -- '---\ntype: entity\ntitle: Alpha Widget\n---\nsee [b](b.md)\n' > "$GW/entities/a.md"
-printf -- '---\ntype: entity\ntitle: B\n---\nThe Alpha Widget, unlinked. [c](c.md)\n' > "$GW/entities/b.md"
-printf -- '---\ntype: entity\ntitle: C\n---\n[a](a.md)\n' > "$GW/entities/c.md"
-printf -- '---\ntype: entity\ntitle: D\n---\nnothing links here. [a](a.md)\n' > "$GW/entities/d.md"
+printf -- '---\ntype: entity\ntitle: Alpha Widget\ndescription: d\nstale_after: 2099-01-01\n---\nsee [b](b.md)\n' > "$GW/entities/a.md"
+printf -- '---\ntype: entity\ntitle: B\ndescription: d\nstale_after: 2099-01-01\n---\nThe Alpha Widget, unlinked. [c](c.md)\n' > "$GW/entities/b.md"
+printf -- '---\ntype: entity\ntitle: C\ndescription: d\nstale_after: 2099-01-01\n---\n[a](a.md)\n' > "$GW/entities/c.md"
+printf -- '---\ntype: entity\ntitle: D\ndescription: d\nstale_after: 2099-01-01\n---\nnothing links here. [a](a.md)\n' > "$GW/entities/d.md"
 git -C "$GW" add -A
 out=$(WIKI_LINT_GATE_ONLY=1 bash "$H/lint.sh" "$GW" 2>&1); rc=$?
-assert "an error rule with a limit refuses in gate-only" "1" "$rc"
-assert_contains "and reports its limit" "BUDGET orphan=1 limit=0" "$out"
+assert "an error rule refuses in gate-only (no limit needed)" "1" "$rc"
+assert_contains "and reports the rule" "ERROR orphans=" "$out"
+assert_contains "and names the orphan page" "ORPHAN entities/d.md" "$out"
 rm -rf "$(dirname "$GW")"
 
 echo "--- wiki-commit: a private index, so sessions never commit each other's staging ---"
@@ -35,8 +35,9 @@ mkdir -p "$CW/hooks"
 cp -r "$H"/* "$CW/hooks/" 2>/dev/null
 chmod +x "$CW"/hooks/*.sh "$CW"/hooks/*.py "$CW/hooks/pre-commit" 2>/dev/null
 printf '{"agent_commit_guard": true, "agent_env_vars": ["WIKI_TEST_AGENT"]}\n' > "$CW/wiki.config.json"
-printf -- '---\ntype: entity\ntitle: Mine\n---\nx\n' > "$CW/mine.md"
-printf -- '---\ntype: entity\ntitle: Theirs\n---\nx\n' > "$CW/theirs.md"
+printf -- '---\ntype: entity\ntitle: Mine\ndescription: d\nstale_after: 2099-01-01\n---\nx\n' > "$CW/mine.md"
+printf -- '---\ntype: entity\ntitle: Theirs\ndescription: d\nstale_after: 2099-01-01\n---\nx\n' > "$CW/theirs.md"
+printf -- '---\ntype: index\ntitle: K\n---\n[m](mine.md) [t](theirs.md)\n' > "$CW/KNOWLEDGE.md"
 git -C "$CW" init -q
 git -C "$CW" config user.name t; git -C "$CW" config user.email t@t
 git -C "$CW" config core.hooksPath hooks

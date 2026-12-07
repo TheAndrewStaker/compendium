@@ -378,8 +378,21 @@ def cmd_apply(kb):
         print(r.stderr.strip(), file=sys.stderr)
         return 1
     use_own_hooks(kb)
+    baseline(kb)
     print(f"COMMIT engine {commit(kb, ENGINE_SUBJECT)}")
     return finish_okf(kb, base, br)
+
+
+def baseline(kb):
+    """This engine's lint has no warnings: every error rule refuses. A wiki arriving from an
+    older engine has a backlog those rules never refused, so list the pages that fail today in
+    lint_skip (lint.py --baseline) before each commit; each page still has to be fixed to leave
+    the list. Recomputed from scratch, so an entry the conversion fixed is dropped."""
+    r = py(os.path.join(HOOKS, "lint.py"), "--baseline", kb, cwd=kb)
+    if r.returncode != 0:
+        raise RuntimeError("lint.py --baseline could not list the wiki's backlog: "
+                           + (r.stderr.strip() or r.stdout.strip()))
+    print(r.stdout.strip())
 
 
 def lint_fix_module():
@@ -398,6 +411,7 @@ def finish_okf(kb, base, br):
     except Exception as e:  # noqa: BLE001 -- name it; the conversion is idempotent
         raise RuntimeError(f"the frontmatter conversion stopped partway ({type(e).__name__}: {e}); "
                            "pages converted so far are left in place. Run apply again to finish.")
+    baseline(kb)
     print(f"COMMIT okf {commit(kb, f'{OKF_SUBJECT} v0.3 field names ({n} pages)')}")
     clear_marker(kb)
     return 0
@@ -607,7 +621,7 @@ def check_files(kb, base):
 
 def check_gate(head_dir):
     """Edit one existing content page in a scratch clone (a new page would trip the wiki's own
-    orphan budget) and commit it the way agents do, through wiki-commit: a broken link must be
+    orphan rule) and commit it the way agents do, through wiki-commit: a broken link must be
     refused, a plain sentence accepted."""
     sh("git", "config", "core.hooksPath", "hooks", cwd=head_dir)
     target = None

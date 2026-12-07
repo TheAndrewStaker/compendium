@@ -5,6 +5,10 @@
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib.sh"
 
 w_at_c3
+# the c3 rename moved beta.md: refresh the fixture's lint_skip so its backlog is still listed
+python3 "$H/lint.py" --baseline "$W" >/dev/null
+git -C "$W" add -A >/dev/null 2>&1
+git -C "$W" -c user.name=t -c user.email=t@t commit -qm c3-baseline
 
 echo "--- per-type required fields + dead ends + supersede hygiene ---"
 core=$(python3 "$H/lint-core.py" "$W")
@@ -15,7 +19,7 @@ assert "linked page is not a dead end" "0" "$(printf '%s\n' "$core" | grep -c 'D
 echo '{"type_requirements": {}}' > "$W/wiki.config.json"
 core=$(python3 "$H/lint-core.py" "$W")
 assert "type_requirements config seam empties the check" "0" "$(printf '%s\n' "$core" | grep -c 'MISSING-FIELD')"
-rm "$W/wiki.config.json"
+git -C "$W" show HEAD:wiki.config.json > "$W/wiki.config.json"   # back to the fixture config (its lint_skip backlog)
 mkdir -p "$W/archive"
 cat > "$W/archive/older-widget.md" <<'EOF'
 ---
@@ -45,8 +49,10 @@ git -C "$W" add -A >/dev/null 2>&1
 core=$(python3 "$H/lint-core.py" "$W")
 assert_contains "live link to superseded page flagged" "STALE-POINTER notes/pointer.md" "$core"
 assert_contains "superseded chain flagged" "CHAIN archive/old-widget.md -> archive/older-widget.md" "$core"
-bash "$H/lint.sh" "$W" >/dev/null 2>&1; rc=$?
-assert "new checks stay advisory (gate passes)" "0" "$rc"
+out=$(WIKI_LINT_GATE_ONLY=1 bash "$H/lint.sh" "$W" 2>&1); rc=$?
+assert "a superseded chain refuses the gate (error rule)" "1" "$rc"
+assert_contains "and the verdict names the chains rule" "ERROR chains=" "$out"
+assert_contains "and the finding line is printed" "CHAIN archive/old-widget.md -> archive/older-widget.md" "$out"
 git -C "$W" rm -qf archive/older-widget.md archive/old-widget.md notes/pointer.md >/dev/null 2>&1
 
 echo "--- naming a superseded page is fine when the successor is linked too ---"
@@ -84,7 +90,7 @@ printf '{"wanted_exempt_dirs": ["journal/"]}' > "$W/wiki.config.json"
 wanted_ex=$(python3 "$H/wanted-pages.py" "$W")
 assert "wanted_exempt_dirs skips that directory" "0" "$(printf '%s\n' "$wanted_ex" | grep -c 'image marker')"
 assert_contains "exemption does not suppress other directories" "WANTED [[gadget spec]]" "$wanted_ex"
-rm -f "$W/wiki.config.json"
+git -C "$W" show HEAD:wiki.config.json > "$W/wiki.config.json"   # back to the fixture config (its lint_skip backlog)
 git -C "$W" rm -qf journal/2020-01-02.md >/dev/null 2>&1
 git -C "$W" rm -qf notes/wishlist.md >/dev/null 2>&1
 
@@ -117,11 +123,10 @@ assert_contains "a [[link]] to an existing page is reported as WIKILINK" \
   "WIKILINK notes/gizmo-note.md [[gizmo-fw]] names an existing page; write it as a relative link: (../concepts/gizmo.md)" "$wanted"
 assert_contains "the count is on the summary line" "WIKILINKS=2" "$wanted"
 assert "a [[link]] to a missing page is never a WIKILINK" "0" "$(printf '%s\n' "$wanted" | grep -c 'WIKILINK.*Missing Thing')"
-printf '{"advisory_budgets": {"wikilinks": 0}}\n' > "$W/wiki.config.json"
 out=$(WIKI_LINT_GATE_ONLY=1 bash "$H/lint.sh" "$W" 2>&1); rc=$?
-assert "with the wikilinks budget at 0 the gate refuses" "1" "$rc"
+assert "a wikilink to an existing page refuses the gate (error rule)" "1" "$rc"
+assert_contains "and the verdict names the wikilinks rule" "ERROR wikilinks=" "$out"
 assert_contains "and names the page and the fix" "WIKILINK notes/gizmo-note.md [[gizmo-fw]]" "$out"
-rm -f "$W/wiki.config.json"
 cat > "$W/concepts/gizmo2.md" <<'EOF'
 ---
 type: concept

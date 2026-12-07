@@ -7,9 +7,9 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib.sh"
 echo "--- auto-commit: a page the commit gate names late is held back, the rest commits, all logged ---"
 LW="$(mktemp -d)/wiki"
 mkdir -p "$LW/concepts" "$LW/hooks"
-printf -- '---\ntype: concept\ntitle: A\n---\nsee [b](b.md) and [late](late.md)\n' > "$LW/concepts/a.md"
-printf -- '---\ntype: concept\ntitle: B\n---\nsee [a](a.md)\n' > "$LW/concepts/b.md"
-printf -- '---\ntype: concept\ntitle: Late\n---\nsee [a](a.md)\n' > "$LW/concepts/late.md"
+printf -- '---\ntype: concept\ntitle: A\ndescription: d\nstale_after: 2099-01-01\n---\nsee [b](b.md) and [late](late.md)\n' > "$LW/concepts/a.md"
+printf -- '---\ntype: concept\ntitle: B\ndescription: d\nstale_after: 2099-01-01\n---\nsee [a](a.md)\n' > "$LW/concepts/b.md"
+printf -- '---\ntype: concept\ntitle: Late\ndescription: d\nstale_after: 2099-01-01\n---\nsee [a](a.md)\n' > "$LW/concepts/late.md"
 git -C "$LW" init -q
 git -C "$LW" add -A
 git -C "$LW" -c user.name=t -c user.email=t@t commit -qm one
@@ -53,7 +53,7 @@ assert "the writer of the late page is blocked once" "2" "$rc"
 assert_contains "with the failing line" "BROKEN LINK concepts/late.md" "$out"
 assert_contains "the block is logged" "writer blocked by the commit gate" "$(cat "$LW/.git/compendium/auto-commit.log")"
 git -C "$LW" show HEAD:concepts/late.md > "$LW/concepts/late.md"
-printf -- '---\ntype: concept\ntitle: Boom\n---\nsee [a](a.md)\n' > "$LW/concepts/boom.md"
+printf -- '---\ntype: concept\ntitle: Boom\ndescription: d\nstale_after: 2099-01-01\n---\nsee [a](a.md)\n' > "$LW/concepts/boom.md"
 printf -- '\nsee [boom](boom.md)\n' >> "$LW/concepts/a.md"
 out=$(printf '{"hook_event_name":"Stop","stop_hook_active":false,"transcript_path":"%s"}' "$LR" \
   | WIKI_ROOT="$LW" bash "$H/auto-commit.sh" 2>&1); rc=$?

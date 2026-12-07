@@ -11,8 +11,12 @@ fresh() {
   git -C "$1" config user.name test
   git -C "$1" config user.email test@example.invalid
   printf '{"auto_commit": true, "auto_push": false}\n' > "$1/wiki.config.json"
-  printf 'initial\n' > "$1/page.md"
-  printf 'other\n' > "$1/other.md"
+  # typed pages (the lint refuses an edit that leaves a page untyped); their orphan and island
+  # backlog is recorded with --baseline so the gate passes an unrelated edit
+  printf -- '---\ntype: concept\ntitle: Page\nstale_after: "2999-01-01"\n---\ninitial\n' > "$1/page.md"
+  printf -- '---\ntype: concept\ntitle: Other\nstale_after: "2999-01-01"\n---\nother\n' > "$1/other.md"
+  git -C "$1" add -A
+  python3 "$H/lint.py" --baseline "$1" >/dev/null
   git -C "$1" add -A
   git -C "$1" commit -qm initial
 }
@@ -100,11 +104,12 @@ A="$(mktemp -d)"; fresh "$A"; printf 'x\n' >> "$A/page.md"; before=$(git -C "$A"
 assert "a relative invocation commits" "yes" "$([ "$(git -C "$A" rev-parse HEAD)" != "$before" ] && echo yes || echo no)"
 rm -rf "$A"
 
-echo "--- a budgeted index_fm refusal reaches the session that wrote the index ---"
+echo "--- an index_fm refusal reaches the session that wrote the index ---"
 A="$(mktemp -d)/wiki"; cp -r "$W" "$A"
 TR="$(dirname "$A")/t.jsonl"
-python3 -c "import json,os,sys; p=sys.argv[1]; c=json.load(open(p)) if os.path.exists(p) else {}; c['advisory_budgets']=dict(c.get('advisory_budgets') or {}, index_fm=0); json.dump(c, open(p,'w'), indent=2)" "$A/wiki.config.json"
-git -C "$A" add -A; git -C "$A" commit -qm budget --no-verify
+# the shared fixture's lint_skip passes its indexes over: drop that entry so the rule applies
+python3 -c "import json,sys; p=sys.argv[1]; c=json.load(open(p)); c.get('lint_skip',{}).pop('index-fm',None); json.dump(c, open(p,'w'), indent=2)" "$A/wiki.config.json"
+git -C "$A" add -A; git -C "$A" commit -qm unskip --no-verify
 { printf -- '---\ntype: index\ntitle: Concepts\n---\n\n'; cat "$A/concepts/index.md"; } > "$A/idx.tmp"; mv "$A/idx.tmp" "$A/concepts/index.md"
 python3 - "$TR" "$A/concepts/index.md" <<'PY'
 import json, sys
