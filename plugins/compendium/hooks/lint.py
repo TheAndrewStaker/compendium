@@ -359,11 +359,15 @@ def scheduled_report(kb, core, core_rc, core_err, since):
     counts = []
     for name, where, how, _, prefix, _, _ in SCHEDULED:
         found = lines(src[where], prefix)
+        if name == "neighbors":
+            # A linker that only points at the changed page has nothing to reconcile. The job
+            # gets the ones that repeat a value the change touched.
+            found = [ln for ln in found if "(MENTIONS)" not in ln]
         if found:
             print("\n".join(found))
         n = value(src[where], how)
-        if name == "vendor" and n:      # VENDOR=<missing>/<modified>/<state>, not one number
-            n = str(len(found))
+        if name in ("vendor", "neighbors") and n:   # vendor prints no single number; neighbors
+            n = str(len(found))                     # counts only the lines kept above
         if not n.isdigit():
             print(f"lint: could not read {name} (its checker failed)", file=sys.stderr)
             return 2

@@ -45,6 +45,25 @@ assert "a completed scan exits 0 whatever it found" "0" "$rc"
 assert_contains "the stale page is listed" "  STALE concepts/alpha.md (stale_after 2020-01-01 passed)" "$out"
 assert_contains "the last line counts each scheduled rule" "SCHEDULED stale=1 collisions=0 stale-pointers=0 neighbors=" "$(printf '%s\n' "$out" | tail -1)"
 assert "no commit rule's finding is in it" "0" "$(printf '%s\n' "$out" | grep -c 'MISSING-FIELD')"
+# beta links alpha; alpha's date changes. A linker repeating the old date is a finding, a linker
+# that only points at the page is not.
+python3 - "$ZW" <<'PY'
+import sys
+w = sys.argv[1]
+open(w + "/concepts/alpha.md", "a").write("The rule takes effect 2031-03-14.\n")
+open(w + "/concepts/beta.md", "a").write("Alpha takes effect 2031-03-14.\n")
+PY
+git -C "$ZW" add -A; git -C "$ZW" commit -qm "a figure" --no-verify
+python3 - "$ZW" <<'PY'
+import sys
+p = sys.argv[1] + "/concepts/alpha.md"; s = open(p).read()
+open(p, "w").write(s.replace("2031-03-14", "2031-06-01"))
+PY
+git -C "$ZW" add -A; git -C "$ZW" commit -qm "the figure changes" --no-verify
+out=$(python3 "$H/lint.py" --scheduled --since HEAD~1 "$ZW" 2>&1)
+assert_contains "a page restating the changed figure is a finding" "NEIGHBOR concepts/beta.md links concepts/alpha.md (RESTATES" "$out"
+assert "a page that only links the changed page is not" "0" "$(printf '%s\n' "$out" | grep -c '(MENTIONS)')"
+assert_contains "and the count is of the lines kept" "neighbors=1 " "$(printf '%s\n' "$out" | tail -1)"
 out=$(python3 "$H/lint.py" --scheduled --since HEAD "$ZW" 2>&1); rc=$?
 assert "--since takes a revision" "0" "$rc"
 out=$(python3 "$H/lint.py" --scheduled --since 2>&1); rc=$?
