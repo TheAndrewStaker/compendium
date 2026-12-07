@@ -83,4 +83,19 @@ assert_contains "the page is named" "NO-REVIEW-DATE concepts/bare.md" "$out"
 assert "and the lint refuses" "1" "$rc"
 rm -rf "$(dirname "$ZW")"
 
+
+echo "--- review findings, 2026-12-07 ---"
+RW="$(mktemp -d)/wiki"; python3 "$CORE/bin/wiki-scaffold" "$RW" >/dev/null; git -C "$RW" init -q
+printf -- '---\ntype: concept\ntitle: Old Check\ngenerated: {by: "process:compendium", at: "2026-06-10"}\nstale_after: "2026-06-01"\n---\nbody\n' > "$RW/concepts/oldcheck.md"
+python3 "$CORE/bin/wiki-fm" set "$RW/concepts/oldcheck.md" verified=2026-05-01 >/dev/null 2>&1
+assert_contains "a verification dated before the page's last change does not move the deadline" 'stale_after: "2026-06-01"' "$(cat "$RW/concepts/oldcheck.md")"
+python3 "$CORE/bin/wiki-fm" set "$RW/concepts/oldcheck.md" verified=2026-06-11 >/dev/null 2>&1
+assert "one dated after it does" "0" "$(grep -c 'stale_after: "2026-06-01"' "$RW/concepts/oldcheck.md")"
+printf -- '---\ntype: concept\ntitle: Bare\ngenerated: {by: "process:compendium", at: "2026-06-10"}\nstale_after:\n---\nbody\n' > "$RW/concepts/bare.md"
+git -C "$RW" add -A
+python3 "$H/lint-fix.py" --only=review-date "$RW" >/dev/null
+assert "the fixer fills a bare stale_after instead of adding a second key" "1" "$(grep -c '^stale_after:' "$RW/concepts/bare.md")"
+assert_contains "with the date" 'stale_after: "20' "$(grep '^stale_after:' "$RW/concepts/bare.md")"
+rm -rf "$(dirname "$RW")"
+
 finish

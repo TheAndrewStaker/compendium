@@ -99,6 +99,34 @@ out=$(WIKI_CHECK_INDEX=1 bash "$H/lint.sh" "$ZW" 2>&1); rc=$?
 assert "one new instance over the baseline refuses" "1" "$rc"
 assert_contains "naming the limit" "BUDGET missing_fields=2 limit=1" "$out"
 assert_contains "and the pages" "MISSING-FIELD entities/delta.md" "$out"
+
+echo "--- --baseline never loosens, never guesses ---"
+python3 -c "import json,sys; p=sys.argv[1]; c=json.load(open(p)); c['advisory_budgets']={'missing_fields': 0}; json.dump(c, open(p,'w'), indent=2)" "$ZW/wiki.config.json"
+python3 "$H/lint.py" --baseline "$ZW" >/dev/null 2>&1
+assert "a limit already set is kept, though today's count is higher" "0" "$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['advisory_budgets']['missing_fields'])" "$ZW/wiki.config.json")"
+printf -- '---\ntitle: No Type\n---\nSee [alpha](alpha.md).\n' > "$ZW/concepts/untyped.md"
+printf -- '- [No Type](untyped.md): u\n' >> "$ZW/concepts/index.md"
+git -C "$ZW" add -A
+python3 -c "import json,sys; p=sys.argv[1]; c=json.load(open(p)); c['advisory_budgets']={}; json.dump(c, open(p,'w'), indent=2)" "$ZW/wiki.config.json"
+WIKI_CHECK_INDEX=1 python3 "$H/lint.py" --baseline "$ZW" >/dev/null 2>&1
+assert "a rule that counts what a change adds is limited to 0, whatever is staged" "0" "$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['advisory_budgets']['no_type_changed'])" "$ZW/wiki.config.json")"
+git -C "$ZW" rm -q -f --cached concepts/untyped.md; rm -f "$ZW/concepts/untyped.md"
+cp "$ZW/wiki.config.json" "$ZW/config.keep"
+printf '{"content_dirs": ["handbook/"], "auto_commit": false,}\n' > "$ZW/wiki.config.json"
+out=$(python3 "$H/lint.py" --baseline "$ZW" 2>&1); rc=$?
+assert "a config that does not parse is refused" "2" "$rc"
+assert_contains "and left as it was" '"handbook/"' "$(cat "$ZW/wiki.config.json")"
+mv "$ZW/config.keep" "$ZW/wiki.config.json"
+
+echo "--- --scheduled fails when git cannot supply its inputs ---"
+out=$(python3 "$H/lint.py" --scheduled --since no-such-ref "$ZW" 2>&1); rc=$?
+assert "an unknown --since revision is refused" "2" "$rc"
+assert "with no clean SCHEDULED line" "0" "$(printf '%s\n' "$out" | grep -c '^SCHEDULED ')"
+NR="$(mktemp -d)/plain"; python3 "$CORE/bin/wiki-scaffold" "$NR" >/dev/null
+out=$(python3 "$H/lint.py" --scheduled "$NR" 2>&1); rc=$?
+assert "a directory that is not a repository is refused" "2" "$rc"
+rm -rf "$(dirname "$NR")"
+
 out=$(python3 - "$CORE" <<'PY'
 import re, sys
 for f in ("hooks/auto-commit.py", "bin/wiki-commit"):

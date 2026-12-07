@@ -77,6 +77,7 @@ assert_contains "the lint check names the page" "  SIGNAL-FAIL signals/story-b.m
 assert_contains "and ends with the extension summary" "EXT signals fail=" "$(printf '%s\n' "$gate" | tail -1)"
 assert "with a non-zero failure count" "0" "$(printf '%s\n' "$gate" | tail -1 | grep -c 'fail=0 ')"
 assert_contains "SIGNAL-FAIL is a gate code the save hook recognises" "SIGNAL-FAIL" "$(python3 "$H/ext.py" gate-codes "$SW")"
+assert_contains "at a commit the check reads what is staged, like the generator" "--index-at-commit" "$(cat "$H/ext/signals/ext.json")"
 lint_out=$(bash "$H/lint.sh" "$SW" 2>&1); lint_rc=$?
 assert "lint refuses the wiki" "1" "$lint_rc"
 assert_contains "saying why" "signal schema violations" "$lint_out"

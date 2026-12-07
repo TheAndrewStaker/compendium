@@ -352,6 +352,15 @@ def scheduled_report(kb, core, core_rc, core_err, since):
     if core_rc != 0:
         sys.stderr.write(core_err)
         return 2
+    # A scan that could not see the repository or the range would count nothing and look clean.
+    def git_ok(*args):
+        return subprocess.run(["git", "-C", kb, *args], capture_output=True).returncode == 0
+    if not git_ok("rev-parse", "--git-dir"):
+        print(f"lint: --scheduled needs a git repository: {kb}", file=sys.stderr)
+        return 2
+    if since and not git_ok("rev-parse", "--verify", "-q", f"{since}^{{commit}}"):
+        print(f"lint: --since {since} is not a revision in {kb}", file=sys.stderr)
+        return 2
     extra = ("--range", f"{since}..HEAD") if since else ()
     neigh = run("neighbor-scope.py", "--all", *extra, kb)[0]   # a job reads every line
     vendor = run("vendor-check.py", kb)[0]
@@ -376,25 +385,48 @@ def scheduled_report(kb, core, core_rc, core_err, since):
     return 0
 
 
+# Rules that count only what the current change adds: a baseline above 0 would let every later
+# commit add that many, so their limit is always 0.
+CHANGE_ONLY = ("missed_links_added", "no_type_changed", "uncheckable_sources_added")
+
+
 def write_baseline(kb, values):
-    """Record today's error counts as this wiki's limits (advisory_budgets), so a backlog found
-    on upgrade stops blocking and every new instance still refuses: after it, every error rule has a limit."""
+    """Give every error rule a limit in advisory_budgets, so a backlog found on upgrade stops
+    blocking and every new instance still refuses. A limit the wiki already set is kept (never
+    loosened); a rule without one gets today's count, or 0 for a rule that counts only what a
+    change adds. Refuses (exit 2), writing nothing, when the config does not parse or a counter
+    could not be read: a guess would erase settings or record a wrong limit."""
     path = os.path.join(kb, "wiki.config.json")
-    try:
-        with open(path, encoding="utf-8") as fh:
-            cfg = json.load(fh)
-    except (OSError, ValueError):
-        cfg = {}
+    cfg = {}
+    if os.path.exists(path):
+        try:
+            with open(path, encoding="utf-8") as fh:
+                cfg = json.load(fh)
+        except (OSError, ValueError) as e:
+            print(f"lint: --baseline cannot read {path} ({e}); nothing written", file=sys.stderr)
+            return 2
+        if not isinstance(cfg, dict):
+            print(f"lint: --baseline: {path} is not a JSON object; nothing written",
+                  file=sys.stderr)
+            return 2
+    unread = [n for n in BUDGETS if not values.get(n, "").isdigit()]
+    if unread:
+        print(f"lint: --baseline could not read {', '.join(unread)} (their checker failed); "
+              f"nothing written", file=sys.stderr)
+        return 2
     old = cfg.get("advisory_budgets") if isinstance(cfg.get("advisory_budgets"), dict) else {}
-    new = {k: v for k, v in old.items() if k not in BUDGETS}
+    new = dict(old)
     for n in BUDGETS:
-        if values.get(n, "").isdigit():
-            new[n] = int(values[n])
+        if isinstance(old.get(n), int) and old[n] >= 0:
+            continue
+        new[n] = 0 if n in CHANGE_ONLY else int(values[n])
     cfg["advisory_budgets"] = new
-    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
         json.dump(cfg, fh, indent=2, ensure_ascii=False)
         fh.write("\n")
-    print("BASELINE " + " ".join(f"{n}={new[n]}" for n in BUDGETS if n in new))
+    os.replace(tmp, path)
+    print("BASELINE " + " ".join(f"{n}={new[n]}" for n in BUDGETS))
     return 0
 
 

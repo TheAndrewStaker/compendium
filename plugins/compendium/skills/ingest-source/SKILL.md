@@ -109,7 +109,7 @@ to a team home, file it there and keep the pointer + your view here.
 - **Backlink sweep**: run `bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/hooks/missed-links.py"` and act on any
   flagged pair that involves a page you created or updated, in both directions: link the new page where
   existing prose already mentions it, and link mentioned entities/concepts from the new page. Leave
-  flags on untouched pages for `reflect`. The sweep sees titles only, so also: **Cite it where it belongs.** A new page needs a link *in* from the existing page whose text already covers the same event or subject (an index line only makes it findable): add the link at that sentence. Find it from the pages the new one links to, then `wiki-query` on its title. If no page discusses it, leave it; never add a bare "Related:" line. `wiki-commit` prints a `NAV-ONLY` note for a page it commits that only navigation links to: a prompt to look once more, not a gate; if no page discusses the subject, leave it.
+  flags on untouched pages for `reflect`. The sweep sees titles only, so also: **Cite it where it belongs.** A new page needs a link *in* from the existing page whose text already covers the same event or subject (an index line only makes it findable): add the link at that sentence. Find it from the pages the new one links to, then `wiki-query` on its title. If no page discusses it, leave it; never add a bare "Related:" line.
 - The page has `type:` frontmatter (+ `title`, `generated`, `sources:`).
 - Commit with `bash "$WIKI_ROOT/hooks/wiki-python.sh" "$WIKI_ROOT/bin/wiki-commit" -m "<message>" <path>...`,
   naming every file this ingest wrote (never `git add` + `git commit`: other sessions share the index).

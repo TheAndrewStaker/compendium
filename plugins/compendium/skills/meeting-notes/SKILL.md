@@ -113,7 +113,7 @@ claims against those sources. When cross-referenced, say so inline.
 
 ## Step 5 — Update index + touch related pages
 Add a row to `notes/index.md`; update the entity/concept pages the meeting touched; file any decisions
-(decision routing in `KNOWLEDGE.md`). Link, don't duplicate; relative-md links throughout. **Cite it where it belongs.** A new page needs a link *in* from the existing page whose text already covers the same event or subject (an index line only makes it findable): add the link at that sentence. Find it from the pages the new one links to, then `wiki-query` on its title. If no page discusses it, leave it; never add a bare "Related:" line. `wiki-commit` prints a `NAV-ONLY` note for a page it commits that only navigation links to: a prompt to look once more, not a gate; if no page discusses the subject, leave it. A meaningful
+(decision routing in `KNOWLEDGE.md`). Link, don't duplicate; relative-md links throughout. **Cite it where it belongs.** A new page needs a link *in* from the existing page whose text already covers the same event or subject (an index line only makes it findable): add the link at that sentence. Find it from the pages the new one links to, then `wiki-query` on its title. If no page discusses it, leave it; never add a bare "Related:" line. A meaningful
 edit to an existing page moves its `generated` to now (cosmetic edits move nothing; `verified` =
 re-verification without change). For every related page touched, state one explicit operation: **ADD**
 (a new page), **UPDATE** (merge in), **DELETE** (superseded, archive it rather than removing it), or

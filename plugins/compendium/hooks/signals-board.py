@@ -227,12 +227,16 @@ def main():
     mode.add_argument("--find", metavar="ID")
     ap.add_argument("--today")
     ap.add_argument("--index", action="store_true")
+    ap.add_argument("--index-at-commit", action="store_true",
+                    help="read the git index when lint runs at a commit (WIKI_CHECK_INDEX=1), "
+                         "else the working tree")
     args = ap.parse_args()
     kb = wikilib.resolve_root(args.root)
     cfg = config(kb)
     if cfg is None:
         return 0
-    pages = load_pages(kb, cfg, from_index=args.index)
+    staged = args.index or (args.index_at_commit and os.environ.get("WIKI_CHECK_INDEX") == "1")
+    pages = load_pages(kb, cfg, from_index=staged)
     if args.due:
         today = datetime.date.fromisoformat(args.today) if args.today else None
         for line in due_lines(pages, cfg, today):

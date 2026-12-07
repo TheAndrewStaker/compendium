@@ -295,7 +295,12 @@ def cmd_set(kb, path, rel, pairs, if_unset=None, by=None):
         if rechecked and "stale_after" not in updates \
                 and wikilib.owes_review_date(before, rel, wikilib.load_config(kb) if kb else {}):
             at = event_at(updates.get("verified") or updates.get("reviewed"))
-            updates["stale_after"] = wikilib.review_deadline(at, wikilib.load_config(kb) if kb else {})
+            # Only a check of the text as it stands counts (OKF 5.3): one dated before the
+            # page's last change says nothing about what the page says now.
+            changed = (wikilib.trust_of(before).get("generated") or "")[:10]
+            if not changed or (at or "9999")[:10] >= changed:
+                updates["stale_after"] = wikilib.review_deadline(
+                    at, wikilib.load_config(kb) if kb else {})
         if if_unset and has_value(before, if_unset):
             print(f"wiki-fm: {if_unset} is already set in {rel}; nothing written", file=sys.stderr)
             return 3

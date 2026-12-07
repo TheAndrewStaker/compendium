@@ -241,6 +241,10 @@ def review_date(kb, dry):
                 or (wikilib.frontmatter_value(m.group(1), "stale_after") or "").strip():
             return None
         due = wikilib.review_deadline(wikilib.checked_on(m.group(1)), cfg)
+        empty = re.search(r"^stale_after:[ \t]*$", m.group(1), re.M)
+        if empty:                       # a bare key: fill it, a second one is a duplicate key
+            at = m.start(1) + empty.start()
+            return text[:at] + f'stale_after: "{due}"' + text[m.start(1) + empty.end():]
         return text[:m.end(1)] + f'\nstale_after: "{due}"' + text[m.end(1):]
     return sum(_rewrite(kb, p, dry, add, "review-date") for p in wikilib.git_files(kb))
 
