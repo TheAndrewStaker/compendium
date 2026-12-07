@@ -118,6 +118,7 @@ edit to an existing page moves its `generated` to now (cosmetic edits move nothi
 re-verification without change). For every related page touched, state one explicit operation: **ADD**
 (a new page), **UPDATE** (merge in), **DELETE** (superseded, archive it rather than removing it), or
 **NOOP** (already covered; cite where).
+**Reconcile claims.** Within this step, when the new evidence bears on a load-bearing claim on a page the change touches, judge it: it **supports** the claim (leave it), it **contradicts** it (fix it, naming what it replaced with both dates and both sources), or it shows the claim was **less certain** than stated (lower its confidence word). A source that is silent on a claim leaves it alone. Classify a disagreement with the categories `reflect` uses (`genuine-contradiction`, `version-difference`, `scope-difference`, `terminology-difference`, `unresolved-uncertainty`). For a genuine unresolved conflict keep both accounts beside the claim in one line, `conflict: <source A, date> says ...; <source B, date> says ...`, and never guess which is right. **Precedence:** the controlling primary artifact decides when it settles the point; a passing remark, or an inference from a search that found nothing, is never the later correction of a recorded decision; never rank by confidence word alone.
 
 ## Step 6 — Report + finish
 Short summary (who/what, key new facts, anything unverified/contradictory) and the path to the new page.
