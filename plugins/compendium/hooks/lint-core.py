@@ -312,7 +312,18 @@ for f in files:
 island = entrycfg = 0
 file_set = set(files)
 corpus = set(wikilib.corpus_files(KB, cfg))
-edges = {f: {t for t in page_targets.get(f, ()) if t in corpus and t != f} for f in corpus}
+
+def _node(t):
+    # A link to a folder ([analyses/](analyses/), [the root](./)) leads a reader to that
+    # folder's index.md, so the walk follows it there.
+    if os.path.isdir(t):
+        idx = "index.md" if t in (".", "") else f"{t}/index.md"
+        return idx if idx in corpus else t
+    return t
+
+
+edges = {f: {n for n in (_node(t) for t in page_targets.get(f, ())) if n in corpus and n != f}
+         for f in corpus}
 entries = cfg.get("entry_pages")
 explicit = wikilib.config_sets(KB, "entry_pages")
 roots, reach, entry_name = [], None, ""

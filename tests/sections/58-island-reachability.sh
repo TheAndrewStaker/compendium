@@ -117,5 +117,27 @@ assert_contains "d is one of them" "  ISLAND notes/d.md" "$out"
 assert_contains "e is the other" "  ISLAND notes/e.md" "$out"
 assert "no CONFIG refusal without an explicit entry_pages" "0" "$(printf '%s\n' "$out" | grep -c 'CONFIG entry_pages')"
 
+echo "--- a link to a folder reaches that folder's index.md ---"
+FW="$(mktemp -d)/wiki"
+python3 "$CORE/bin/wiki-scaffold" "$FW" >/dev/null 2>&1
+git -C "$FW" init -q; git -C "$FW" config user.name t; git -C "$FW" config user.email t@t
+mkdir -p "$FW/notes"
+printf -- '---\ntype: concept\ntitle: listed\n---\nListed only in the notes index.\n' > "$FW/notes/listed.md"
+printf -- '- [Listed](listed.md)\n' >> "$FW/notes/index.md"
+# The entry map names the folder, the way a layer table does: [notes/](notes/).
+printf -- '\nFolders: [notes/](notes/) and [the root](./).\n' >> "$FW/KNOWLEDGE.md"
+# Drop any file link from the entry map to the notes index, so only the folder link reaches it.
+python3 - "$FW/KNOWLEDGE.md" <<'PY'
+import re, sys
+p = sys.argv[1]; s = open(p).read()
+open(p, "w").write(re.sub(r"\]\(notes/index\.md\)", "](notes/)", s))
+PY
+git -C "$FW" add -A; git -C "$FW" commit -qm seed --no-verify
+out=$(python3 "$H/lint.py" "$FW" 2>&1)
+assert "a page listed in a folder's index, the folder linked from the map, is no island" "0" \
+  "$(printf '%s\n' "$out" | grep -c 'ISLAND notes/listed.md')"
+assert "a link to the root folder does not break the walk" "0" "$(printf '%s\n' "$out" | grep -c 'Traceback')"
+rm -rf "$(dirname "$FW")"
+
 rm -rf "$(dirname "$IW")"
 finish
