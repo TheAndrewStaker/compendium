@@ -69,7 +69,7 @@ PY="$H/wiki-python.sh"
 
 out=""
 if [ -x "$PY" ] && [ -f "$H/session-status.py" ]; then
-  out=$(printf '%s' "$hook_input" | WIKI_BASH="$BASH" "$PY" "$H/session-status.py" "$KB" "$H" 2>/dev/null)
+  out=$(printf '%s' "$hook_input" | WIKI_BASH="$BASH" "$PY" "$H/session-status.py" -- "$KB" "$H" 2>/dev/null)
 fi
 if [ -n "$out" ]; then
   printf '%s\n' "$out"

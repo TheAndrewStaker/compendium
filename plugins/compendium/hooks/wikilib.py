@@ -1237,6 +1237,22 @@ def context_blocks(cfg):
     return raw if isinstance(raw, dict) else None
 
 
+def context_ceilings(cfg):
+    """(valid {provider ID: ceiling} or None when not opted in, [problem]) for session start:
+    a ceiling that is not a positive whole number is left out and named (the gate refuses it;
+    at runtime it is a local edit, and one bad entry must not cost the rest)."""
+    raw = context_blocks(cfg)
+    if raw is None:
+        return None, []
+    ok, bad = {}, []
+    for pid, v in raw.items():
+        if isinstance(v, bool) or not isinstance(v, int) or v <= 0:
+            bad.append(f"{pid} ceiling must be a positive whole number, got {v!r}")
+        else:
+            ok[pid] = v
+    return ok, bad
+
+
 def step_provider(ext_name, index, step_id):
     """(provider ID, None) for an extension's session-context step (index counts from 1), or
     (None, why it has none)."""
@@ -1363,13 +1379,17 @@ def hold_to_ceiling(text, ceiling, cmd):
     "", "over" (the caller tells the owner where to see it)."""
     if len(text) <= ceiling:
         return text, "kept"
-    longest = f"(cut: {len(text)} more chars; the whole block: {cmd})\n\n"
-    room = ceiling - len(longest)
-    if room < 0:
-        return "", "over"
-    piece = text[:room]
-    piece = piece[:piece.rfind("\n") + 1]
-    return piece + f"(cut: {len(text) - len(piece)} more chars; the whole block: {cmd})\n\n", "cut"
+
+    def pointer(keep):
+        return f"(cut: {len(text) - keep} more chars; the whole block: {cmd})\n\n"
+    end = text.rfind("\n", 0, ceiling)
+    while end >= 0:                 # the last line boundary whose pointer still fits
+        if end + 1 + len(pointer(end + 1)) <= ceiling:
+            return text[:end + 1] + pointer(end + 1), "cut"
+        end = text.rfind("\n", 0, end)
+    if len(pointer(0)) <= ceiling:
+        return pointer(0), "cut"
+    return "", "over"
 
 
 def failure_excerpt(head, log, path, room):

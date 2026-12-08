@@ -364,11 +364,97 @@ assert "nothing is dropped by the total cap" "0" "$(printf '%s' "$ctx" | grep -c
 rm -f "$LW/.auto-commit-failed"
 
 echo "--- Antigravity: one channel, one budget ---"
-out=$(printf '{"hookEventName":"SessionStart","conversationId":"c1"}' | BIG_one=20000 BIG_two=1000 \
+out=$(printf '{"hookEventName":"SessionStart","conversationId":"c1"}' | CODEX_THREAD_ID= BIG_one=20000 BIG_two=1000 \
   CLAUDE_PLUGIN_ROOT="$CORE" WIKI_ROOT="$LW" bash "$H/session-status.sh" 2>/dev/null)
 inj=$(printf '%s' "$out" | python3 -c 'import json,sys; print(json.load(sys.stdin)["injectSteps"][0]["systemMessage"]["systemMessage"], end="")')
 assert "the injected string, context and warnings together, fits the cap" "yes" "$([ "${#inj}" -le 9000 ] && echo yes || echo no)"
 assert_contains "and still carries the context" "PROVIDER-one" "$inj"
+clean
+
+echo "=== step 2 review ==="
+setcfg '"context_blocks": {"ext:blk:one": 2000, "ext:blk:quiet": 100, "ext:blk:two": 700, "status.d/10-a.sh": 1000}'
+
+echo "--- hold_to_ceiling keeps every whole line that fits ---"
+out=$(python3 -c "import sys; sys.path.insert(0, '$H'); import wikilib
+t = 'a\n' + 'b' * 98
+print(repr(wikilib.hold_to_ceiling(t, 46, 'cmd')))
+print(repr(wikilib.hold_to_ceiling(t, 100, 'cmd')))")
+assert_contains "the first line and a 98-char pointer fill 46 exactly" "('a\\n(cut: 98 more chars; the whole block: cmd)\\n\\n', 'cut')" "$out"
+assert_contains "a block at its ceiling stays whole" "'kept')" "$out"
+
+echo "--- a malformed local ceiling does not cost the session report ---"
+setcfg '"context_blocks": {"ext:blk:one": 2000, "ext:blk:quiet": 100, "ext:blk:two": 700, "status.d/10-a.sh": null}'
+out=$(start); ctx=$(printf '%s' "$out" | field ctx); msg=$(printf '%s' "$out" | field sys)
+assert_contains "core still reaches the session" "(wiki root: $LW)" "$ctx"
+assert_contains "valid providers still do" "PROVIDER-one" "$ctx"
+assert_contains "the bad ceiling is named" "status.d/10-a.sh ceiling must be a positive whole number" "$msg"
+setcfg '"context_blocks": {"ext:blk:one": 2000, "ext:blk:quiet": 100, "ext:blk:two": 700, "status.d/10-a.sh": 1000}'
+
+echo "--- a pointer runs as printed: spaces, \$, relative roots ---"
+printf '#!/usr/bin/env bash\necho "SPACED-$(basename "$0")"\nhead -c 2000 /dev/zero | tr "\\0" s; echo; echo SPACED-END\n' > "$LW/status.d/20 week \$X.sh"
+setcfg '"context_blocks": {"ext:blk:one": 2000, "ext:blk:quiet": 100, "ext:blk:two": 700, "status.d/10-a.sh": 1000, "status.d/20 week $X.sh": 900}'
+out=$(cd "$T" && printf '{"hook_event_name":"SessionStart"}' | CLAUDE_PLUGIN_ROOT="$CORE" CLAUDE_PLUGIN_OPTION_WIKI_ROOT="wiki" bash "$H/session-status.sh" 2>/dev/null)
+ctx=$(printf '%s' "$out" | field ctx)
+cmd=$(printf '%s\n' "$ctx" | sed -n 's/^(cut: [0-9]* more chars; the whole block: \(.*\))$/\1/p' | grep 'week' | head -1)
+full=$(cd / && eval "$cmd" 2>&1)
+assert_contains "a drop-in with a space and a \$ in its name is recovered from / with a relative root" "SPACED-END" "$full"
+rm -f "$LW/status.d/20 week \$X.sh"
+setcfg '"context_blocks": {"ext:blk:one": 2000, "ext:blk:quiet": 100, "ext:blk:two": 700, "status.d/10-a.sh": 1000}'
+out=$(printf '{"hook_event_name":"SessionStart"}' | python3 "$H/session-status.py" -- "--block" "$H" 2>/dev/null)
+assert_contains "a wiki root spelled --block is a root after --, not a flag" "(wiki root: --block)" "$out"
+
+echo "--- recovery runs only the requested provider, for the session's repository ---"
+rm -f "$MARK"/*
+out=$(cd "$T" && BIG_one=5000 start); ctx=$(printf '%s' "$out" | field ctx)
+cmd=$(printf '%s\n' "$ctx" | sed -n 's/^(cut: [0-9]* more chars; the whole block: \(.*\))$/\1/p' | head -1)
+assert_contains "the pointer names the session's repository, even when empty" "--repo ''" "$cmd"
+rm -f "$MARK"/*
+full=$(cd "$T" && eval "BIG_one=5000 $cmd" 2>/dev/null)
+assert_contains "it recovers the block" "one-0062" "$full"
+assert "and runs no other step" "one" "$(ls "$MARK" | tr '\n' ' ' | sed 's/ $//')"
+mkdir -p "$T/other repo"; git -C "$T/other repo" init -q
+cat > "$LW/.wiki/ext/blk/r.py" <<'EOF'
+import os
+print("REPO=[" + os.environ.get("WIKI_REPO", "") + "]")
+EOF
+manifest '[{"id": "one", "run": "p.py one"}, {"id": "quiet", "run": "p.py quiet"}, {"id": "two", "run": "r.py"}]'
+full=$(cd "$T/other repo" && eval "${cmd/ext:blk:one/ext:blk:two}" 2>/dev/null)
+assert "replayed from another checkout, the provider sees the session's repository" "REPO=[]" "$full"
+manifest '[{"id": "one", "run": "p.py one"}, {"id": "quiet", "run": "p.py quiet"}, {"id": "two", "run": "p.py two"}, {"id": "bad", "run": 3}]'
+setcfg '"context_blocks": {"ext:blk:one": 2000, "ext:blk:quiet": 100, "ext:blk:two": 700, "ext:blk:bad": 50, "status.d/10-a.sh": 1000}'
+full=$(cd "$T" && eval "BIG_one=5000 $cmd" 2>&1); rc=$?
+assert "a malformed sibling does not break recovery" "0" "$rc"
+assert_contains "of the requested block" "one-0062" "$full"
+manifest '[{"id": "one", "run": "p.py one"}, {"id": "quiet", "run": "p.py quiet"}, {"id": "two", "run": "p.py two"}]'
+setcfg '"context_blocks": {"ext:blk:one": 2000, "ext:blk:quiet": 100, "ext:blk:two": 700, "status.d/10-a.sh": 1000}'
+
+echo "--- long core paths cut a provider, never drop one ---"
+LONG="$T/$(printf 'very-long-folder-name-%02d/' $(seq 1 30))"; mkdir -p "$LONG"; TRL="${LONG}t.jsonl"; echo '{}' > "$TRL"
+fill=$((9000 - RES - 100 - 700 - 1000))
+setcfg "\"context_blocks\": {\"ext:blk:one\": $fill, \"ext:blk:quiet\": 100, \"ext:blk:two\": 700, \"status.d/10-a.sh\": 1000}"
+out=$(printf '{"hook_event_name":"SessionStart","source":"compact","transcript_path":"%s"}' "$TRL" \
+  | BIG_one=20000 BIG_two=1500 CLAUDE_PLUGIN_ROOT="$CORE" CLAUDE_PLUGIN_OPTION_WIKI_ROOT="$LW" bash "$H/session-status.sh" 2>/dev/null)
+ctx=$(printf '%s' "$out" | field ctx)
+assert "within the cap" "yes" "$([ "${#ctx}" -le 9000 ] && echo yes || echo no)"
+assert "no provider is dropped whole" "0" "$(printf '%s' "$ctx" | grep -c 'context over budget: dropped')"
+assert_contains "the drop-in is there" "DROPIN-10-a.sh" "$ctx"
+assert_contains "the recovery pointer is there" "user-turns.py" "$ctx"
+
+echo "--- --measure reports a local cut ---"
+mout=$(BIG_one=20000 python3 "$H/session-status.py" --measure "$LW" 2>&1); rc=$?
+assert "--measure exits 1 when a provider is cut to its ceiling" "1" "$rc"
+assert_contains "naming it as cut" "cut      extension step p.py" "$mout"
+setcfg '"context_blocks": {"ext:blk:one": 2000, "ext:blk:quiet": 100, "ext:blk:two": 700, "status.d/10-a.sh": 1000}'
+
+echo "--- Antigravity keeps a recovery pointer that left the context ---"
+fill=$((9000 - RES - 100 - 30 - 1000))
+setcfg "\"context_blocks\": {\"ext:blk:one\": $fill, \"ext:blk:quiet\": 100, \"ext:blk:two\": 30, \"status.d/10-a.sh\": 1000}"
+out=$(printf '{"hookEventName":"SessionStart","conversationId":"c1"}' | CODEX_THREAD_ID= BIG_one=20000 BIG_two=1000 \
+  CLAUDE_PLUGIN_ROOT="$CORE" WIKI_ROOT="$LW" bash "$H/session-status.sh" 2>/dev/null)
+inj=$(printf '%s' "$out" | python3 -c 'import json,sys; print(json.load(sys.stdin)["injectSteps"][0]["systemMessage"]["systemMessage"], end="")')
+assert "within the cap" "yes" "$([ "${#inj}" -le 9000 ] && echo yes || echo no)"
+assert_contains "the pointer for the block that did not fit survives" "ext:blk:two is over its ceiling of 30 chars; the whole block: " "$inj"
+setcfg '"context_blocks": {"ext:blk:one": 2000, "ext:blk:quiet": 100, "ext:blk:two": 700, "status.d/10-a.sh": 1000}'
 clean
 
 echo "--- built-in signals declares an id ---"

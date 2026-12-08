@@ -219,7 +219,7 @@ def run_phase(phase, kb, repo=""):
     exts = discover(kb, cfg)
     if not exts:
         return 0
-    alloc = wikilib.context_blocks(cfg)
+    alloc = wikilib.context_ceilings(cfg)[0]
     payload = sys.stdin.read() if phase in JSON_PHASES and not sys.stdin.isatty() else ""
     agg, rc, step_out = {"context": [], "warn": [], "block": []}, 0, []
     import time
@@ -325,6 +325,30 @@ def run_phase(phase, kb, repo=""):
         if res:
             print(json.dumps(res))
     return rc
+
+
+def run_one(kb, ext_name, step_id, repo=""):
+    """(rc, text, error) of one session-context step, found by its id, run alone with the
+    given repository and an empty payload: a cut block's pointer, so it runs nothing else."""
+    for name, d, man, prob in discover(kb, wikilib.load_config(kb)):
+        if name != ext_name:
+            continue
+        if prob:
+            return 2, "", prob
+        steps = ((man or {}).get("phases") or {}).get("session-context") or []
+        step = next((st for st in steps if isinstance(st, dict) and st.get("id") == step_id), None)
+        if step is None:
+            return 1, "", f"extension {ext_name} has no session-context step with id {step_id}"
+        cmd, err = command(step, d, kb, wikilib.load_config(kb))
+        if err:
+            return 2, "", f"ext:{ext_name}:{step_id}: {err}"
+        code, out, errout, timed_out = run_step(cmd, kb, env_for(kb, name, d, repo), "",
+                                                LIMITS["check"])
+        if timed_out or code != 0:
+            return 2, "", (f"ext:{ext_name}:{step_id} "
+                           + ("timed out" if timed_out else f"exited {code}: {errout.strip()}"))
+        return 0, parse_json_out(out).get("context", ""), None
+    return 1, "", f"no enabled extension {ext_name}"
 
 
 def gate_codes(kb):

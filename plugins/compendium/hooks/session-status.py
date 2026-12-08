@@ -41,7 +41,9 @@ MEASURE = "--measure" in sys.argv[1:]
 _args, BLOCK, REPO = [], None, None
 _it = iter(sys.argv[1:])
 for _a in _it:
-    if _a == "--block":
+    if _a == "--":                  # everything after is positional, whatever it is spelled
+        _args += list(_it)
+    elif _a == "--block":
         BLOCK = next(_it, "")
     elif _a == "--repo":
         REPO = next(_it, "")
@@ -198,7 +200,8 @@ def main():
     cfg = wikilib.load_config(KB)
     # A wiki that sets context_blocks shows only providers given a ceiling there; the commit
     # gate refuses a tracked one without, so a miss here is a local change. One line each.
-    alloc = wikilib.context_blocks(cfg)
+    alloc, bad = wikilib.context_ceilings(cfg)
+    warns.extend(bad)
     if alloc is None and wikilib.config_sets(KB, "context_blocks"):
         warns.append("context_blocks in wiki.config.json is not a map of provider ID to "
                       "ceiling; ignored")
@@ -420,29 +423,77 @@ def main():
                 s, **extra)
 
 
-def hold_blocks(alloc):
+def recover_cmd(pid):
+    """The command that prints one provider's whole output: every argument quoted, absolute
+    paths, the session's repository always named (an empty one too)."""
+    h = os.path.abspath(H)
+    return " ".join(shlex.quote(a) for a in (
+        "bash", os.path.join(h, "wiki-python.sh"), os.path.join(h, "session-status.py"),
+        "--block", pid, "--repo", REPO or "", "--", os.path.abspath(KB), h))
+
+
+def recover():
+    """--block ID: run only that provider, uncut, for --repo's repository, with no payload."""
+    alloc, _ = wikilib.context_ceilings(wikilib.load_config(KB))
+    if not alloc or BLOCK not in alloc:
+        print(f"no session-context provider {BLOCK} with a ceiling in context_blocks",
+              file=sys.stderr)
+        return 1
+    if BLOCK.startswith("ext:"):
+        import ext
+        _, name, sid = BLOCK.split(":", 2)
+        rc, text, err = ext.run_one(KB, name, sid, REPO or "")
+    else:
+        path = os.path.join(KB, *BLOCK.split("/"))
+        if not (BLOCK.startswith("status.d/") and os.path.isfile(path)):
+            print(f"no drop-in {BLOCK}", file=sys.stderr)
+            return 1
+        r = subprocess.run([BASH, path], env={**os.environ, "WIKI_ROOT": KB},
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+        rc, text, err = (0, r.stdout, None) if r.returncode == 0 else \
+            (2, "", f"{BLOCK} exited {r.returncode}: {r.stderr.strip()}")
+    if err:
+        print(err, file=sys.stderr)
+        return rc
+    print(text.rstrip("\n"))
+    return 0
+
+
+def hold_blocks(alloc, cap):
     """With context_blocks set: each provider's block is held to its ceiling (cut at a line,
-    with a pointer to its whole output charged against the ceiling), and core's own blocks to
-    the core reserve, by shortening the failure excerpt, which points to its log."""
+    with a pointer to its whole output charged against the ceiling); core's failure excerpt is
+    shortened to the core reserve (it points to its log); and when core still runs past the
+    reserve (long paths), providers are cut further from the lowest priority up, never dropped.
+    Returns the pointer lines for blocks that left the context."""
+    required = []
     for b in blocks:
         pid = b.get("pid")
-        if not pid or pid not in alloc:
-            continue
-        cmd = (f'bash "{PY}" "{H}/session-status.py" --block {pid}'
-               + (f" --repo {shlex.quote(REPO)}" if REPO else "") + f' "{KB}" "{H}"')
-        text, state = wikilib.hold_to_ceiling(b["text"], alloc[pid], cmd)
-        if state == "over":
-            warns.append(f"{pid} is over its ceiling of {alloc[pid]} chars; the whole block: {cmd}")
-        b["text"] = text
+        if pid:
+            b["raw"], b["cmd"], b["ceiling"] = b["text"], recover_cmd(pid), alloc[pid]
+            b["text"], b["held"] = wikilib.hold_to_ceiling(b["raw"], b["ceiling"], b["cmd"])
     failure = next((b for b in blocks if "failure" in b), None)
     if failure is not None:
         others = sum(len(b["text"]) for b in blocks if "pid" not in b and b is not failure)
         failure["text"] = wikilib.failure_excerpt(
             failure["text"].split(":\n", 1)[0] + ":\n", failure["failure"],
             f"{KB}/.auto-commit-failed", wikilib.CONTEXT_CORE_RESERVE - others)
+    for b in sorted((b for b in blocks if b.get("pid")), key=lambda b: -b["prio"]):
+        excess = sum(len(x["text"]) for x in blocks) - cap
+        if excess <= 0:
+            break
+        if b["text"]:
+            b["text"], b["held"] = wikilib.hold_to_ceiling(
+                b["raw"], max(0, len(b["text"]) - excess), b["cmd"])
+    for b in blocks:
+        if b.get("held") == "over":
+            required.append(f"{b['pid']} is over its ceiling of {b['ceiling']} chars; "
+                            f"the whole block: {b['cmd']}")
+    return required
 
 
 def entry():
+    if BLOCK is not None:           # a cut block's pointer: that provider alone, whole
+        return recover()
     try:
         main()
     except Exception as e:  # noqa: BLE001  (whatever was collected still reaches the session)
@@ -450,32 +501,36 @@ def entry():
                      f"report is missing")
     cfg = wikilib.load_config(KB)
     cap, cap_warn = wikilib.context_cap(cfg)
-    alloc = wikilib.context_blocks(cfg)
-    if BLOCK is not None:           # one provider's whole output, uncut: a cut block's pointer
-        hit = [b for b in blocks if b.get("pid") == BLOCK]
-        if not hit:
-            print(f"no session-context provider {BLOCK} with a ceiling in context_blocks",
-                  file=sys.stderr)
-            return 1
-        print(hit[0]["text"].rstrip("\n"))
-        return 0
+    alloc = wikilib.context_ceilings(cfg)[0]
+    required = []
     if alloc is not None:
-        hold_blocks(alloc)
-    ctx, fit = wikilib.fit_context(blocks, cap)
+        try:
+            required = hold_blocks(alloc, cap)
+        except Exception as e:  # noqa: BLE001  (the whole-block fitter below still holds the cap)
+            warns.append(f"session-status could not hold blocks to their ceilings "
+                         f"({type(e).__name__}: {e})")
+    # Antigravity has one channel: its adapter joins context and warnings with a blank line.
+    # A pointer to a block that left the context must reach it, so the context makes room.
+    single = harness.ACTIVE == "antigravity"
+    need = len("wiki: " + " | ".join(required)) + 2 if single and required else 0
+    ctx, fit = wikilib.fit_context(blocks, cap - need)
     over = wikilib.budget_warning("session context", fit)
+    held = [b for b in blocks if b.get("held") in ("cut", "over")]
     if MEASURE:
-        for b in fit["blocks"]:
-            print(f"{b['chars']:>7}  {b['state']:<7}  {b['name']}")
+        for b, r in zip(blocks, fit["blocks"]):
+            st = b.get("held") if b.get("held") in ("cut", "over") and r["state"] == "kept" \
+                else r["state"]
+            st = {"over": "dropped"}.get(st, st)
+            print(f"{len(b.get('raw', b['text'])):>7}  {st:<7}  {b['name']}")
         print(f"TOTAL {fit['total']} of {cap} chars"
-              + (f"; dropped or cut: {', '.join(fit['dropped'] + fit['cut'])}" if over else ""))
+              + (f"; dropped or cut: {', '.join(fit['dropped'] + fit['cut'])}" if over else "")
+              + (f"; held to their ceilings: {', '.join(b['pid'] for b in held)}" if held else ""))
         if cap_warn:
             print(f"warning: {cap_warn}")
-        return 1 if over else 0
-    warns[:0] = [w for w in (over, cap_warn) if w]
+        return 1 if over or held else 0
+    warns[:0] = required + [w for w in (over, cap_warn) if w]
     result = {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": ctx}}
-    # Antigravity has one channel: its adapter joins context and warnings with a blank line,
-    # so the warnings get what the context leaves of the cap.
-    room = cap - len(ctx) - 2 if harness.ACTIVE == "antigravity" else cap
+    room = cap - len(ctx) - 2 if single else cap
     if warns and room > 0:
         msg = wikilib.cap_message("wiki: " + " | ".join(warns), room)
         result["systemMessage"] = msg[:room]
