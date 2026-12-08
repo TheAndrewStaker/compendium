@@ -26,6 +26,12 @@ with a way to see it (wikilib.fit_context).
        session-status.py --measure [WIKI_ROOT [HOOKS_DIR]]
 Lint: one line per block with its chars and state, then the total against the cap; exit 1 when
 anything is dropped or cut. No pull, no payload. WIKI_ROOT defaults as the hook's does.
+
+       session-status.py --block ID --repo NAME [-- WIKI_ROOT HOOKS_DIR]
+A cut block's pointer (wiki.config.json sets context_blocks): runs only provider ID for
+repository NAME (empty when the session started outside a checkout) and prints its whole
+output. No pull; the payload is empty, so a provider that renders from the hook payload is
+recomputed without it. "--" ends the flags: the hook passes its paths after it.
 """
 import datetime
 import glob
