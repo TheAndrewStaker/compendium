@@ -1310,18 +1310,28 @@ def context_block_problems(kb):
     """The commit gate's findings for context_blocks, one line each ([] when the wiki has not
     opted in). Judges the snapshot load_config reads (staged at the gate)."""
     if os.environ.get("WIKI_CHECK_INDEX") == "1":
+        # The config the commit records, read once: never the working tree's.
         r = subprocess.run(["git", "ls-files", "-z", "--", "wiki.config.json"], cwd=kb,
                            capture_output=True)
         if r.returncode != 0:
             raise RuntimeError("git ls-files wiki.config.json failed")
-        if not r.stdout:
+        if b"wiki.config.json" not in r.stdout.split(b"\0"):
             return []           # the commit records no config, so nothing opted in
-        if subprocess.run(["git", "cat-file", "-e", ":wiki.config.json"], cwd=kb,
-                          capture_output=True).returncode != 0:
+        r = subprocess.run(["git", "show", ":wiki.config.json"], cwd=kb, capture_output=True)
+        if r.returncode != 0:
             raise RuntimeError("the staged wiki.config.json cannot be read")
-    if not config_sets(kb, "context_blocks"):
+        try:
+            user = json.loads(r.stdout.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            return []           # ignored everywhere, as load_config ignores it
+        if not isinstance(user, dict) or "context_blocks" not in user:
+            return []
+        cfg = dict(DEFAULTS)
+        cfg.update(user)
+    elif not config_sets(kb, "context_blocks"):
         return []
-    cfg = load_config(kb)
+    else:
+        cfg = load_config(kb)
     raw = cfg.get("context_blocks")
     if not isinstance(raw, dict):
         return [f"context_blocks must be a map of provider ID to its ceiling in chars, got "

@@ -213,6 +213,28 @@ assert "a config entry whose blob is missing fails closed" "2" "$rc"
 assert_contains "and says so" "context_blocks check could not run" "$out"
 git -C "$LW" add wiki.config.json; clean
 
+mkdir -p "$T/shim"; REALGIT=$(python3 -c 'import shutil; print(shutil.which("git"))')
+cat > "$T/shim/git" <<EOF
+#!$(python3 -c 'import sys; print(sys.executable)')
+import subprocess, sys
+if sys.argv[1:] == ["show", ":wiki.config.json"]:
+    sys.exit(128)
+sys.exit(subprocess.call([r"$REALGIT"] + sys.argv[1:]))
+EOF
+exe_stub "$T/shim/git"
+setcfg '"context_blocks": {"ext:blk:one": 0, "ext:blk:quiet": 100, "status.d/10-a.sh": 1000}'
+git -C "$LW" add wiki.config.json
+setcfg '"context_blocks": {"ext:blk:one": 2000, "ext:blk:quiet": 100, "status.d/10-a.sh": 1000}'
+out=$(cd "$LW" && PATH="$(pathdir "$T/shim"):$PATH" WIKI_CHECK_INDEX=1 bash "$LW/hooks/lint.sh" "$LW" 2>&1); rc=$?
+assert "a staged config git cannot show fails closed, never read from disk" "2" "$rc"
+clean
+
+echo "--- review: a directory named wiki.config.json is not a config ---"
+T2="$T/noconf"; mkdir -p "$T2/wiki.config.json"; echo x > "$T2/wiki.config.json/readme.txt"
+git -C "$T2" init -q; git -C "$T2" add -A
+out=$(cd "$T2" && WIKI_CHECK_INDEX=1 python3 -c "import sys; sys.path.insert(0, '$H'); import wikilib; print(wikilib.context_block_problems('$T2'))" 2>&1)
+assert "it opts nothing in" "[]" "$out"
+
 echo "--- review: a directory named like a drop-in needs no ceiling ---"
 mkdir -p "$LW/status.d/folder.sh"; echo x > "$LW/status.d/folder.sh/nested.txt"
 git -C "$LW" add status.d/folder.sh/nested.txt
@@ -229,7 +251,6 @@ assert "and was not run" "no" "$([ -e "$MARK/quiet" ] && echo yes || echo no)"
 manifest '[{"id": "one", "run": "p.py one"}, {"id": "quiet", "run": "p.py quiet"}]'; rm -f "$MARK"/*
 
 echo "--- review: a failed inventory fails closed ---"
-mkdir -p "$T/shim"; REALGIT=$(python3 -c 'import shutil; print(shutil.which("git"))')
 # A Python forwarder (exe_stub makes it launchable by native Windows Python too).
 cat > "$T/shim/git" <<EOF
 #!$(python3 -c 'import sys; print(sys.executable)')
