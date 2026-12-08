@@ -630,6 +630,37 @@ rm -f "$LW/.auto-commit-failed"
 assert_contains "a shortened failure excerpt is recorded" "CONTEXT-CUT core:auto-commit-failure cut" "$(sched)"
 rm -f "$EV"; clean
 
+echo "=== step 4 review, round 2 ==="
+setcfg "$CB"; git -C "$LW" add -A; git -C "$LW" commit -qm "round 2" >/dev/null 2>&1
+rm -rf "$EV" "$EV.lock"
+# Something that is not a lock at the lock path: session start goes on at once.
+mkdir -p "$EV.lock"
+t0=$(python3 -c 'import time; print(time.time())')
+ctx=$(cd "$T/app" && start | field ctx)
+t1=$(python3 -c 'import time; print(time.time())')
+assert_contains "an unusable lock path leaves session start whole" "PROVIDER-one" "$ctx"
+assert "and costs it no wait" "yes" "$(python3 -c "print('yes' if $t1 - $t0 < 2.5 else 'no')")"
+rm -rf "$EV.lock" "$EV"
+# A lock file left by a writer that died does not hold the next one.
+: > "$EV.lock"; touch -t 202001010000 "$EV.lock"
+(cd "$T/app" && start >/dev/null)
+assert "a left-over lock file does not stop the record" "1" "$(grep -c "$(printf '\tstart\t')" "$EV" 2>/dev/null || echo 0)"
+# Rows with an absurd size or an impossible date are skipped; valid rows still count.
+python3 - "$EV" <<'PY'
+import sys
+open(sys.argv[1], "a").write("2099-01-01T00:00:00Z\text:blk:two\tcut\t" + "9" * 5000 + "\t700\t600\tapp\n"
+                             "9999-99-99T99:99:99Z\tstart\t\t0\t0\t0\tapp\n")
+PY
+out=$(sched); rc=$?
+assert "the scan completes over an absurd row" "0" "$rc"
+assert_contains "counting only the valid start" "context-cuts=0 context-starts=1" "$(printf '%s\n' "$out" | tail -1)"
+# The excerpt says when it left log lines out, even when its pointer is longer than they were.
+r=$(python3 -c "import sys; sys.path.insert(0, '$H'); import wikilib
+t, omitted = wikilib.failure_excerpt('head:\n', 'a\nb\nc\n', '/' + 'p' * 200, 60, report=True)
+print(omitted)")
+assert "a shortened excerpt reports the lines it left out" "3" "$r"
+rm -rf "$EV" "$EV.lock"; clean
+
 echo "--- built-in signals declares an id ---"
 python3 - "$H/ext/signals/ext.json" <<'PY'
 import json, sys

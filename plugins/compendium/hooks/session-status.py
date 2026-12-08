@@ -489,9 +489,10 @@ def hold_blocks(alloc):
         others = sum(len(b["text"]) for b in blocks if "pid" not in b and b is not failure)
         whole = failure["text"]
         room = wikilib.CONTEXT_CORE_RESERVE - others
-        failure["text"] = wikilib.failure_excerpt(
-            whole.split(":\n", 1)[0] + ":\n", failure["failure"], f"{KB}/.auto-commit-failed", room)
-        if len(failure["text"]) < len(whole):   # recorded as a cut (record_events), not a hold
+        failure["text"], omitted = wikilib.failure_excerpt(
+            whole.split(":\n", 1)[0] + ":\n", failure["failure"], f"{KB}/.auto-commit-failed", room,
+            report=True)
+        if omitted:   # recorded as a cut (record_events), not a hold
             failure["core_cut"] = (len(whole), max(0, room))
     return [b["pid"] for b in blocks if b.get("held") == "over"]
 
@@ -529,8 +530,9 @@ def record_events(fit):
     for b, r in zip(blocks, fit["blocks"]):
         state = r["state"] if r["state"] != "kept" else b.get("held", "kept")
         raw, ceiling = len(b.get("raw", b["text"])), b.get("ceiling", 0)
-        if state == "kept" and b.get("core_cut"):
-            state, (raw, ceiling) = "cut", b["core_cut"]
+        if b.get("core_cut"):
+            raw, ceiling = b["core_cut"]
+            state = "cut" if state == "kept" else state
         if state in ("cut", "over", "dropped"):
             pid = b.get("pid") or "core:" + re.sub(r"[^a-z0-9]+", "-", b["name"].lower()).strip("-")
             rows.append((ts, pid, {"over": "dropped"}.get(state, state), raw, ceiling,

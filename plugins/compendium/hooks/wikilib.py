@@ -1413,9 +1413,10 @@ def recovery_index(pids, template, room):
     return ""
 
 
-def failure_excerpt(head, log, path, room):
+def failure_excerpt(head, log, path, room, report=False):
     """The auto-commit failure block in at most `room` chars where it can be: `head`, the
-    log's first lines indented, and a pointer to the whole log at `path`."""
+    log's first lines indented, and a pointer to the whole log at `path`. With report=True,
+    (text, number of log lines left out)."""
     lines = ["  " + ln for ln in log.rstrip("\n").split("\n")] if log.strip("\n") else []
     def build(k):
         more = len(lines) - k
@@ -1425,7 +1426,7 @@ def failure_excerpt(head, log, path, room):
     k = len(lines)
     while k > 0 and len(build(k)) > room:
         k -= 1
-    return build(k)
+    return (build(k), len(lines) - k) if report else build(k)
 
 
 # ---- session-context events (context_blocks): what session start cut, for a daily scan ----
@@ -1451,12 +1452,11 @@ def record_context_events(kb, rows):
         return
     clean = ["\t".join(str(v).replace("\t", " ").replace("\n", " ").replace("\r", " ")
                        for v in row) for row in rows]
-    lock = path + ".lock"
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        if not _take_lock(lock):
-            return
-        try:
+        with _event_lock(path + ".lock") as held:
+            if not held:
+                return
             try:
                 with open(path, encoding="utf-8", errors="replace") as fh:
                     old = fh.read().splitlines()
@@ -1467,39 +1467,51 @@ def record_context_events(kb, rows):
             with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
                 fh.write("\n".join(keep) + "\n")
             os.replace(tmp, path)
-        finally:
-            try:
-                os.remove(lock)
-            except OSError:
-                pass
     except Exception:   # a record is never worth a failed session start
         pass
 
 
-def _take_lock(lock, wait=3.0, stale=30.0):
-    """Create `lock` exclusively, waiting up to `wait` seconds; a lock older than `stale`
-    seconds is left by a writer that died and is taken over. False when it cannot be had."""
-    deadline = time.time() + wait
-    while True:
+class _event_lock:
+    """An OS advisory lock on `path` (flock; msvcrt on Windows), released when its holder
+    exits, so a writer that died leaves nothing to clear. Waits up to `wait` seconds; yields
+    False when the lock cannot be had (busy past the wait, or a path that cannot be opened)."""
+
+    def __init__(self, path, wait=3.0):
+        self.path, self.wait, self.fd = path, wait, None
+
+    def __enter__(self):
         try:
-            os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
-            return True
-        except FileExistsError:
-            try:
-                if time.time() - os.path.getmtime(lock) > stale:
-                    os.remove(lock)
-                    continue
-            except OSError:
-                continue
-            if time.time() > deadline:
-                return False
-            time.sleep(0.02)
+            self.fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o644)
         except OSError:
             return False
+        deadline = time.monotonic() + self.wait
+        while True:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    msvcrt.locking(self.fd, msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(self.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return True
+            except OSError as e:
+                # Busy: BlockingIOError from flock; msvcrt reports it as a plain OSError.
+                if not (os.name == "nt" or isinstance(e, (BlockingIOError, PermissionError))) \
+                        or time.monotonic() > deadline:
+                    break
+                time.sleep(0.02)
+        os.close(self.fd)
+        self.fd = None
+        return False
+
+    def __exit__(self, *exc):
+        if self.fd is not None:
+            os.close(self.fd)     # closing releases the lock
+        return False
 
 
 _EVENT_TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
-_EVENT_NUM = re.compile(r"[0-9]+")
+_EVENT_NUM = re.compile(r"[0-9]{1,9}")
 
 
 def read_context_events(kb, since):
@@ -1520,6 +1532,10 @@ def read_context_events(kb, since):
         ev = dict(zip(EVENT_FIELDS, parts))
         if not _EVENT_TIME.fullmatch(ev["time"]) or not ev["id"] or not all(
                 _EVENT_NUM.fullmatch(ev[k]) for k in ("raw", "ceiling", "delivered")):
+            continue
+        try:
+            datetime.datetime.strptime(ev["time"], "%Y-%m-%dT%H:%M:%SZ")
+        except ValueError:
             continue
         for k in ("raw", "ceiling", "delivered"):
             ev[k] = int(ev[k])
