@@ -484,6 +484,41 @@ out=$(python3 -c "import sys; sys.path.insert(0, '$H'); import wikilib
 print(len(wikilib.recovery_index(['status.d/%02d-x.sh' % i for i in range(40)], 'cmd --block ID', 300)) <= 300)")
 assert "the compact recovery index fits its room" "True" "$out"
 
+out=$(python3 -c "import sys; sys.path.insert(0, '$H'); import wikilib
+r = wikilib.recovery_index(['status.d/a.sh', 'status.d/b.sh'], ['x' * 500, None], 120)
+print(r, '|', len(r) <= 120, '|', 'see one with' in r)")
+assert_contains "with no runnable command that fits, the index names the blocks only" "status.d/a.sh, status.d/b.sh | True | False" "$out"
+out=$(python3 -c "import sys; sys.path.insert(0, '$H'); import wikilib
+print(len(wikilib.cap_message('x' * 100, 40)) <= 40)")
+assert "cap_message never exceeds its cap, even below its suffix's length" "True" "$out"
+
+echo "--- final trimming takes from a provider that can absorb it ---"
+DEEP="$T/$(printf 'an-even-longer-folder-name-to-push-core-%02d/' $(seq 1 19))"; mkdir -p "$DEEP"; echo '{}' > "${DEEP}t.jsonl"
+PAYD=$(printf '{"hook_event_name":"SessionStart","source":"compact","transcript_path":"%s"}' "${DEEP}t.jsonl")
+fill=$((9000 - RES - 100 - 700 - 100))
+setcfg "\"context_blocks\": {\"ext:blk:one\": $fill, \"ext:blk:quiet\": 100, \"ext:blk:two\": 700, \"status.d/10-a.sh\": 100}"
+out=$(printf '%s' "$PAYD" | BIG_one=20000 BIG_two=5000 CLAUDE_PLUGIN_ROOT="$CORE" CLAUDE_PLUGIN_OPTION_WIKI_ROOT="$LW" bash "$H/session-status.sh" 2>/dev/null)
+ctx=$(printf '%s' "$out" | field ctx)
+assert "within the cap" "yes" "$([ "${#ctx}" -le 9000 ] && echo yes || echo no)"
+assert_contains "the core text is over its reserve here" "an-even-longer-folder-name-to-push-core-19" "$ctx"
+assert_contains "the small drop-in keeps its place" "DROPIN-10-a.sh" "$ctx"
+setcfg "\"context_max_chars\": $((RES + 800)), \"context_blocks\": {\"ext:blk:one\": 300, \"ext:blk:quiet\": 100, \"ext:blk:two\": 300, \"status.d/10-a.sh\": 100}"
+out=$(printf '%s' "$PAYD" | BIG_one=20000 BIG_two=5000 CLAUDE_PLUGIN_ROOT="$CORE" CLAUDE_PLUGIN_OPTION_WIKI_ROOT="$LW" bash "$H/session-status.sh" 2>/dev/null)
+ctx=$(printf '%s' "$out" | field ctx); msg=$(printf '%s' "$out" | field sys)
+gone=$(printf '%s' "$ctx" | grep -c 'DROPIN-10-a.sh')
+named=$(printf '%s' "$msg" | grep -c 'status.d/10-a.sh is over its ceiling')
+assert "a provider pushed out by final trimming is either shown or named with its pointer" "yes" "$([ "$gone" -gt 0 ] || [ "$named" -gt 0 ] && echo yes || echo no)"
+setcfg '"context_blocks": {"ext:blk:one": 2000, "ext:blk:quiet": 100, "ext:blk:two": 700, "status.d/10-a.sh": 1000}'
+
+echo "--- Antigravity, not opted in: a warning that fits is shown whole ---"
+setcfg; touch "$LW/.push-failed"
+agy() { printf '{"hookEventName":"SessionStart","conversationId":"c1"}' | CODEX_THREAD_ID= CLAUDE_PLUGIN_ROOT="$CORE" WIKI_ROOT="$LW" bash "$H/session-status.sh" 2>/dev/null \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["injectSteps"][0]["systemMessage"]["systemMessage"], end="")'; }
+full=$(agy); n=${#full}
+setcfg "\"context_max_chars\": $n"
+assert "the same message at a cap of exactly its length keeps every char" "$n" "$(agy | wc -c | tr -d ' ')"
+rm -f "$LW/.push-failed"; setcfg '"context_blocks": {"ext:blk:one": 2000, "ext:blk:quiet": 100, "ext:blk:two": 700, "status.d/10-a.sh": 1000}'
+
 echo "--- recovery returns what session start showed, even from a failing provider ---"
 printf '#!/usr/bin/env bash\necho FAILING-HEAD\nhead -c 1500 /dev/zero | tr "\\0" f; echo; echo FAILING-END; exit 7\n' > "$LW/status.d/30-fail.sh"
 setcfg '"context_blocks": {"ext:blk:one": 2000, "ext:blk:quiet": 100, "ext:blk:two": 700, "status.d/10-a.sh": 1000, "status.d/30-fail.sh": 800}'

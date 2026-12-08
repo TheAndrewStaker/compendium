@@ -489,15 +489,22 @@ def hold_blocks(alloc):
 
 def shrink_providers(budget):
     """When core runs past its reserve (long paths) or a single-channel harness needs room,
-    cut providers further from the lowest priority up, each keeping its pointer, never
-    dropping one whole while its pointer still fits."""
-    for b in sorted((b for b in blocks if b.get("pid")), key=lambda b: -b["prio"]):
-        excess = sum(len(x["text"]) for x in blocks) - budget
-        if excess <= 0:
-            break
-        if b["text"]:
-            b["text"], b["held"] = wikilib.hold_to_ceiling(
-                b["raw"], max(0, len(b["text"]) - excess), b["cmd"])
+    cut providers further, from the lowest priority up: first only those that can give up the
+    excess and keep their pointer, then any, so a small block is not emptied while a large one
+    could have absorbed the cut."""
+    order = sorted((b for b in blocks if b.get("pid")), key=lambda b: -b["prio"])
+    for strict in (True, False):
+        for b in order:
+            excess = sum(len(x["text"]) for x in blocks) - budget
+            if excess <= 0:
+                return
+            if not b["text"]:
+                continue
+            text, held = wikilib.hold_to_ceiling(b["raw"], max(0, len(b["text"]) - excess),
+                                                 b["cmd"])
+            if strict and held == "over":
+                continue
+            b["text"], b["held"] = text, held
 
 
 def required_lines(pids):
@@ -522,20 +529,32 @@ def entry():
     # context makes room for it first (a compact index when the full commands are long).
     single = harness.ACTIVE == "antigravity"
     required, req_text, need = [], "", 0
+
+    def pointers_text(over_ids):
+        """The required pointer lines as one message, compact when the full commands are long."""
+        text = "wiki: " + " | ".join(required_lines(over_ids))
+        if len(text) <= cap // 3:
+            return text
+        short = " ".join(shlex.quote(a) for a in (
+            "python3", os.path.join(os.path.abspath(H), "session-status.py"), "--block", "ID",
+            "--repo", REPO or "", "--", os.path.abspath(KB)))
+        return "wiki: " + wikilib.recovery_index(over_ids, [recover_cmd("ID"), short, None],
+                                                 cap // 3 - 6)
+
     if alloc is not None:
         try:
             over_ids = hold_blocks(alloc)
+            # Trimming can push another block out; its pointer is then counted and shown too.
+            for _ in range(4):
+                if single and over_ids:
+                    req_text = pointers_text(over_ids)
+                    need = len(req_text) + 2
+                shrink_providers(cap - need)
+                now = [b["pid"] for b in blocks if b.get("held") == "over"]
+                if now == over_ids:
+                    break
+                over_ids = now
             required = required_lines(over_ids)
-            if single and required:
-                req_text = "wiki: " + " | ".join(required)
-                if len(req_text) > cap // 3:
-                    req_text = "wiki: " + wikilib.recovery_index(
-                        over_ids, [recover_cmd("ID"),
-                                   f"session-status.py --block ID --repo {shlex.quote(REPO or '')}"
-                                   f" -- {shlex.quote(os.path.abspath(KB))}",
-                                   "session-status.py --block ID"], cap // 3 - 6)
-                need = len(req_text) + 2
-            shrink_providers(cap - need)
         except Exception as e:  # noqa: BLE001  (the whole-block fitter below still holds the cap)
             warns.append(f"session-status could not hold blocks to their ceilings "
                          f"({type(e).__name__}: {e})")
@@ -561,9 +580,12 @@ def entry():
         room = cap - len(ctx) - 2
         msg = req_text if req_text and len(req_text) <= room else ""
         rest = room - len(msg) - (3 if msg else 0)
-        if warns and rest > 20:
-            opt = wikilib.cap_message(("" if msg else "wiki: ") + " | ".join(warns), rest)[:rest]
-            msg = f"{msg} | {opt}" if msg else opt
+        if warns and rest > 0:
+            opt = ("" if msg else "wiki: ") + " | ".join(warns)
+            if len(opt) > rest:      # truncated only when it must be, and only if that says something
+                opt = wikilib.cap_message(opt, rest) if rest > 20 else ""
+            if opt:
+                msg = f"{msg} | {opt}" if msg else opt
         if msg:
             result["systemMessage"] = msg
     else:

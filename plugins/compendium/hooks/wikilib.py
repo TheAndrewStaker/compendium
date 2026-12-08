@@ -1221,7 +1221,7 @@ def cap_message(msg, cap):
     if len(msg) <= cap:
         return msg
     tail = f" ... ({len(msg) - cap} more chars cut to fit context_max_chars)"
-    return msg[:max(0, cap - len(tail))] + tail
+    return (msg[:max(0, cap - len(tail))] + tail)[:max(0, cap)]
 
 
 # ---- session-context ceilings per provider (context_blocks) ----
@@ -1405,8 +1405,8 @@ def recovery_index(pids, template, room):
     for tpl in (template if isinstance(template, list) else [template]):
         for k in range(len(pids), 0, -1):
             names = ", ".join(pids[:k]) + (f" (+{len(pids) - k} more)" if k < len(pids) else "")
-            line = (f"{len(pids)} block(s) over their ceilings, not shown: {names}; "
-                    f"see one with: {tpl}")
+            line = (f"{len(pids)} block(s) over their ceilings, not shown: {names}"
+                    + (f"; see one with: {tpl}" if tpl else ""))
             if len(line) <= room:
                 return line
     return ""
