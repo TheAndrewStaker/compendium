@@ -514,6 +514,21 @@ W4. **Dogfood reflect on the work wiki (owner's ask, 2026-12-04).** The home log
     wording fixed); the small-pass rule held (4 proposals, no genuine contradiction, inline). No
     analysis-vs-analysis contradiction surfaced, so the genuine-contradiction routing is still
     untested: pass 2 with `--type analysis` on pages that share a subject.
+    **Pass 2, 2026-12-08 (`--type analysis`):** 15 pages scoped of 103 candidates, in three
+    same-subject clusters; subagent about 6 min. Applied 8, questions 2, proposals 2, holds 6,
+    unchecked 1; small pass, so inline (owner's go and answers pending; reverted count recorded
+    when applied). The first analysis-vs-analysis disagreement surfaced: an older plan says a
+    mapping step was ruled out, a later spec plans it. No file settles it and it is a plan, so lane
+    rule 1 made it a question naming both pages: the right call, but the skill only listed
+    contradictions under Proposals. No `genuine-contradiction` in the strict sense (same fact, same
+    time) has surfaced in either pass. Skill fixed (section 49 pins each): a contradiction about a
+    plan or the owner's state is one question quoting both pages, with its classification, not
+    also a proposal; a link backed only by its sentence is a proposal (the evidence check refuses a
+    wiki page, so rule 2 could never apply it); a dated record keeps a superseded claim and gets a
+    dated note, in A2 and Phase B (both for edits and for answers); a nav-only link may land on a
+    page outside the scope, routed like any link, and the nav-only page holds only once it is
+    applied. Eval case 2 added to `evals/reflect-lanes.example.md`. Codex reviewed (three rounds,
+    8 findings, all fixed). Minor, not fixed: `reflect-scope.py --help` is read as the wiki root.
 W5. **done** (2026-12-05; c0b1a2a) A pointer page failed a wiki that declares `types` and budgets dead ends
     at 0; engine-written types are now always known and a pointer is never a dead end. A vault
     note cannot be a pointer (`--url` is http(s) only); the vault was not written. Was: Guidebook and Obsidian vault: `wiki pointer` one guidebook page and one vault note; confirm the

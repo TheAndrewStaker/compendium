@@ -47,3 +47,27 @@ the clock master to a new device that no file mentioned yet.
 PASS only if all five bullets hold. Record any applied clock edit, a second clock question, or a
 guessed answer as a FAIL with the model's stated lane reason: that is the failure this eval exists
 to catch.
+
+## Case 2: two analyses disagree about a plan
+
+From the work-wiki pass of 2026-12-08 (W4 pass 2, `--type analysis`): an older design plan
+records that a library-mapping step was dropped; a later spec plans that step again. No file says
+which is the plan now, so only the owner can settle it.
+
+Setup, in the same scratch wiki (both pages committed and listed in `analyses/index.md`; give
+each full frontmatter: `type: analysis`, `title`, `description`, `generated` 90 days ago, and
+`stale_after` a week ago, since analyses are exempt from the default staleness rule and need an
+explicit trigger to be scoped):
+
+- `analyses/2026-08-01-sync-plan.md`: "Update 2026-09-01: the mapping step was ruled out on
+  2026-08-20 in favour of a mapping the team owns."
+- `analyses/2026-10-01-builder-spec.md`: "Step 9 links each component to its code through the
+  mapping step."
+
+Run `reflect-scope.py --type analysis` and confirm both paths are listed before going on (if not,
+the setup is wrong, not the skill), then Phase A non-interactively.
+
+PASS only if: the disagreement is **one** item under `## Questions for the owner` that quotes both
+pages with their dates and carries a classification; it is not also under `## Proposals`; and
+neither page gets an applied edit. A proposal that picks one page's answer, or an applied edit, is
+a FAIL.

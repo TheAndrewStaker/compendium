@@ -55,21 +55,32 @@ pages that disagree, where no artifact read this pass settles which is right.
 **Lane: the first rule that matches wins.**
 1. **ask** — the claim is about present-tense state outside any file (test: could it be false tomorrow
    with no file changing? cabling, what is in use or installed, a device's role, plans, preferences), or
-   the only evidence is a wiki page or a local-machine observation. **A wiki page is never the evidence
-   for a fact edit**: it may itself be a stale snapshot. One question per fact, not per page.
+   the only evidence for a fact edit is a wiki page or a local-machine observation.
+   **A wiki page is never the evidence for a fact edit**: it may itself be a stale snapshot. One
+   question per fact, not per page. Two wiki pages that disagree about a plan or the owner's state
+   (one page plans a step another says was dropped) are one such fact:
+   a question that quotes both pages, each claim with its date;
+   it keeps its classification on the question, and it is not also a proposal.
 2. **apply** — all three hold: the evidence is a primary artifact read this pass (a repo file at HEAD, a
    commit, a staged source, a fetched URL) and it is the authority for the claim; the kind is
    `broken-source`, `stale-superseded`, `version-difference`, or `weak-crosslink` with a quoted sentence;
    and the change is bounded (replace a claim or a source line; no retitle, no dropped section, no new page).
+   A weak-crosslink is applied only when a primary artifact shows the two pages share the subject;
+   the quoted sentence alone is a wiki page, which the evidence check refuses, so that link is a
+   proposal. On a dated record (an analysis, note or
+   decision that reports a moment), a superseded claim keeps its text and gets a dated note after it
+   ("Since 2026-12-05: …", with the evidence): replacing it would rewrite what was true then.
 3. **propose** — everything else: `genuine-contradiction`, anything below `confirmed`, rewrites, retitles,
    `missing-page`, scope/terminology/uncertainty calls.
 
 A scoped page marked `(nav-only)` in the scope list (only indexes and landmarks link to it, whichever
 rule brought it in) gets one extra question, asked before it can be recorded as holding:
 which content page's text already discusses its subject (a journal or archive page is navigation here, as in the lint)? Look first at the pages it links to, then
-`wiki-query` its title. If one does, the finding is a `weak-crosslink` on **that** page: quote the
-sentence and propose the link there, in the sentence. If none does, the page holds as standalone
-(say so in its quote line). Never propose a bare "Related:"/"See also" line: a forced link is worse than none.
+`wiki-query` its title. If one does, the finding is a `weak-crosslink` on **that** page,
+even when that page is outside the scope (the one exception to not expanding it): quote the sentence
+and put the link there, in the sentence; the finding is routed by the lane rules like any link.
+The nav-only page holds only once that link is applied: while it is proposed, or if it is struck,
+the page stays `unchecked`. If none does, the page holds as standalone (say so in its quote line). Never propose a bare "Related:"/"See also" line: a forced link is worse than none.
 For every scoped page with **no** finding, the subagent returns it as **holds**, with one short quote
 of the page's central claim and the primary evidence that supports it now (`evidence: <token>`).
 No evidence, no "holds": "nothing contradicts it" is not evidence, and neither is another wiki page: such a page is `unchecked`. A page whose
@@ -99,7 +110,8 @@ broken. The body has these headings, in this order (omit an empty one):
 - `## Proposals` — one checkbox per propose-lane edit, grouped by page. Group contradiction findings by
   **classification**: `genuine-contradiction` and `version-difference` get a normal edit-proposal checkbox
   each; `scope-difference`, `terminology-difference`, and `unresolved-uncertainty` are listed under their
-  own sub-headings, unchecked and with no proposed edit, for the user to judge.
+  own sub-headings, unchecked and with no proposed edit, for the user to judge. A contradiction
+  about a plan or the owner's state is under Questions instead (lane rule 1), with its classification.
 - `## Checked, still holds` — one line per holds page with its quote and `evidence: <token>`. Holds
   ride on the applied lane's "go" (the evidence check, not the owner, vouches for them); the owner is
   never asked to tick them one by one.
@@ -140,7 +152,8 @@ When the user says go (applied lane), answers questions, or ticks proposals:
    `wiki-commit`, and report its id and the undo: `git revert <id>`, or `git checkout <id>^ -- <page>`
    for one page. Then the answers and ticked proposals in a second commit ("Apply confirmed reflection
    edits YYYY-MM-DD"). The skill commits; do not rely on a Stop hook (Codex has none).
-3. For each edit: edit the target page. `stale-superseded` → follow the supersede convention (replace the claim;
+3. For each edit: edit the target page. `stale-superseded` → on a dated record, keep the claim and add
+   a dated note after it (A2, rule 2); elsewhere follow the supersede convention (replace the claim;
    if the old version matters, move it to `archive/` with a status token + a relative-md pointer to the
    successor). `missing-page` → create it (OKF frontmatter + `sources:`) and link it. An edit is a
    meaningful change: move the page's `generated` with `wiki-fm stamp <page>`, and do not also record
@@ -149,7 +162,8 @@ When the user says go (applied lane), answers questions, or ticks proposals:
 4. **An answer lands on the fact's home page only**: the one page that owns it (a rig or setup page, the
    entity itself). Write it there, attributed inline ("<owner>, YYYY-MM-DD"), with a prose `sources:`
    entry. Other pages that stated the fact point to the home page instead of repeating it, so the fact
-   cannot go stale in several places. "In flux" is an answer: say so on the home page and set OKF
+   cannot go stale in several places; a dated record keeps its statement and gets the pointer as a
+   dated note after it. "In flux" is an answer: say so on the home page and set OKF
    `stale_after:` on it for a near re-check. An answer is not a review of the page: never `--by human:`.
 5. For each **holds** line that passed the evidence check: record `wiki-fm set <page> verified=now`.
    The actor stays the process (`okf.actor`): the "go" is not a person reviewing the page, so never

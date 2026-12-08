@@ -80,4 +80,14 @@ assert_contains "a question says what the thing is and when" "Say what the thing
 assert_contains "\"I don't know what this is\" is an answer" "I don't know what this is" "$R"
 assert_contains "proposals in plain words, never by kind alone" "Never present a proposal by its finding kind" "$R"
 
+assert_contains "two pages disagreeing about a plan or the owner's state is one question naming both" "a question that quotes both pages" "$R"
+assert_contains "a contradiction asked as a question still carries its classification" "keeps its classification on the question, and it is not also a proposal" "$R"
+assert_contains "a link backed only by its sentence is a proposal (the check refuses a wiki page)" "the quoted sentence alone is a wiki page" "$R"
+assert_contains "a dated record keeps a superseded claim and gets a dated note" "a dated note after it" "$R"
+assert_contains "a nav-only link may land on a page outside the scope" "even when that page is outside the scope" "$R"
+assert_contains "a nav-only page holds only once its link is applied (not proposed, not struck)" "holds only once that link is applied" "$R"
+assert_contains "Phase B keeps a dated record's claim too" "on a dated record, keep the claim" "$R"
+assert_contains "an answer does not overwrite a dated record's statement" "a dated record keeps its statement and gets the pointer" "$R"
+assert_contains "a nav-only link is routed like any link" "the finding is routed by the lane rules like any link" "$R"
+
 finish
