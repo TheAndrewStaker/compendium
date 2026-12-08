@@ -20,6 +20,7 @@ import re
 import urllib.parse
 import subprocess
 import sys
+import time
 
 
 def _utf8_stdio():
@@ -1448,29 +1449,68 @@ def record_context_events(kb, rows):
     path = context_events_path(kb)
     if not path or not rows:
         return
-    clean = ["\t".join(str(v).replace("\t", " ").replace("\n", " ") for v in row) for row in rows]
+    clean = ["\t".join(str(v).replace("\t", " ").replace("\n", " ").replace("\r", " ")
+                       for v in row) for row in rows]
+    lock = path + ".lock"
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
+        if not _take_lock(lock):
+            return
         try:
-            with open(path, encoding="utf-8") as fh:
-                old = fh.read().splitlines()
-        except OSError:
-            old = []
-        keep = (old + clean)[-CONTEXT_EVENTS_KEEP:]
-        with open(path + ".tmp", "w", encoding="utf-8", newline="\n") as fh:
-            fh.write("\n".join(keep) + "\n")
-        os.replace(path + ".tmp", path)
-    except OSError:
+            try:
+                with open(path, encoding="utf-8", errors="replace") as fh:
+                    old = fh.read().splitlines()
+            except OSError:
+                old = []
+            keep = (old + clean)[-CONTEXT_EVENTS_KEEP:]
+            tmp = f"{path}.{os.getpid()}.tmp"
+            with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+                fh.write("\n".join(keep) + "\n")
+            os.replace(tmp, path)
+        finally:
+            try:
+                os.remove(lock)
+            except OSError:
+                pass
+    except Exception:   # a record is never worth a failed session start
         pass
 
 
-def read_context_events(kb, after):
-    """Event dicts with time later than `after` (UTC "YYYY-MM-DDTHH:MM:SSZ")."""
+def _take_lock(lock, wait=3.0, stale=30.0):
+    """Create `lock` exclusively, waiting up to `wait` seconds; a lock older than `stale`
+    seconds is left by a writer that died and is taken over. False when it cannot be had."""
+    deadline = time.time() + wait
+    while True:
+        try:
+            os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            return True
+        except FileExistsError:
+            try:
+                if time.time() - os.path.getmtime(lock) > stale:
+                    os.remove(lock)
+                    continue
+            except OSError:
+                continue
+            if time.time() > deadline:
+                return False
+            time.sleep(0.02)
+        except OSError:
+            return False
+
+
+_EVENT_TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
+_EVENT_NUM = re.compile(r"[0-9]+")
+
+
+def read_context_events(kb, since):
+    """Event dicts with time at or after `since` (UTC "YYYY-MM-DDTHH:MM:SSZ"; git dates have
+    whole seconds, so an event in the cutoff's own second counts). A malformed row is skipped;
+    raw, ceiling and delivered come back as ints."""
     path = context_events_path(kb)
     try:
-        with open(path, encoding="utf-8") as fh:
+        with open(path, encoding="utf-8", errors="replace") as fh:
             lines = fh.read().splitlines()
-    except OSError:
+    except (OSError, TypeError):
         return []
     out = []
     for ln in lines:
@@ -1478,6 +1518,11 @@ def read_context_events(kb, after):
         if len(parts) != len(EVENT_FIELDS):
             continue
         ev = dict(zip(EVENT_FIELDS, parts))
-        if ev["time"] > after:
+        if not _EVENT_TIME.fullmatch(ev["time"]) or not ev["id"] or not all(
+                _EVENT_NUM.fullmatch(ev[k]) for k in ("raw", "ceiling", "delivered")):
+            continue
+        for k in ("raw", "ceiling", "delivered"):
+            ev[k] = int(ev[k])
+        if ev["time"] >= since:
             out.append(ev)
     return out

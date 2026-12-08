@@ -120,6 +120,17 @@ blocks = [{"name": "wiki root line", "text": f"(wiki root: {KB})\n\n", "prio": P
            "how": KB}]
 
 
+def session_repo():
+    """The session's repository name: the main repository's even inside a linked worktree (the
+    common git dir's parent), or '' outside one."""
+    rc, common = git("rev-parse", "--git-common-dir", cwd=os.getcwd())
+    if rc != 0 or not common:
+        return ""
+    common = common if os.path.isabs(common) else os.path.join(os.getcwd(), common)
+    top = os.path.join(common, "..")
+    return os.path.basename(os.path.realpath(top)) if os.path.isdir(top) else ""
+
+
 def add(name, text, prio, how, **extra):
     blocks.append({"name": name, "text": text, "prio": prio, "how": how, **extra})
 
@@ -301,18 +312,13 @@ def main():
     # read what is on disk; pre-commit regenerates generated files, so session start stays read-only.
     # They get the session's repo name (the main repository's name even inside a linked worktree:
     # the common git dir's parent) and the hook payload. Nothing enabled: nothing runs, no git call.
+    # An opted-in wiki also needs it for its event record, extensions or not.
     import ext
-    if ext.discover(KB, wikilib.load_config(KB)):
-        rc, common = git("rev-parse", "--git-common-dir", cwd=os.getcwd())
-        repo = ""
-        if REPO is not None:
-            rc, common = 1, ""
-            repo = REPO
-        if rc == 0 and common:
-            common = common if os.path.isabs(common) else os.path.join(os.getcwd(), common)
-            top = os.path.join(common, "..")
-            repo = os.path.basename(os.path.realpath(top)) if os.path.isdir(top) else ""
-        REPO = repo
+    found = ext.discover(KB, wikilib.load_config(KB))
+    if (found or alloc is not None) and REPO is None:
+        REPO = session_repo()
+    if found:
+        repo = REPO
         try:
             res = json.loads(run("ext.py", "run", "session-context", KB, "--repo", repo,
                                  stdin=hook_input) or "null")
@@ -481,9 +487,12 @@ def hold_blocks(alloc):
     failure = next((b for b in blocks if "failure" in b), None)
     if failure is not None:
         others = sum(len(b["text"]) for b in blocks if "pid" not in b and b is not failure)
+        whole = failure["text"]
+        room = wikilib.CONTEXT_CORE_RESERVE - others
         failure["text"] = wikilib.failure_excerpt(
-            failure["text"].split(":\n", 1)[0] + ":\n", failure["failure"],
-            f"{KB}/.auto-commit-failed", wikilib.CONTEXT_CORE_RESERVE - others)
+            whole.split(":\n", 1)[0] + ":\n", failure["failure"], f"{KB}/.auto-commit-failed", room)
+        if len(failure["text"]) < len(whole):   # recorded as a cut (record_events), not a hold
+            failure["core_cut"] = (len(whole), max(0, room))
     return [b["pid"] for b in blocks if b.get("held") == "over"]
 
 
@@ -519,9 +528,12 @@ def record_events(fit):
     rows = [(ts, "start", "", 0, 0, 0, REPO or "")]
     for b, r in zip(blocks, fit["blocks"]):
         state = r["state"] if r["state"] != "kept" else b.get("held", "kept")
+        raw, ceiling = len(b.get("raw", b["text"])), b.get("ceiling", 0)
+        if state == "kept" and b.get("core_cut"):
+            state, (raw, ceiling) = "cut", b["core_cut"]
         if state in ("cut", "over", "dropped"):
-            rows.append((ts, b.get("pid") or b["name"], {"over": "dropped"}.get(state, state),
-                         len(b.get("raw", b["text"])), b.get("ceiling", 0),
+            pid = b.get("pid") or "core:" + re.sub(r"[^a-z0-9]+", "-", b["name"].lower()).strip("-")
+            rows.append((ts, pid, {"over": "dropped"}.get(state, state), raw, ceiling,
                          0 if r["state"] == "dropped" else len(b["text"]), REPO or ""))
     wikilib.record_context_events(KB, rows)
 
@@ -588,7 +600,10 @@ def entry():
         return 1 if over or held else 0
     warns[:0] = [w for w in (over, cap_warn) if w]
     if alloc is not None:
-        record_events(fit)
+        try:
+            record_events(fit)
+        except Exception:   # noqa: BLE001  (a record is never worth the session's context)
+            pass
     result = {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": ctx}}
     if single:
         # The required pointers whole, then whatever optional warnings fit after them.

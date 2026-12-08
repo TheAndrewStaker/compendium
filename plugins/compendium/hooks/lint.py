@@ -425,9 +425,14 @@ def scheduled_report(kb, core, core_rc, core_err, since):
     if not git_ok("rev-parse", "--git-dir"):
         print(f"lint: --scheduled needs a git repository: {kb}", file=sys.stderr)
         return 2
-    if since and not git_ok("rev-parse", "--verify", "-q", f"{since}^{{commit}}"):
-        print(f"lint: --since {since} is not a revision in {kb}", file=sys.stderr)
-        return 2
+    if since:
+        # One commit ID from here on: a tag or a name that is also a path means the same commit.
+        r = subprocess.run(["git", "-C", kb, "rev-parse", "--verify", "-q", f"{since}^{{commit}}"],
+                           capture_output=True, text=True)
+        if since.startswith("-") or r.returncode != 0 or not r.stdout.strip():
+            print(f"lint: --since {since} is not a revision in {kb}", file=sys.stderr)
+            return 2
+        since = r.stdout.strip()
     extra = ("--range", f"{since}..HEAD") if since else ()
     neigh = run("neighbor-scope.py", "--all", *extra, kb)[0]   # a job reads every line
     vendor = run("vendor-check.py", kb)[0]
@@ -448,7 +453,11 @@ def scheduled_report(kb, core, core_rc, core_err, since):
             print(f"lint: could not read {name} (its checker failed)", file=sys.stderr)
             return 2
         counts.append(f"{name}={n}")
-    cuts, starts = context_cuts(kb, since)
+    try:
+        cuts, starts = context_cuts(kb, since)
+    except (OSError, ValueError) as e:
+        print(f"lint: context events could not be read: {e}", file=sys.stderr)
+        return 2
     if cuts:
         print("\n".join(cuts))
     counts += [f"context-cuts={len(cuts)}", f"context-starts={starts}"]
@@ -459,11 +468,14 @@ def scheduled_report(kb, core, core_rc, core_err, since):
 def context_cuts(kb, since):
     """([CONTEXT-CUT line], sessions started) from the session-start events recorded after
     --since's commit time (else the last 24 hours): one line per block and state, with its
-    largest size, ceiling, count, last time and repositories."""
-    if since:
+    largest size, ceiling, count, last time and repositories. Only a wiki that sets
+    context_blocks reports them; one that opted out keeps its old rows unreported."""
+    if wikilib.context_ceilings(wikilib.load_config(kb))[0] is None:
+        return [], 0
+    if since:   # a commit ID, resolved by the caller
         r = subprocess.run(["git", "-C", kb, "show", "-s", "--format=%ct", since],
                            capture_output=True, text=True)
-        t = datetime.fromtimestamp(int(r.stdout.strip() or 0), timezone.utc)
+        t = datetime.fromtimestamp(int(r.stdout.strip()), timezone.utc)
     else:
         t = datetime.now(timezone.utc) - timedelta(days=1)
     events = wikilib.read_context_events(kb, t.strftime("%Y-%m-%dT%H:%M:%SZ"))
@@ -474,7 +486,7 @@ def context_cuts(kb, since):
             groups.setdefault((e["id"], e["state"]), []).append(e)
     out = []
     for (pid, state), evs in sorted(groups.items()):
-        raw = max(int(e["raw"]) if e["raw"].isdigit() else 0 for e in evs)
+        raw = max(e["raw"] for e in evs)
         repos = ", ".join(sorted({e["repo"] for e in evs if e["repo"]})) or "none"
         out.append(f"  CONTEXT-CUT {pid} {state} {raw} of {evs[-1]['ceiling']} chars, "
                    f"{len(evs)} time(s), last {evs[-1]['time']} (repo {repos})")

@@ -543,7 +543,7 @@ assert "one cut is reported, from the wiki directory, though it happened in anot
 assert_contains "with its sizes and repository" "CONTEXT-CUT ext:blk:one cut 5015 of 2000 chars" "$out"
 assert_contains "and repository" "(repo app)" "$out"
 assert_contains "the counts say how many sessions were seen" "context-cuts=1 context-starts=2" "$(printf '%s\n' "$out" | tail -1)"
-git -C "$LW" commit -q --allow-empty -m later --no-verify; sleep 1
+sleep 1; git -C "$LW" commit -q --allow-empty -m later --no-verify   # a later second: the cutoff second counts
 out=$(cd "$LW" && python3 "$LW/hooks/lint.py" --scheduled --since HEAD "$LW" 2>&1)
 assert_contains "--since a later commit leaves earlier events out" "context-cuts=0 context-starts=0" "$(printf '%s\n' "$out" | tail -1)"
 setcfg; git -C "$LW" add -A; git -C "$LW" commit -qm "opt out" >/dev/null 2>&1
@@ -562,6 +562,73 @@ setcfg '"context_blocks": {"ext:blk:one": 2000, "ext:blk:quiet": 100, "ext:blk:t
 start >/dev/null
 assert "the event file keeps the newest 500 lines" "500" "$(wc -l < "$GD/compendium/context-events.tsv" | tr -d ' ')"
 rm -f "$GD/compendium/context-events.tsv"; clean
+
+echo "=== step 4 review ==="
+EV="$GD/compendium/context-events.tsv"
+CB='"context_blocks": {"ext:blk:one": 2000, "ext:blk:quiet": 100, "ext:blk:two": 700, "status.d/10-a.sh": 1000}'
+sched() { (cd "$LW" && python3 "$LW/hooks/lint.py" --scheduled "$@" "$LW" 2>&1); }
+setcfg "$CB"; git -C "$LW" add -A; git -C "$LW" commit -qm "review fixture" >/dev/null 2>&1
+rm -f "$EV"
+# Many writers at once: every row survives.
+python3 - "$H" "$LW" <<'PY'
+import subprocess, sys
+code = ("import sys; sys.path.insert(0, sys.argv[1]); import wikilib\n"
+        "wikilib.record_context_events(sys.argv[2], [('2099-01-01T00:00:00Z', 'start', '', 0, 0, 0, 'w')] * 20)")
+ps = [subprocess.Popen([sys.executable, "-c", code, sys.argv[1], sys.argv[2]]) for _ in range(24)]
+for p in ps:
+    p.wait()
+PY
+assert "concurrent writers lose no rows" "480" "$(wc -l < "$EV" | tr -d ' ')"
+# A corrupt file: session start still delivers, the scan still completes and keeps valid rows.
+printf '\377\376 not text\n2099-01-01T00:00:00Z\text:blk:two\tcut\t\302\262\t700\t600\tapp\n2099-01-01T00:00:00Z\tstart\t\t0\t0\t0\tapp\n' > "$EV"
+ctx=$(cd "$T/app" && start | field ctx)
+assert_contains "a corrupt event file leaves session start whole" "PROVIDER-one" "$ctx"
+out=$(sched --since HEAD); rc=$?
+assert "and the scan completes" "0" "$rc"
+assert_contains "counting the valid rows" "context-starts=2" "$(printf '%s\n' "$out" | tail -1)"
+assert "a row with a non-ASCII size is skipped" "0" "$(printf '%s\n' "$out" | grep -c 'CONTEXT-CUT ext:blk:two')"
+# --since an annotated tag, and a name that is both a branch and a file.
+git -C "$LW" tag -a -m t rev-tag HEAD; git -C "$LW" branch both HEAD; : > "$LW/both"
+out=$(sched --since rev-tag); rc=$?
+assert "--since an annotated tag completes" "0" "$rc"
+assert_contains "and counts after its commit" "context-starts=2" "$(printf '%s\n' "$out" | tail -1)"
+out=$(sched --since both); rc=$?
+assert "--since a name that is also a file completes" "0" "$rc"
+assert_contains "and uses the commit's time" "context-starts=2" "$(printf '%s\n' "$out" | tail -1)"
+rm -f "$LW/both"; git -C "$LW" tag -d rev-tag >/dev/null; git -C "$LW" branch -D both >/dev/null
+# An event in the cutoff commit's own second is counted.
+ct=$(git -C "$LW" show -s --format=%ct HEAD)
+python3 - "$EV" "$ct" <<'PY'
+import datetime, sys
+t = datetime.datetime.fromtimestamp(int(sys.argv[2]), datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+open(sys.argv[1], "w").write(f"{t}\tstart\t\t0\t0\t0\tapp\n")
+PY
+assert_contains "an event in the cutoff second counts" "context-starts=1" "$(sched --since HEAD | tail -1)"
+# Opting out hides rows already recorded.
+printf '2099-01-01T00:00:00Z\text:blk:one\tcut\t5000\t2000\t1900\tapp\n2099-01-01T00:00:00Z\tstart\t\t0\t0\t0\tapp\n' > "$EV"
+setcfg; git -C "$LW" add -A; git -C "$LW" commit -qm "opt out again" >/dev/null 2>&1
+out=$(sched)
+assert_contains "an opted-out wiki reports zero though rows remain" "context-cuts=0 context-starts=0" "$(printf '%s\n' "$out" | tail -1)"
+assert "and no CONTEXT-CUT line" "0" "$(printf '%s\n' "$out" | grep -c 'CONTEXT-CUT')"
+# A wiki with only drop-ins still names the session's repository.
+rm -f "$EV"
+setcfg '"context_blocks": {"status.d/10-a.sh": 5}'
+python3 - "$LW/wiki.config.json" <<'PY'
+import json, sys
+p = sys.argv[1]; c = json.load(open(p)); c["extensions"] = []
+json.dump(c, open(p, "w"), indent=2)
+PY
+git -C "$LW" add -A; git -C "$LW" commit -qm "drop-ins only" >/dev/null 2>&1
+(cd "$T/app" && start >/dev/null)
+assert_contains "a drop-in-only wiki records the repository" "(repo app)" "$(sched | grep 'CONTEXT-CUT status.d/10-a.sh')"
+# Core's failure excerpt, when shortened, is recorded too.
+rm -f "$EV"
+setcfg "$CB"; git -C "$LW" add -A; git -C "$LW" commit -qm "back in" >/dev/null 2>&1
+python3 -c 'import sys; open(sys.argv[1], "w").write("".join("  FAIL line %03d of the gate output ........................................\n" % i for i in range(200)))' "$LW/.auto-commit-failed"
+(cd "$T/app" && start >/dev/null)
+rm -f "$LW/.auto-commit-failed"
+assert_contains "a shortened failure excerpt is recorded" "CONTEXT-CUT core:auto-commit-failure cut" "$(sched)"
+rm -f "$EV"; clean
 
 echo "--- built-in signals declares an id ---"
 python3 - "$H/ext/signals/ext.json" <<'PY'
