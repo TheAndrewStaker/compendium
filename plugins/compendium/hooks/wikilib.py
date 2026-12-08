@@ -1425,3 +1425,59 @@ def failure_excerpt(head, log, path, room):
     while k > 0 and len(build(k)) > room:
         k -= 1
     return build(k)
+
+
+# ---- session-context events (context_blocks): what session start cut, for a daily scan ----
+# A cut happens in one session (one repository, one date); a scan the next morning from the
+# wiki directory would render other rows. So session start records each start and each block
+# it cut or left out, machine-local inside the git dir, and `lint.py --scheduled` reports them.
+CONTEXT_EVENTS_KEEP = 500
+EVENT_FIELDS = ("time", "id", "state", "raw", "ceiling", "delivered", "repo")
+
+
+def context_events_path(kb):
+    r = subprocess.run(["git", "-C", kb, "rev-parse", "--absolute-git-dir"], capture_output=True,
+                       text=True, encoding="utf-8", errors="replace")
+    gd = r.stdout.strip() if r.returncode == 0 else ""
+    return os.path.join(gd, "compendium", "context-events.tsv") if gd else ""
+
+
+def record_context_events(kb, rows):
+    """Append event rows (tuples in EVENT_FIELDS order), keeping the newest CONTEXT_EVENTS_KEEP.
+    Best-effort: session start never fails over its own record."""
+    path = context_events_path(kb)
+    if not path or not rows:
+        return
+    clean = ["\t".join(str(v).replace("\t", " ").replace("\n", " ") for v in row) for row in rows]
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        try:
+            with open(path, encoding="utf-8") as fh:
+                old = fh.read().splitlines()
+        except OSError:
+            old = []
+        keep = (old + clean)[-CONTEXT_EVENTS_KEEP:]
+        with open(path + ".tmp", "w", encoding="utf-8", newline="\n") as fh:
+            fh.write("\n".join(keep) + "\n")
+        os.replace(path + ".tmp", path)
+    except OSError:
+        pass
+
+
+def read_context_events(kb, after):
+    """Event dicts with time later than `after` (UTC "YYYY-MM-DDTHH:MM:SSZ")."""
+    path = context_events_path(kb)
+    try:
+        with open(path, encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+    except OSError:
+        return []
+    out = []
+    for ln in lines:
+        parts = ln.split("\t")
+        if len(parts) != len(EVENT_FIELDS):
+            continue
+        ev = dict(zip(EVENT_FIELDS, parts))
+        if ev["time"] > after:
+            out.append(ev)
+    return out

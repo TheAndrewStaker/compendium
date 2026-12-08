@@ -24,7 +24,13 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
   moves the block to the owner's line. Core's own text is held to the reserve by shortening
   the auto-commit failure excerpt, which then points to the whole log. On Antigravity, whose
   adapter joins context and warnings in one message, the warnings get what the context leaves
-  of the cap (every wiki).
+  of the cap (every wiki). Such a wiki also records each session start, and each block it cut
+  or left out, in `<git dir>/compendium/context-events.tsv` (machine-local, newest 500 lines),
+  and `lint.py --scheduled` reports them: a `  CONTEXT-CUT <ID> <state> <size> of <ceiling>
+  chars, N time(s), last <time> (repo ...)` line per block and state, and
+  `context-cuts=N context-starts=M` on the `SCHEDULED` line, counting events after the
+  `--since` commit (else the last 24 hours). A wiki without the key records nothing and
+  reports 0.
 - **Hook context budget.** Claude Code saves a hook string over 10,000 characters to a file and
   shows the model only its first 2,000. SessionStart and SubagentStart now hold
   `additionalContext` and `systemMessage` to `context_max_chars` (wiki.config.json, default 9000,

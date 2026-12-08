@@ -30,7 +30,7 @@ import os
 import re
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 H = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, H)
@@ -448,8 +448,37 @@ def scheduled_report(kb, core, core_rc, core_err, since):
             print(f"lint: could not read {name} (its checker failed)", file=sys.stderr)
             return 2
         counts.append(f"{name}={n}")
+    cuts, starts = context_cuts(kb, since)
+    if cuts:
+        print("\n".join(cuts))
+    counts += [f"context-cuts={len(cuts)}", f"context-starts={starts}"]
     print("SCHEDULED " + " ".join(counts))
     return 0
+
+
+def context_cuts(kb, since):
+    """([CONTEXT-CUT line], sessions started) from the session-start events recorded after
+    --since's commit time (else the last 24 hours): one line per block and state, with its
+    largest size, ceiling, count, last time and repositories."""
+    if since:
+        r = subprocess.run(["git", "-C", kb, "show", "-s", "--format=%ct", since],
+                           capture_output=True, text=True)
+        t = datetime.fromtimestamp(int(r.stdout.strip() or 0), timezone.utc)
+    else:
+        t = datetime.now(timezone.utc) - timedelta(days=1)
+    events = wikilib.read_context_events(kb, t.strftime("%Y-%m-%dT%H:%M:%SZ"))
+    starts = sum(1 for e in events if e["id"] == "start")
+    groups = {}
+    for e in events:
+        if e["id"] != "start":
+            groups.setdefault((e["id"], e["state"]), []).append(e)
+    out = []
+    for (pid, state), evs in sorted(groups.items()):
+        raw = max(int(e["raw"]) if e["raw"].isdigit() else 0 for e in evs)
+        repos = ", ".join(sorted({e["repo"] for e in evs if e["repo"]})) or "none"
+        out.append(f"  CONTEXT-CUT {pid} {state} {raw} of {evs[-1]['ceiling']} chars, "
+                   f"{len(evs)} time(s), last {evs[-1]['time']} (repo {repos})")
+    return out, starts
 
 
 def write_baseline(kb, values, left):

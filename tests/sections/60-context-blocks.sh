@@ -529,6 +529,40 @@ full=$(cd "$T" && eval "$cmd" 2>/dev/null)
 assert_contains "its pointer returns the rest" "FAILING-END" "$full"
 rm -f "$LW/status.d/30-fail.sh"; clean
 
+echo "=== step 4: a cut is recorded at session start and reported by the scheduled scan ==="
+GD=$(git -C "$LW" rev-parse --absolute-git-dir)
+rm -f "$GD/compendium/context-events.tsv"
+setcfg '"context_blocks": {"ext:blk:one": 2000, "ext:blk:quiet": 100, "ext:blk:two": 700, "status.d/10-a.sh": 1000}'
+git -C "$LW" add -A; git -C "$LW" commit -qm "step 4 fixture" >/dev/null 2>&1
+mkdir -p "$T/app"; git -C "$T/app" init -q
+(cd "$T/app" && BIG_one=5000 start >/dev/null)
+(cd "$T/app" && start >/dev/null)
+out=$(cd "$LW" && python3 "$LW/hooks/lint.py" --scheduled "$LW" 2>&1); rc=$?
+assert "the scheduled scan completes" "0" "$rc"
+assert "one cut is reported, from the wiki directory, though it happened in another checkout" "1" "$(printf '%s\n' "$out" | grep -c '^  CONTEXT-CUT ext:blk:one ')"
+assert_contains "with its sizes and repository" "CONTEXT-CUT ext:blk:one cut 5015 of 2000 chars" "$out"
+assert_contains "and repository" "(repo app)" "$out"
+assert_contains "the counts say how many sessions were seen" "context-cuts=1 context-starts=2" "$(printf '%s\n' "$out" | tail -1)"
+git -C "$LW" commit -q --allow-empty -m later --no-verify; sleep 1
+out=$(cd "$LW" && python3 "$LW/hooks/lint.py" --scheduled --since HEAD "$LW" 2>&1)
+assert_contains "--since a later commit leaves earlier events out" "context-cuts=0 context-starts=0" "$(printf '%s\n' "$out" | tail -1)"
+setcfg; git -C "$LW" add -A; git -C "$LW" commit -qm "opt out" >/dev/null 2>&1
+rm -f "$GD/compendium/context-events.tsv"
+(cd "$T/app" && BIG_one=5000 start >/dev/null)
+assert "a wiki without context_blocks records nothing" "no" "$([ -e "$GD/compendium/context-events.tsv" ] && echo yes || echo no)"
+out=$(cd "$LW" && python3 "$LW/hooks/lint.py" --scheduled "$LW" 2>&1)
+assert_contains "and reports zero" "context-cuts=0 context-starts=0" "$(printf '%s\n' "$out" | tail -1)"
+python3 - "$GD/compendium/context-events.tsv" <<'PY'
+import os, sys
+os.makedirs(os.path.dirname(sys.argv[1]), exist_ok=True)
+with open(sys.argv[1], "w") as fh:
+    fh.write("".join("2099-01-01T00:00:00Z\tstart\t\t0\t0\t0\t\n" for _ in range(700)))
+PY
+setcfg '"context_blocks": {"ext:blk:one": 2000, "ext:blk:quiet": 100, "ext:blk:two": 700, "status.d/10-a.sh": 1000}'
+start >/dev/null
+assert "the event file keeps the newest 500 lines" "500" "$(wc -l < "$GD/compendium/context-events.tsv" | tr -d ' ')"
+rm -f "$GD/compendium/context-events.tsv"; clean
+
 echo "--- built-in signals declares an id ---"
 python3 - "$H/ext/signals/ext.json" <<'PY'
 import json, sys

@@ -513,6 +513,19 @@ def required_lines(pids):
             for p in pids]
 
 
+def record_events(fit):
+    """This start, and each block it cut or left out, for the daily scan (wikilib)."""
+    ts = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    rows = [(ts, "start", "", 0, 0, 0, REPO or "")]
+    for b, r in zip(blocks, fit["blocks"]):
+        state = r["state"] if r["state"] != "kept" else b.get("held", "kept")
+        if state in ("cut", "over", "dropped"):
+            rows.append((ts, b.get("pid") or b["name"], {"over": "dropped"}.get(state, state),
+                         len(b.get("raw", b["text"])), b.get("ceiling", 0),
+                         0 if r["state"] == "dropped" else len(b["text"]), REPO or ""))
+    wikilib.record_context_events(KB, rows)
+
+
 def entry():
     if BLOCK is not None:           # a cut block's pointer: that provider alone, whole
         return recover()
@@ -574,6 +587,8 @@ def entry():
             print(f"warning: {cap_warn}")
         return 1 if over or held else 0
     warns[:0] = [w for w in (over, cap_warn) if w]
+    if alloc is not None:
+        record_events(fit)
     result = {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": ctx}}
     if single:
         # The required pointers whole, then whatever optional warnings fit after them.
