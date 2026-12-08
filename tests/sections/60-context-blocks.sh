@@ -1,0 +1,185 @@
+#!/usr/bin/env bash
+# Session-context ceilings declared per provider (context_blocks in wiki.config.json), checked at
+# the commit gate from the staged snapshot without running any provider. Strict only when a wiki
+# sets context_blocks: a wiki that has not opted in commits and starts sessions as before.
+# Provider IDs: ext:<extension>:<step id> for a session-context step, status.d/<file> for a
+# drop-in. At session start a strict wiki leaves out a provider with no ceiling, with one note.
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib.sh"
+
+T="$(mktemp -d)"; LW="$T/wiki"; MARK="$T/marks"; mkdir -p "$MARK"
+python3 "$CORE/bin/wiki-scaffold" "$LW" >/dev/null 2>&1
+git -C "$LW" init -q; git -C "$LW" config user.name t; git -C "$LW" config user.email t@t
+git -C "$LW" config core.hooksPath hooks
+mkdir -p "$LW/.wiki/ext/blk" "$LW/status.d"
+# A provider writes a marker when run, so a test can prove the gate never ran it.
+cat > "$LW/.wiki/ext/blk/p.py" <<EOF
+import sys
+open("$MARK/" + sys.argv[1], "w").close()
+if sys.argv[1] != "quiet":
+    print("PROVIDER-" + sys.argv[1])
+EOF
+printf '#!/usr/bin/env bash\ntouch "%s/drop-$(basename "$0")"\necho "DROPIN-$(basename "$0")"\n' "$MARK" \
+  > "$LW/status.d/10-a.sh"
+manifest() { # manifest <steps json>
+  printf '{"api": 1, "name": "blk", "phases": {"session-context": %s}}\n' "$1" > "$LW/.wiki/ext/blk/ext.json"; }
+manifest '[{"run": "p.py one"}, {"run": "p.py two"}]'
+setcfg() { # setcfg [<extra json members>]: rewrite wiki.config.json with blk enabled
+  python3 - "$LW/wiki.config.json" "${1:-}" <<'PY'
+import json, sys
+p = sys.argv[1]; c = json.load(open(p))
+for k in ("context_blocks", "context_max_chars"):
+    c.pop(k, None)
+c["extensions"] = ["blk"]
+if sys.argv[2]:
+    c.update(json.loads("{" + sys.argv[2] + "}"))
+json.dump(c, open(p, "w"), indent=2)
+PY
+}
+setcfg
+git -C "$LW" add -A; git -C "$LW" commit -qm init >/dev/null 2>&1
+assert "the fixture commits through the gate" "" "$(git -C "$LW" status --porcelain)"
+RES=$(python3 -c "import sys; sys.path.insert(0, '$H'); import wikilib; print(wikilib.CONTEXT_CORE_RESERVE)" 2>/dev/null)
+assert "core declares a fixed reserve for its own text" "yes" "$([ -n "$RES" ] && [ "$RES" -gt 0 ] 2>/dev/null && echo yes || echo no)"
+
+n=0
+probe() { # probe: commit a one-line page edit with whatever else is staged; prints the gate output, returns its rc
+  n=$((n + 1)); printf 'probe %s\n' "$n" >> "$LW/KNOWLEDGE.md"
+  git -C "$LW" add KNOWLEDGE.md wiki.config.json
+  git -C "$LW" commit -qm "probe $n" 2>&1; }
+clean() { git -C "$LW" reset -q --hard HEAD; rm -f "$MARK"/*; }
+start() { printf '{"hook_event_name":"SessionStart","source":"startup"}' \
+  | CLAUDE_PLUGIN_ROOT="$CORE" CLAUDE_PLUGIN_OPTION_WIKI_ROOT="$LW" bash "$H/session-status.sh" 2>/dev/null; }
+field() { python3 -c 'import json,sys
+d = json.loads(sys.stdin.read() or "{}")
+v = d.get("systemMessage", "") if sys.argv[1] == "sys" else d.get("hookSpecificOutput", {}).get("additionalContext", "")
+sys.stdout.write(v)' "$1"; }
+
+echo "--- not opted in: commits and session start are unchanged ---"
+out=$(probe); rc=$?
+assert "an ID-less step and an unallocated drop-in commit as before" "0" "$rc"
+ctx=$(start | field ctx)
+assert_contains "the ID-less step still reaches the session" "PROVIDER-one" "$ctx"
+assert_contains "and so does the drop-in" "DROPIN-10-a.sh" "$ctx"
+
+echo "--- opting in with null or an empty map ---"
+setcfg '"context_blocks": null'
+out=$(probe); rc=$?
+assert "context_blocks: null is refused" "1" "$rc"
+assert_contains "naming the key" "CONTEXT-BLOCKS context_blocks must be" "$out"
+clean
+setcfg '"context_blocks": {}'
+out=$(probe); rc=$?
+assert "an empty map exposes the missing declarations" "1" "$rc"
+assert_contains "a step without an id is named by its manifest step" "CONTEXT-BLOCKS ext:blk: session-context step 1 has no id" "$out"
+assert_contains "naming the manifest" ".wiki/ext/blk/ext.json" "$out"
+assert_contains "a tracked drop-in without a ceiling is named by its path" "CONTEXT-BLOCKS status.d/10-a.sh has no ceiling" "$out"
+assert "no provider ran at the gate" "" "$(ls "$MARK")"
+clean
+
+echo "--- a complete declaration commits ---"
+manifest '[{"id": "one", "run": "p.py one"}, {"id": "quiet", "run": "p.py quiet"}]'
+setcfg '"context_blocks": {"ext:blk:one": 2000, "ext:blk:quiet": 100, "status.d/10-a.sh": 1000}'
+git -C "$LW" add .wiki/ext/blk/ext.json
+out=$(probe); rc=$?
+assert "every provider declared, sum within the cap: commits" "0" "$rc"
+assert "and no provider ran at the gate" "" "$(ls "$MARK")"
+ctx=$(start | field ctx)
+assert_contains "a declared step reaches the session" "PROVIDER-one" "$ctx"
+assert_contains "a declared drop-in reaches the session" "DROPIN-10-a.sh" "$ctx"
+rm -f "$MARK"/*
+
+echo "--- refused declarations ---"
+manifest '[{"id": "one", "run": "p.py one"}, {"id": "one", "run": "p.py two"}]'
+git -C "$LW" add .wiki/ext/blk/ext.json
+out=$(probe); rc=$?
+assert "two steps with one id are refused" "1" "$rc"
+assert_contains "naming the id and both steps" "CONTEXT-BLOCKS ext:blk:one: session-context steps 1 and 2 share one id" "$out"
+clean
+manifest '[{"id": "one", "run": "p.py one"}, {"id": "quiet", "run": "p.py quiet"}, {"id": "two", "run": "p.py two"}]'
+git -C "$LW" add .wiki/ext/blk/ext.json
+out=$(probe); rc=$?
+assert "a valid step with no ceiling is refused" "1" "$rc"
+assert_contains "naming its provider ID" "CONTEXT-BLOCKS ext:blk:two has no ceiling" "$out"
+clean
+manifest '[{"id": "one two", "run": "p.py one"}]'
+git -C "$LW" add .wiki/ext/blk/ext.json
+out=$(probe); rc=$?
+assert "an id with a space is refused" "1" "$rc"
+assert_contains "naming it" "CONTEXT-BLOCKS ext:blk: session-context step 1 id 'one two'" "$out"
+clean
+setcfg '"context_blocks": {"ext:blk:one": 2000, "ext:blk:quiet": 100, "status.d/10-a.sh": 1000, "status.d/gone.sh": 50}'
+out=$(probe); rc=$?
+assert "a ceiling for no provider is refused" "1" "$rc"
+assert_contains "naming it" "CONTEXT-BLOCKS status.d/gone.sh names no provider" "$out"
+clean
+setcfg '"context_blocks": {"ext:blk:one": 0, "ext:blk:quiet": "100", "status.d/10-a.sh": 1000}'
+out=$(probe); rc=$?
+assert "a ceiling that is not a positive whole number is refused" "1" "$rc"
+assert_contains "zero" "CONTEXT-BLOCKS ext:blk:one ceiling must be a positive whole number, got 0" "$out"
+assert_contains "a string" "CONTEXT-BLOCKS ext:blk:quiet ceiling must be a positive whole number, got '100'" "$out"
+clean
+
+echo "--- the ceilings and the core reserve fit the effective cap ---"
+over=$((9000 - RES - 1000 - 100 + 1))
+setcfg "\"context_blocks\": {\"ext:blk:one\": $over, \"ext:blk:quiet\": 100, \"status.d/10-a.sh\": 1000}"
+out=$(probe); rc=$?
+assert "one character over is refused" "1" "$rc"
+assert_contains "showing the sum, the reserve and the cap" "CONTEXT-BLOCKS ceilings sum to $((over + 1100)) chars; with the core reserve of $RES that is over the cap of 9000" "$out"
+clean
+setcfg "\"context_blocks\": {\"ext:blk:one\": $((over - 1)), \"ext:blk:quiet\": 100, \"status.d/10-a.sh\": 1000}"
+out=$(probe); rc=$?
+assert "exact equality commits" "0" "$rc"
+over=$((10000 - RES - 1100 + 1))
+setcfg "\"context_max_chars\": 50000, \"context_blocks\": {\"ext:blk:one\": $over, \"ext:blk:quiet\": 100, \"status.d/10-a.sh\": 1000}"
+out=$(probe); rc=$?
+assert "a cap over the harness limit is judged at 10000" "1" "$rc"
+assert_contains "and says so" "over the cap of 10000" "$out"
+clean
+setcfg "\"context_max_chars\": 50000, \"context_blocks\": {\"ext:blk:one\": $((over - 1)), \"ext:blk:quiet\": 100, \"status.d/10-a.sh\": 1000}"
+out=$(probe); rc=$?
+assert "and fits at exactly 10000" "0" "$rc"
+setcfg '"context_blocks": {"ext:blk:one": 2000, "ext:blk:quiet": 100, "status.d/10-a.sh": 1000}'
+out=$(probe); rc=$?
+assert "back to the plain declaration" "0" "$rc"
+
+echo "--- the gate judges the staged snapshot ---"
+manifest '[{"run": "p.py one"}, {"id": "quiet", "run": "p.py quiet"}]'
+git -C "$LW" add .wiki/ext/blk/ext.json
+manifest '[{"id": "one", "run": "p.py one"}, {"id": "quiet", "run": "p.py quiet"}]'
+printf '#!/usr/bin/env bash\ntouch "%s/drop-local"\necho DROPIN-LOCAL\n' "$MARK" > "$LW/status.d/90-local.sh"
+out=$(probe); rc=$?
+assert "a staged step without an id is refused though the working tree is valid" "1" "$rc"
+assert_contains "naming the staged step" "ext:blk: session-context step 1 has no id" "$out"
+assert "no provider ran" "" "$(ls "$MARK")"
+assert "the untracked drop-in is not part of the verdict" "0" "$(printf '%s' "$out" | grep -c '90-local')"
+git -C "$LW" reset -q KNOWLEDGE.md wiki.config.json; git -C "$LW" checkout -q -- KNOWLEDGE.md
+git -C "$LW" add .wiki/ext/blk/ext.json            # the valid copy staged
+manifest '[{"run": "p.py one"}]'                     # a broken one left on disk
+out=$(probe); rc=$?
+assert "a valid staged manifest commits though the working tree is broken" "0" "$rc"
+assert "still without running a provider" "" "$(ls "$MARK")"
+manifest '[{"id": "one", "run": "p.py one"}, {"id": "quiet", "run": "p.py quiet"}]'
+
+echo "--- strict session start leaves out a provider with no ceiling ---"
+out=$(start); ctx=$(printf '%s' "$out" | field ctx); msg=$(printf '%s' "$out" | field sys)
+assert_contains "declared providers are shown" "PROVIDER-one" "$ctx"
+assert "the unallocated local drop-in is not shown" "0" "$(printf '%s' "$ctx" | grep -c 'DROPIN-LOCAL')"
+assert "and not run" "no" "$([ -e "$MARK/drop-local" ] && echo yes || echo no)"
+assert_contains "the owner is told in one line" "status.d/90-local.sh has no ceiling in context_blocks; not shown" "$msg"
+rm -f "$LW/status.d/90-local.sh" "$MARK"/*
+manifest '[{"id": "one", "run": "p.py one"}, {"run": "p.py two"}]'
+out=$(start); ctx=$(printf '%s' "$out" | field ctx); msg=$(printf '%s' "$out" | field sys)
+assert "a local step without an id is not shown" "0" "$(printf '%s' "$ctx" | grep -c 'PROVIDER-two')"
+assert_contains "and named" "ext:blk: session-context step 2 has no id; not shown" "$msg"
+manifest '[{"id": "one", "run": "p.py one"}, {"id": "quiet", "run": "p.py quiet"}]'
+
+echo "--- built-in signals declares an id ---"
+python3 - "$H/ext/signals/ext.json" <<'PY'
+import json, sys
+steps = json.load(open(sys.argv[1]))["phases"]["session-context"]
+assert all(s.get("id") for s in steps), steps
+PY
+assert "every built-in session-context step has an id" "0" "$?"
+
+rm -rf "$T"
+finish

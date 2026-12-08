@@ -6,6 +6,19 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
 
 ### Added
 
+- **Session-context ceilings per provider (`context_blocks`, opt-in).** A wiki that sets
+  `context_blocks` in wiki.config.json (`{provider ID: ceiling in chars}`) declares a ceiling
+  for each session-context provider: `ext:<extension>:<id>` for an extension step (a new
+  optional `"id"` on the manifest step; the built-in signals step is `ext:signals:due`) and
+  `status.d/<file>` for a tracked drop-in. The commit gate refuses a step with no id or a
+  duplicate one, a provider with no ceiling, a ceiling naming no provider, a ceiling that is
+  not a positive whole number, `null` or any non-map value, and ceilings that with the core
+  reserve (`wikilib.CONTEXT_CORE_RESERVE`, 1500) sum past the effective cap (`CONTEXT-BLOCKS`
+  lines). It reads the staged config, the staged resident manifests and the tracked drop-in
+  list, and runs no provider. At session start such a wiki leaves out any provider with no
+  ceiling (a local, unstaged one) with one warning line. A wiki without the key is unchanged
+  (section 60). Cutting each provider to its ceiling at runtime and bounding core's own text
+  come next.
 - **Hook context budget.** Claude Code saves a hook string over 10,000 characters to a file and
   shows the model only its first 2,000. SessionStart and SubagentStart now hold
   `additionalContext` and `systemMessage` to `context_max_chars` (wiki.config.json, default 9000,

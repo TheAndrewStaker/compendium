@@ -1217,3 +1217,96 @@ def cap_message(msg, cap):
         return msg
     tail = f" ... ({len(msg) - cap} more chars cut to fit context_max_chars)"
     return msg[:max(0, cap - len(tail))] + tail
+
+
+# ---- session-context ceilings per provider (context_blocks) ----
+# A wiki opts in by setting context_blocks in wiki.config.json: {provider ID: ceiling in chars}.
+# Provider IDs: ext:<extension>:<step id> for an extension's session-context step, and
+# status.d/<file> for a drop-in. The commit gate checks the declarations from the staged
+# snapshot and runs no provider; session start leaves out a provider with no ceiling. A wiki
+# without the key behaves as before.
+# Chars kept for core's own text (root line, recovery and health notes, budget notes): the
+# ceilings plus this must fit the effective cap.
+CONTEXT_CORE_RESERVE = 1500
+_STEP_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*\Z")
+
+
+def context_blocks(cfg):
+    """{provider ID: ceiling} when the wiki opted in with a map, else None."""
+    raw = cfg.get("context_blocks")
+    return raw if isinstance(raw, dict) else None
+
+
+def step_provider(ext_name, index, step_id):
+    """(provider ID, None) for an extension's session-context step (index counts from 1), or
+    (None, why it has none)."""
+    where = f"ext:{ext_name}: session-context step {index}"
+    if step_id is None or step_id == "":
+        return None, f"{where} has no id"
+    if not isinstance(step_id, str) or not _STEP_ID.match(step_id):
+        return None, (f"{where} id {step_id!r} is not letters, digits, '_', '.' or '-' "
+                      f"(starting with a letter or digit)")
+    return f"ext:{ext_name}:{step_id}", None
+
+
+def context_providers(kb, cfg, staged=False):
+    """({provider ID: where it is declared}, [(problem, where)]) for every session-context
+    provider: enabled extensions' steps (manifests from git's index when staged at the gate)
+    and tracked status.d/*.sh drop-ins. Reads declarations only; runs nothing."""
+    import ext  # noqa: PLC0415  (ext imports this module)
+    ids, probs = {}, []
+    for name, d, man, prob in ext.discover(kb, cfg, staged=staged):
+        if prob or not man:
+            continue            # reported by the extension check itself (EXT-*)
+        mpath = os.path.join(d, "ext.json")
+        where = os.path.relpath(mpath, kb).replace(os.sep, "/") \
+            if os.path.abspath(mpath).startswith(os.path.abspath(kb) + os.sep) else mpath
+        phases = man.get("phases") if isinstance(man.get("phases"), dict) else {}
+        steps = phases.get("session-context") or []
+        seen = {}
+        for i, step in enumerate(steps if isinstance(steps, list) else [], 1):
+            pid, why = step_provider(name, i, step.get("id") if isinstance(step, dict) else None)
+            if why:
+                probs.append((why, where))
+            elif pid in seen:
+                probs.append((f"{pid}: session-context steps {seen[pid]} and {i} share one id",
+                              where))
+            else:
+                seen[pid] = i
+                ids[pid] = where
+    r = subprocess.run(["git", "-c", "core.quotePath=false", "ls-files", "--", "status.d/*.sh"],
+                       cwd=kb, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    for rel in r.stdout.splitlines():
+        if rel.count("/") == 1:     # session start runs status.d/*.sh, not subfolders
+            ids[rel] = rel
+    return ids, probs
+
+
+def context_block_problems(kb):
+    """The commit gate's findings for context_blocks, one line each ([] when the wiki has not
+    opted in). Judges the snapshot load_config reads (staged at the gate)."""
+    if not config_sets(kb, "context_blocks"):
+        return []
+    cfg = load_config(kb)
+    raw = cfg.get("context_blocks")
+    if not isinstance(raw, dict):
+        return [f"context_blocks must be a map of provider ID to its ceiling in chars, got "
+                f"{raw!r}; remove the key to turn the check off"]
+    out, total = [], 0
+    for pid, v in raw.items():
+        if isinstance(v, bool) or not isinstance(v, int) or v <= 0:
+            out.append(f"{pid} ceiling must be a positive whole number, got {v!r}")
+        else:
+            total += v
+    ids, probs = context_providers(kb, cfg, staged=True)
+    out += [f"{why} in {where}" for why, where in probs]
+    out += [f"{pid} has no ceiling in context_blocks (declared in {where})"
+            for pid, where in ids.items() if pid not in raw]
+    out += [f"{pid} names no provider: no enabled extension's session-context step or tracked "
+            f"status.d drop-in has this ID; remove it" for pid in raw if pid not in ids]
+    cap, _ = context_cap(cfg)
+    if total + CONTEXT_CORE_RESERVE > cap:
+        out.append(f"ceilings sum to {total} chars; with the core reserve of "
+                   f"{CONTEXT_CORE_RESERVE} that is over the cap of {cap} by "
+                   f"{total + CONTEXT_CORE_RESERVE - cap}; lower a ceiling")
+    return out

@@ -27,8 +27,13 @@ Phases, in core's order:
                        disk refuses every other commit.
   session-context      session start, read-only. stdin = hook payload; stdout = text or JSON
                        {"context","warn"}. The runner also returns each step's context under
-                       "steps" ({"ext","name","command","context"}), so core can hold the
-                       hook's context to context_max_chars by dropping whole steps.
+                       "steps" ({"ext","name","step","id","command","context"}), so core can
+                       hold the hook's context to context_max_chars by dropping whole steps.
+                       A step's "id" (letters, digits, "_", ".", "-"; unique in the phase)
+                       names it as provider ext:<extension>:<id>. A wiki that sets
+                       context_blocks in wiki.config.json gives each provider a ceiling there;
+                       its commit gate refuses a step with no id or no ceiling, and its
+                       session start leaves such a step out.
   subagent-context     a subagent starts (Claude Code SubagentStart; it gets no session start),
                        read-only. stdin = hook payload (agent_type, cwd); stdout as
                        session-context; only "context" is used, and every subagent pays for it,
@@ -116,20 +121,37 @@ def run_step(cmd, kb, env, payload, limit):
         return None, out or "", err or "", True
 
 
-def discover(kb, cfg):
-    """[(name, dir, manifest-or-None, problem-or-None)] for every enabled extension."""
+def discover(kb, cfg, staged=False):
+    """[(name, dir, manifest-or-None, problem-or-None)] for every enabled extension. staged=True
+    at the commit gate (WIKI_CHECK_INDEX=1): a resident manifest is read from git's index, so
+    the commit is judged by what it records, not by the working tree; absent from the index,
+    the built-in of that name is used, as when the resident directory is absent."""
     listed = cfg.get("extensions")
     listed = [str(n) for n in listed] if isinstance(listed, list) else []
     builtin_root = os.path.join(HERE, "ext")
     builtins = sorted(os.listdir(builtin_root)) if os.path.isdir(builtin_root) else []
     out = []
+    at_gate = staged and os.environ.get("WIKI_CHECK_INDEX") == "1"
     for name in dict.fromkeys(listed + builtins):
         resident = os.path.join(kb, ".wiki", "ext", name)
-        d = resident if os.path.isfile(os.path.join(resident, "ext.json")) \
-            else os.path.join(builtin_root, name)
+        text = None
+        if at_gate:
+            r = subprocess.run(["git", "show", f":.wiki/ext/{name}/ext.json"], cwd=kb,
+                               capture_output=True)
+            if r.returncode == 0:
+                text = r.stdout.decode("utf-8", "replace")
+            d = resident if text is not None else os.path.join(builtin_root, name)
+        else:
+            d = resident if os.path.isfile(os.path.join(resident, "ext.json")) \
+                else os.path.join(builtin_root, name)
         try:
-            with open(os.path.join(d, "ext.json"), encoding="utf-8") as fh:
-                man = json.load(fh)
+            if text is not None:
+                man = json.loads(text)
+            else:
+                with open(os.path.join(d, "ext.json"), encoding="utf-8") as fh:
+                    man = json.load(fh)
+            if not isinstance(man, dict):
+                raise ValueError("not a JSON object")
         except (OSError, ValueError) as e:
             if name in listed:
                 out.append((name, d, None, f"EXT-MISSING {name}: listed in wiki.config.json "
@@ -266,8 +288,9 @@ def run_phase(phase, kb, repo=""):
                 agg[k].append(v)
             if phase in STEP_PHASES and parsed.get("context"):
                 step_out.append({"ext": name, "name": os.path.basename(cmd[1]),
-                              "command": " ".join(shlex.quote(t) for t in cmd),
-                              "context": parsed["context"]})
+                                 "step": i + 1, "id": step.get("id"),
+                                 "command": " ".join(shlex.quote(t) for t in cmd),
+                                 "context": parsed["context"]})
         if summaries:
             fail = sum(int(m.group(2)) for m in summaries)
             warn = sum(int(m.group(3)) for m in summaries)

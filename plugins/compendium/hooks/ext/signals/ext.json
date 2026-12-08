@@ -16,7 +16,7 @@
       {"run": "{engine}/signals-board.py {root} --check --index"}
     ],
     "session-context": [
-      {"run": "{engine}/signals-board.py {root} --due"}
+      {"id": "due", "run": "{engine}/signals-board.py {root} --due"}
     ]
   }
 }

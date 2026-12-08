@@ -11,7 +11,8 @@ on their own.
 Every rule either refuses the commit or is scheduled:
 - refuses: broken links, unresolved commit-gate tokens, malformed frontmatter YAML, duplicate
   keys / tabs / values cut at ' #', an enabled extension's gate failures or an extension that
-  could not run (fail closed), gitignored pages in content_dirs, large files, and every error
+  could not run (fail closed), gitignored pages in content_dirs, large files, session-context
+  providers without a ceiling in context_blocks (when the wiki sets it), and every error
   rule, except on a page lint_skip in wiki.config.json names for that rule;
 - scheduled (`lint.py --scheduled [--since REV] ROOT`): findings a date or another page's
   change can create with no edit to the page, for a daily job, never shown at a commit.
@@ -354,6 +355,11 @@ def main(argv):
     if ignored:
         print("\n".join(f"  IGNORED-PAGE {p}" for p in ignored))
         fail("wiki pages in content_dirs are gitignored, so they are never committed or linted")
+    blocks = wikilib.context_block_problems(kb)
+    if blocks:
+        print("\n".join(f"  CONTEXT-BLOCKS {p}" for p in blocks))
+        fail("context_blocks in wiki.config.json does not give every session-context provider "
+             "a ceiling within the cap (each problem named above)")
     if baseline:
         return write_baseline(kb, v, left)
     # A counter that could not be read (its checker crashed or printed no count) must fail

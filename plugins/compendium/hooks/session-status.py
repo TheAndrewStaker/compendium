@@ -13,6 +13,8 @@ seven (~150 ms each on Windows).
   - enabled extensions' session-context phase (hooks/ext.py), e.g. a work board
   - young-wiki hint (capture, don't query); the post-compaction capture pointer
   - sources org/personal drop-ins from $KB/status.d/*.sh
+  - when wiki.config.json sets context_blocks, shows only the extension steps and drop-ins
+    given a ceiling there (wikilib.context_providers names them), one warning line per other
 
 Usage: session-status.py WIKI_ROOT HOOKS_DIR < hook-payload      Always exits 0.
 Prints the hook's JSON: additionalContext and, when something needs the user, systemMessage.
@@ -182,6 +184,18 @@ def main():
                      f"wire the AGENTS.md contract, or sessions won't consult the wiki")
 
     cfg = wikilib.load_config(KB)
+    # A wiki that sets context_blocks shows only providers given a ceiling there; the commit
+    # gate refuses a tracked one without, so a miss here is a local change. One line each.
+    alloc = wikilib.context_blocks(cfg)
+    if alloc is None and wikilib.config_sets(KB, "context_blocks"):
+        warns.append("context_blocks in wiki.config.json is not a map of provider ID to "
+                      "ceiling; ignored")
+
+    def unallocated(pid, why=None):
+        why = why or (None if pid in alloc else f"{pid} has no ceiling in context_blocks")
+        if why:
+            warns.append(f"{why}; not shown")
+        return bool(why)
 
     # 1a2. The agent contract: a wiki older than it, or one whose AGENTS.md lacks rules the
     # current template carries, never receives contract changes on its own (the file is the
@@ -282,7 +296,18 @@ def main():
         if isinstance(res, dict):
             steps = [st for st in res.get("steps") or []
                      if isinstance(st, dict) and st.get("context")]
-            if not steps and res.get("context"):
+            if alloc is not None:
+                kept, seen = [], set()
+                for st in steps:
+                    pid, why = wikilib.step_provider(st.get("ext", "?"), st.get("step", "?"),
+                                                     st.get("id"))
+                    if not why and pid in seen:
+                        why = f"{pid}: two session-context steps share this id"
+                    if not unallocated(pid, why):
+                        seen.add(pid)
+                        kept.append(st)
+                steps = kept
+            elif not steps and res.get("context"):
                 steps = [{"name": "extension context",
                           "command": f"python3 {HERE}/ext.py run session-context {KB}",
                           "context": str(res["context"])}]
@@ -368,6 +393,8 @@ def main():
     # 4. Org/personal drop-ins (e.g. an assignment injector). Each prints raw context to stdout.
     for n, s in enumerate(sorted(glob.glob(os.path.join(KB, "status.d", "*.sh")))):
         if not os.path.isfile(s):
+            continue
+        if alloc is not None and unallocated("status.d/" + os.path.basename(s)):
             continue
         # The wrapper's own bash (WIKI_BASH): a bare "bash" on Windows can resolve to WSL's
         # System32\bash.exe, which cannot run a Git Bash script.
