@@ -32,12 +32,22 @@ import glob
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MEASURE = "--measure" in sys.argv[1:]
-_args = [a for a in sys.argv[1:] if a != "--measure"]
+_args, BLOCK, REPO = [], None, None
+_it = iter(sys.argv[1:])
+for _a in _it:
+    if _a == "--block":
+        BLOCK = next(_it, "")
+    elif _a == "--repo":
+        REPO = next(_it, "")
+    elif _a != "--measure":
+        _args.append(_a)
+QUIET = MEASURE or BLOCK is not None     # no pull, no payload, no harness translation
 KB = _args[0] if _args else os.path.expanduser(os.environ.get("CLAUDE_PLUGIN_OPTION_WIKI_ROOT")
                                                or os.environ.get("WIKI_ROOT") or "~/wiki")
 H = _args[1] if len(_args) > 1 else HERE  # H as the shell spelled it (quoted back to the agent)
@@ -102,19 +112,20 @@ blocks = [{"name": "wiki root line", "text": f"(wiki root: {KB})\n\n", "prio": P
            "how": KB}]
 
 
-def add(name, text, prio, how):
-    blocks.append({"name": name, "text": text, "prio": prio, "how": how})
+def add(name, text, prio, how, **extra):
+    blocks.append({"name": name, "text": text, "prio": prio, "how": how, **extra})
 
 
 def main():
-    hook_input = "" if MEASURE else sys.stdin.buffer.read().decode("utf-8", "replace")
+    global REPO
+    hook_input = "" if QUIET else sys.stdin.buffer.read().decode("utf-8", "replace")
     gitdir = git("rev-parse", "--absolute-git-dir")[1]
 
     # 0. Sync down first, BOUNDED: never let a stalled remote block session start. Only attempted
     #    when origin + an upstream are configured. Past PULL_TIMEOUT seconds the attempt is killed,
     #    so it cannot mutate the checkout after session context was captured. Override the wait via
     #    $WIKI_PULL_TIMEOUT (tests only).
-    if not MEASURE and git("remote", "get-url", "origin")[0] == 0 \
+    if not QUIET and git("remote", "get-url", "origin")[0] == 0 \
             and git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")[0] == 0:
         try:
             timeout = int(os.environ.get("WIKI_PULL_TIMEOUT") or 5)
@@ -150,7 +161,8 @@ def main():
             else ""
         add("auto-commit failure", "Wiki changes are NOT being committed: they fail the wiki's "
             "commit gate. Fix these first (or tell the user what is needed), then the next turn "
-            f"commits them:\n{body}\n\n", PRIO_HEALTH, f"{KB}/.auto-commit-failed")
+            f"commits them:\n{body}\n\n", PRIO_HEALTH, f"{KB}/.auto-commit-failed",
+            failure=failed)
     if os.path.isfile(os.path.join(KB, ".push-failed")):
         warns.append(f"wiki push is FAILING (see {KB}/.push-failed) -- commits are local-only")
     # Vendored engine against the plugin: a plugin change this wiki lacks, or a local edit not yet upstream.
@@ -284,10 +296,14 @@ def main():
     if ext.discover(KB, wikilib.load_config(KB)):
         rc, common = git("rev-parse", "--git-common-dir", cwd=os.getcwd())
         repo = ""
+        if REPO is not None:
+            rc, common = 1, ""
+            repo = REPO
         if rc == 0 and common:
             common = common if os.path.isabs(common) else os.path.join(os.getcwd(), common)
             top = os.path.join(common, "..")
             repo = os.path.basename(os.path.realpath(top)) if os.path.isdir(top) else ""
+        REPO = repo
         try:
             res = json.loads(run("ext.py", "run", "session-context", KB, "--repo", repo,
                                  stdin=hook_input) or "null")
@@ -305,8 +321,9 @@ def main():
                                        tail="\n", suffix="\n\n")
             for n, (st, t) in enumerate(zip(steps, texts)):
                 if t:
+                    extra = {"pid": f"ext:{st['ext']}:{st['id']}"} if alloc is not None else {}
                     add(f"extension step {st['name']}", t, PRIO_EXT + n,
-                        st.get("command", ""))
+                        st.get("command", ""), **extra)
             ext_warn = str(res.get("warn") or "").rstrip("\n")
             if ext_warn:
                 warns.append(ext_warn)
@@ -398,8 +415,31 @@ def main():
             continue
         out = r.stdout.rstrip("\n")
         if out:
+            extra = {"pid": "status.d/" + os.path.basename(s)} if alloc is not None else {}
             add(f"status.d drop-in {os.path.basename(s)}", out + "\n\n", PRIO_DROPIN + n,
-                s)
+                s, **extra)
+
+
+def hold_blocks(alloc):
+    """With context_blocks set: each provider's block is held to its ceiling (cut at a line,
+    with a pointer to its whole output charged against the ceiling), and core's own blocks to
+    the core reserve, by shortening the failure excerpt, which points to its log."""
+    for b in blocks:
+        pid = b.get("pid")
+        if not pid or pid not in alloc:
+            continue
+        cmd = (f'bash "{PY}" "{H}/session-status.py" --block {pid}'
+               + (f" --repo {shlex.quote(REPO)}" if REPO else "") + f' "{KB}" "{H}"')
+        text, state = wikilib.hold_to_ceiling(b["text"], alloc[pid], cmd)
+        if state == "over":
+            warns.append(f"{pid} is over its ceiling of {alloc[pid]} chars; the whole block: {cmd}")
+        b["text"] = text
+    failure = next((b for b in blocks if "failure" in b), None)
+    if failure is not None:
+        others = sum(len(b["text"]) for b in blocks if "pid" not in b and b is not failure)
+        failure["text"] = wikilib.failure_excerpt(
+            failure["text"].split(":\n", 1)[0] + ":\n", failure["failure"],
+            f"{KB}/.auto-commit-failed", wikilib.CONTEXT_CORE_RESERVE - others)
 
 
 def entry():
@@ -408,7 +448,19 @@ def entry():
     except Exception as e:  # noqa: BLE001  (whatever was collected still reaches the session)
         warns.append(f"session-status failed part-way ({type(e).__name__}: {e}); the rest of this "
                      f"report is missing")
-    cap, cap_warn = wikilib.context_cap(wikilib.load_config(KB))
+    cfg = wikilib.load_config(KB)
+    cap, cap_warn = wikilib.context_cap(cfg)
+    alloc = wikilib.context_blocks(cfg)
+    if BLOCK is not None:           # one provider's whole output, uncut: a cut block's pointer
+        hit = [b for b in blocks if b.get("pid") == BLOCK]
+        if not hit:
+            print(f"no session-context provider {BLOCK} with a ceiling in context_blocks",
+                  file=sys.stderr)
+            return 1
+        print(hit[0]["text"].rstrip("\n"))
+        return 0
+    if alloc is not None:
+        hold_blocks(alloc)
     ctx, fit = wikilib.fit_context(blocks, cap)
     over = wikilib.budget_warning("session context", fit)
     if MEASURE:
@@ -421,8 +473,12 @@ def entry():
         return 1 if over else 0
     warns[:0] = [w for w in (over, cap_warn) if w]
     result = {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": ctx}}
-    if warns:
-        result["systemMessage"] = wikilib.cap_message("wiki: " + " | ".join(warns), cap)
+    # Antigravity has one channel: its adapter joins context and warnings with a blank line,
+    # so the warnings get what the context leaves of the cap.
+    room = cap - len(ctx) - 2 if harness.ACTIVE == "antigravity" else cap
+    if warns and room > 0:
+        msg = wikilib.cap_message("wiki: " + " | ".join(warns), room)
+        result["systemMessage"] = msg[:room]
     try:
         print(json.dumps(result, ensure_ascii=False, indent=2))
     except UnicodeEncodeError:      # e.g. a lone surrogate in a payload path: escape, never drop
@@ -432,4 +488,4 @@ def entry():
 
 # harness.run translates Antigravity's payload and output; Claude Code and Codex pass straight through.
 import harness  # noqa: E402
-sys.exit(entry() if MEASURE else harness.run(entry, "SessionStart"))
+sys.exit(entry() if QUIET else harness.run(entry, "SessionStart"))

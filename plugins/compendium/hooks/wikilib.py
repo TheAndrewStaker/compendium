@@ -1354,3 +1354,34 @@ def context_block_problems(kb):
                    f"{CONTEXT_CORE_RESERVE} that is over the cap of {cap} by "
                    f"{total + CONTEXT_CORE_RESERVE - cap}; lower a ceiling")
     return out
+
+
+def hold_to_ceiling(text, ceiling, cmd):
+    """(text, state) of one provider's block held to `ceiling` chars. Under it: unchanged,
+    "kept". Over it: the longest run of whole lines that fits with a pointer line
+    "(cut: N more chars; the whole block: CMD)", "cut"; when the pointer alone does not fit:
+    "", "over" (the caller tells the owner where to see it)."""
+    if len(text) <= ceiling:
+        return text, "kept"
+    longest = f"(cut: {len(text)} more chars; the whole block: {cmd})\n\n"
+    room = ceiling - len(longest)
+    if room < 0:
+        return "", "over"
+    piece = text[:room]
+    piece = piece[:piece.rfind("\n") + 1]
+    return piece + f"(cut: {len(text) - len(piece)} more chars; the whole block: {cmd})\n\n", "cut"
+
+
+def failure_excerpt(head, log, path, room):
+    """The auto-commit failure block in at most `room` chars where it can be: `head`, the
+    log's first lines indented, and a pointer to the whole log at `path`."""
+    lines = ["  " + ln for ln in log.rstrip("\n").split("\n")] if log.strip("\n") else []
+    def build(k):
+        more = len(lines) - k
+        tail = (f"  ({more} more line(s); the whole log: {path})" if more
+                else f"  (the log: {path})")
+        return head + "".join(ln + "\n" for ln in lines[:k]) + tail + "\n\n"
+    k = len(lines)
+    while k > 0 and len(build(k)) > room:
+        k -= 1
+    return build(k)

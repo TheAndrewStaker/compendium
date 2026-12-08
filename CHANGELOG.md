@@ -17,8 +17,14 @@ This project follows Keep a Changelog and intends to use Semantic Versioning aft
   lines). It reads the staged config, the staged resident manifests and the tracked drop-in
   list, and runs no provider. At session start such a wiki leaves out any provider with no
   ceiling (a local, unstaged one) with one warning line. A wiki without the key is unchanged
-  (section 60). Cutting each provider to its ceiling at runtime and bounding core's own text
-  come next.
+  (section 60). At session start such a wiki also holds each provider to its ceiling: a block
+  over it is cut at a line and ends with `(cut: N more chars; the whole block: <command>)`,
+  the pointer counted in the ceiling; `session-status.py --block <ID> [--repo NAME]` prints
+  that provider's whole output for the same repository. A ceiling too small for the pointer
+  moves the block to the owner's line. Core's own text is held to the reserve by shortening
+  the auto-commit failure excerpt, which then points to the whole log. On Antigravity, whose
+  adapter joins context and warnings in one message, the warnings get what the context leaves
+  of the cap (every wiki).
 - **Hook context budget.** Claude Code saves a hook string over 10,000 characters to a file and
   shows the model only its first 2,000. SessionStart and SubagentStart now hold
   `additionalContext` and `systemMessage` to `context_max_chars` (wiki.config.json, default 9000,

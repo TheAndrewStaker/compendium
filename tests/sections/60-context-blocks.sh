@@ -17,6 +17,11 @@ import sys
 open("$MARK/" + sys.argv[1], "w").close()
 if sys.argv[1] != "quiet":
     print("PROVIDER-" + sys.argv[1])
+# BIG_<arg> chars more, as 80-char numbered lines, so a test can see where a cut fell.
+import os
+n = int(os.environ.get("BIG_" + sys.argv[1]) or 0)
+if n:
+    print("".join(("%s-%04d " % (sys.argv[1], i)).ljust(79, ".") + "\n" for i in range(n // 80 + 1))[:n].rstrip("\n"))
 EOF
 printf '#!/usr/bin/env bash\ntouch "%s/drop-$(basename "$0")"\necho "DROPIN-$(basename "$0")"\n' "$MARK" \
   > "$LW/status.d/10-a.sh"
@@ -295,6 +300,76 @@ mkdir -p "$LW/.wiki/ext/signals"; echo '[]' > "$LW/.wiki/ext/signals/ext.json"
 bash "$LW/hooks/lint.sh" "$LW" >/dev/null 2>&1; rc=$?
 assert "a resident signals manifest that is not an object still fails lint closed" "2" "$rc"
 rm -rf "$LW/.wiki/ext/signals"; clean
+
+echo "=== step 2: core holds each provider to its ceiling ==="
+manifest '[{"id": "one", "run": "p.py one"}, {"id": "quiet", "run": "p.py quiet"}, {"id": "two", "run": "p.py two"}]'
+setcfg '"context_blocks": {"ext:blk:one": 2000, "ext:blk:quiet": 100, "ext:blk:two": 700, "status.d/10-a.sh": 1000}'
+git -C "$LW" add -A; git -C "$LW" commit -qm "step 2 fixture" >/dev/null 2>&1
+assert "the step 2 fixture commits" "" "$(git -C "$LW" status --porcelain)"
+blockof() { python3 -c 'import sys,re
+ctx, tag = sys.stdin.read(), sys.argv[1]
+parts = ctx.split("\n\n")
+i = next(i for i, p in enumerate(parts) if p.startswith("PROVIDER-" + tag))
+blk = parts[i] + "\n\n"
+if i + 1 < len(parts) and parts[i + 1].startswith("(cut:"):
+    blk += parts[i + 1] + "\n\n"
+print(len(blk))' "$1"; }
+
+echo "--- a provider over its ceiling is cut locally, with a pointer ---"
+out=$(BIG_one=5000 start); ctx=$(printf '%s' "$out" | field ctx)
+assert_contains "its head is kept" "PROVIDER-one" "$ctx"
+assert_contains "a pointer says how much was cut" "(cut: " "$ctx"
+assert_contains "and names the whole block's command" "--block ext:blk:one" "$ctx"
+assert "the block with its pointer fits its ceiling" "yes" "$([ "$(printf '%s' "$ctx" | blockof one)" -le 2000 ] && echo yes || echo no)"
+assert_contains "the other providers are whole" "DROPIN-10-a.sh" "$ctx"
+assert "nothing is dropped by the total cap" "0" "$(printf '%s' "$ctx" | grep -c 'context over budget')"
+assert "no partial line is left" "0" "$(printf '%s\n' "$ctx" | grep -E '^one-[0-9]{4} ' | grep -vcE '^one-[0-9]{4} \.+$')"
+cmd=$(printf '%s\n' "$ctx" | sed -n 's/^(cut: [0-9]* more chars; the whole block: \(.*\))$/\1/p' | head -1)
+full=$(cd "$T" && eval "BIG_one=5000 $cmd" 2>/dev/null)
+assert_contains "the pointer, run from another directory, recovers the last row" "one-0062" "$full"
+
+echo "--- the same script twice: each step held to its own ceiling ---"
+out=$(BIG_one=1000 BIG_two=1500 start); ctx=$(printf '%s' "$out" | field ctx)
+assert_contains "the larger allocation is whole" "one-0012" "$ctx"
+assert_contains "the smaller one is cut" "--block ext:blk:two" "$ctx"
+cmd=$(printf '%s\n' "$ctx" | sed -n 's/^(cut: [0-9]* more chars; the whole block: \(.*\))$/\1/p' | head -1)
+full=$(cd "$T" && eval "BIG_one=1000 BIG_two=1500 $cmd" 2>/dev/null)
+assert_contains "its pointer recovers its own variant" "two-0018" "$full"
+assert "and not the other step's" "0" "$(printf '%s' "$full" | grep -c 'one-')"
+
+echo "--- a ceiling too small for the pointer: the block goes to the owner line ---"
+setcfg '"context_blocks": {"ext:blk:one": 2000, "ext:blk:quiet": 100, "ext:blk:two": 30, "status.d/10-a.sh": 1000}'
+out=$(BIG_two=1000 start); ctx=$(printf '%s' "$out" | field ctx); msg=$(printf '%s' "$out" | field sys)
+assert "the block is not in the context" "0" "$(printf '%s' "$ctx" | grep -c 'PROVIDER-two')"
+assert_contains "the owner is told where to see it" "ext:blk:two is over its ceiling of 30 chars; the whole block: " "$msg"
+clean
+
+echo "--- core text stays within its reserve: compaction and a failure log at the cap ---"
+fill=$((9000 - RES - 100 - 700 - 1000))
+setcfg "\"context_blocks\": {\"ext:blk:one\": $fill, \"ext:blk:quiet\": 100, \"ext:blk:two\": 700, \"status.d/10-a.sh\": 1000}"
+mkdir -p "$T/deep/a/much/longer/nested/transcript/folder"; TRX="$T/deep/a/much/longer/nested/transcript/folder/session.jsonl"; echo '{}' > "$TRX"
+python3 -c 'import sys; open(sys.argv[1], "w").write("".join("  FAIL line %03d of the gate output ........................................\n" % i for i in range(80)))' "$LW/.auto-commit-failed"
+PAYC="{\"hook_event_name\":\"SessionStart\",\"source\":\"compact\",\"transcript_path\":\"$TRX\"}"
+out=$(printf '%s' "$PAYC" | BIG_one=20000 BIG_two=1000 CLAUDE_PLUGIN_ROOT="$CORE" CLAUDE_PLUGIN_OPTION_WIKI_ROOT="$LW" bash "$H/session-status.sh" 2>/dev/null)
+ctx=$(printf '%s' "$out" | field ctx)
+assert "the context is within the cap" "yes" "$([ "${#ctx}" -le 9000 ] && echo yes || echo no)"
+assert_contains "the root line is there" "(wiki root: $LW)" "$ctx"
+assert_contains "the recovery pointer is there" "user-turns.py" "$ctx"
+assert_contains "the failure log is pointed to" "$LW/.auto-commit-failed" "$ctx"
+assert_contains "the first failure line is shown" "FAIL line 000" "$ctx"
+assert_contains "every provider is there: one" "PROVIDER-one" "$ctx"
+assert_contains "two" "PROVIDER-two" "$ctx"
+assert_contains "the drop-in" "DROPIN-10-a.sh" "$ctx"
+assert "nothing is dropped by the total cap" "0" "$(printf '%s' "$ctx" | grep -c 'context over budget')"
+rm -f "$LW/.auto-commit-failed"
+
+echo "--- Antigravity: one channel, one budget ---"
+out=$(printf '{"hookEventName":"SessionStart","conversationId":"c1"}' | BIG_one=20000 BIG_two=1000 \
+  CLAUDE_PLUGIN_ROOT="$CORE" WIKI_ROOT="$LW" bash "$H/session-status.sh" 2>/dev/null)
+inj=$(printf '%s' "$out" | python3 -c 'import json,sys; print(json.load(sys.stdin)["injectSteps"][0]["systemMessage"]["systemMessage"], end="")')
+assert "the injected string, context and warnings together, fits the cap" "yes" "$([ "${#inj}" -le 9000 ] && echo yes || echo no)"
+assert_contains "and still carries the context" "PROVIDER-one" "$inj"
+clean
 
 echo "--- built-in signals declares an id ---"
 python3 - "$H/ext/signals/ext.json" <<'PY'

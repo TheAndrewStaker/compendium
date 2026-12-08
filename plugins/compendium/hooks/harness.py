@@ -26,6 +26,7 @@ import os
 import sys
 
 HARNESSES = ("claude", "codex", "antigravity")
+ACTIVE = None       # the harness run() detected, for a body whose budget depends on it
 # Antigravity payload key -> the key the hook bodies read
 KEYMAP = {
     "hookEventName": "hook_event_name",
@@ -117,7 +118,9 @@ def run(main, event):
     payload does not say (session-status.py: SessionStart; auto-commit.py: Stop)."""
     raw = (sys.stdin.buffer.read().decode("utf-8", "replace")
            if not sys.stdin.isatty() else "")
-    if detect(raw) != "antigravity":
+    global ACTIVE
+    ACTIVE = detect(raw)
+    if ACTIVE != "antigravity":
         sys.stdin = io.TextIOWrapper(io.BytesIO(raw.encode("utf-8")), encoding="utf-8")
         return main()
     norm = normalize(raw)
