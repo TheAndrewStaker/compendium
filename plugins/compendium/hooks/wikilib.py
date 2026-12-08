@@ -1463,10 +1463,14 @@ def record_context_events(kb, rows):
             except OSError:
                 old = []
             keep = (old + clean)[-CONTEXT_EVENTS_KEEP:]
-            tmp = f"{path}.{os.getpid()}.tmp"
-            with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
-                fh.write("\n".join(keep) + "\n")
-            os.replace(tmp, path)
+            tmp = path + ".tmp"     # one name: only the lock holder writes it
+            try:
+                with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+                    fh.write("\n".join(keep) + "\n")
+                os.replace(tmp, path)
+            finally:
+                if os.path.lexists(tmp):
+                    os.remove(tmp)
     except Exception:   # a record is never worth a failed session start
         pass
 

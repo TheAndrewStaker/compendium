@@ -659,6 +659,10 @@ r=$(python3 -c "import sys; sys.path.insert(0, '$H'); import wikilib
 t, omitted = wikilib.failure_excerpt('head:\n', 'a\nb\nc\n', '/' + 'p' * 200, 60, report=True)
 print(omitted)")
 assert "a shortened excerpt reports the lines it left out" "3" "$r"
+# A record that cannot replace the file leaves no staging copy behind.
+rm -rf "$EV" "$EV.lock"; mkdir -p "$EV"; : > "$EV/keep"
+(cd "$T/app" && start >/dev/null); (cd "$T/app" && start >/dev/null)
+assert "a failed replace leaves no staging file" "0" "$(ls "$GD/compendium" | grep -c '\.tmp$')"
 rm -rf "$EV" "$EV.lock"; clean
 
 echo "--- built-in signals declares an id ---"
