@@ -173,6 +173,71 @@ assert "a local step without an id is not shown" "0" "$(printf '%s' "$ctx" | gre
 assert_contains "and named" "ext:blk: session-context step 2 has no id; not shown" "$msg"
 manifest '[{"id": "one", "run": "p.py one"}, {"id": "quiet", "run": "p.py quiet"}]'
 
+echo "--- review: a staged manifest that cannot load is refused ---"
+printf '%s\n' '{"api": 2, "name": "blk", "phases": {"session-context": [{"run": "p.py one"}]}}' > "$LW/.wiki/ext/blk/ext.json"
+git -C "$LW" add .wiki/ext/blk/ext.json
+manifest '[{"id": "one", "run": "p.py one"}, {"id": "quiet", "run": "p.py quiet"}]'
+out=$(probe); rc=$?
+assert "a staged manifest on an unsupported api is refused though the disk copy is valid" "1" "$rc"
+assert_contains "named under CONTEXT-BLOCKS" "CONTEXT-BLOCKS EXT-API blk" "$out"
+clean
+printf '{"api": 1, "name": "blk", "phases": {"session-context": {"id": "one", "run": "p.py one"}}}\n' > "$LW/.wiki/ext/blk/ext.json"
+git -C "$LW" add .wiki/ext/blk/ext.json
+manifest '[{"id": "one", "run": "p.py one"}, {"id": "quiet", "run": "p.py quiet"}]'
+out=$(probe); rc=$?
+assert "a session-context phase that is not a list is refused" "1" "$rc"
+assert_contains "naming it" "CONTEXT-BLOCKS ext:blk: session-context must be a list of steps" "$out"
+clean
+
+echo "--- review: strict session start checks declarations before running a step ---"
+manifest '[{"id": "bad", "run": "p.py '"'"'x"}, {"id": "q2", "run": "p.py quiet"}, {"id": "one", "run": "p.py one"}]'
+out=$(start); ctx=$(printf '%s' "$out" | field ctx); msg=$(printf '%s' "$out" | field sys)
+assert_contains "an allocated step still shows after a broken unallocated one" "PROVIDER-one" "$ctx"
+assert_contains "the broken unallocated step is named" "ext:blk:bad has no ceiling in context_blocks; not shown" "$msg"
+assert_contains "a quiet unallocated step is named" "ext:blk:q2 has no ceiling in context_blocks; not shown" "$msg"
+assert "and was not run" "no" "$([ -e "$MARK/quiet" ] && echo yes || echo no)"
+manifest '[{"id": "one", "run": "p.py one"}, {"id": "quiet", "run": "p.py quiet"}]'; rm -f "$MARK"/*
+
+echo "--- review: a failed inventory fails closed ---"
+mkdir -p "$T/shim"; REALGIT=$(command -v git)
+printf '#!/usr/bin/env bash\nfor a in "$@"; do case "$a" in *status.d*) exit 128;; esac; done\nexec "%s" "$@"\n' "$REALGIT" > "$T/shim/git"
+chmod +x "$T/shim/git"
+out=$(cd "$LW" && PATH="$(pathdir "$T/shim"):$PATH" WIKI_CHECK_INDEX=1 bash "$LW/hooks/lint.sh" "$LW" 2>&1); rc=$?
+assert "git failing to list the drop-ins fails closed" "2" "$rc"
+assert_contains "and says so" "context_blocks check could not run" "$out"
+
+echo "--- review: a config absent from the commit does not opt it in ---"
+setcfg '"context_blocks": null'
+printf 'probe x\n' >> "$LW/KNOWLEDGE.md"; git -C "$LW" add KNOWLEDGE.md; git -C "$LW" rm -q --cached wiki.config.json
+out=$(cd "$LW" && WIKI_CHECK_INDEX=1 bash "$LW/hooks/lint.sh" "$LW" 2>&1)
+assert "the untracked config's context_blocks is not judged" "0" "$(printf '%s' "$out" | grep -c 'CONTEXT-BLOCKS')"
+git -C "$LW" add wiki.config.json; clean
+
+echo "--- review: the gate and session start list the same drop-ins ---"
+printf '#!/usr/bin/env bash\necho DOT\n' > "$LW/status.d/.local.sh"
+git -C "$LW" add -f status.d/.local.sh
+out=$(probe); rc=$?
+assert "a dot drop-in, which session start never runs, needs no ceiling" "0" "$rc"
+printf '#!/usr/bin/env bash\necho NEW\n' > "$LW/status.d/new.sh"
+git -C "$LW" add -N status.d/new.sh
+setcfg '"context_blocks": {"ext:blk:one": 2000, "ext:blk:quiet": 100, "status.d/10-a.sh": 1000, "status.d/new.sh": 100}'
+out=$(probe); rc=$?
+assert "an intent-to-add drop-in is not in the commit, so its ceiling names no provider" "1" "$rc"
+assert_contains "naming it" "CONTEXT-BLOCKS status.d/new.sh names no provider" "$out"
+git -C "$LW" rm -q --cached status.d/new.sh; rm -f "$LW/status.d/new.sh"; clean
+
+echo "--- review: a malformed built-in override fails as before without opt-in ---"
+setcfg '"signals": {"dir": "signals"}'
+python3 - "$LW/wiki.config.json" <<'PY'
+import json, sys
+p = sys.argv[1]; c = json.load(open(p)); c["extensions"] = []
+json.dump(c, open(p, "w"), indent=2)
+PY
+mkdir -p "$LW/.wiki/ext/signals"; echo '[]' > "$LW/.wiki/ext/signals/ext.json"
+bash "$LW/hooks/lint.sh" "$LW" >/dev/null 2>&1; rc=$?
+assert "a resident signals manifest that is not an object still fails lint closed" "2" "$rc"
+rm -rf "$LW/.wiki/ext/signals"; clean
+
 echo "--- built-in signals declares an id ---"
 python3 - "$H/ext/signals/ext.json" <<'PY'
 import json, sys

@@ -1256,15 +1256,21 @@ def context_providers(kb, cfg, staged=False):
     import ext  # noqa: PLC0415  (ext imports this module)
     ids, probs = {}, []
     for name, d, man, prob in ext.discover(kb, cfg, staged=staged):
-        if prob or not man:
-            continue            # reported by the extension check itself (EXT-*)
         mpath = os.path.join(d, "ext.json")
         where = os.path.relpath(mpath, kb).replace(os.sep, "/") \
             if os.path.abspath(mpath).startswith(os.path.abspath(kb) + os.sep) else mpath
+        if prob or not man:
+            # The extension check reads the working tree; the commit is judged by its own copy.
+            if staged and prob:
+                probs.append((prob, where))
+            continue
         phases = man.get("phases") if isinstance(man.get("phases"), dict) else {}
         steps = phases.get("session-context") or []
+        if not isinstance(steps, list):
+            probs.append((f"ext:{name}: session-context must be a list of steps", where))
+            continue
         seen = {}
-        for i, step in enumerate(steps if isinstance(steps, list) else [], 1):
+        for i, step in enumerate(steps, 1):
             pid, why = step_provider(name, i, step.get("id") if isinstance(step, dict) else None)
             if why:
                 probs.append((why, where))
@@ -1274,17 +1280,34 @@ def context_providers(kb, cfg, staged=False):
             else:
                 seen[pid] = i
                 ids[pid] = where
-    r = subprocess.run(["git", "-c", "core.quotePath=false", "ls-files", "--", "status.d/*.sh"],
-                       cwd=kb, capture_output=True, text=True, encoding="utf-8", errors="replace")
-    for rel in r.stdout.splitlines():
-        if rel.count("/") == 1:     # session start runs status.d/*.sh, not subfolders
+    # The drop-ins the commit records: the tree the index would commit (an intent-to-add
+    # entry is not in it), named by the rule session start uses.
+    tree = subprocess.run(["git", "write-tree"], cwd=kb, capture_output=True, text=True)
+    if tree.returncode != 0:
+        raise RuntimeError(f"git write-tree failed: {tree.stderr.strip()}")
+    r = subprocess.run(["git", "ls-tree", "-z", "--name-only", tree.stdout.strip(), "--",
+                        "status.d/"], cwd=kb, capture_output=True)
+    if r.returncode != 0:
+        raise RuntimeError(f"git ls-tree status.d failed: {r.stderr.decode('utf-8', 'replace').strip()}")
+    for rel in r.stdout.decode("utf-8", "replace").split("\0"):
+        if rel.startswith("status.d/") and dropin_name_ok(rel[len("status.d/"):]):
             ids[rel] = rel
     return ids, probs
+
+
+def dropin_name_ok(name):
+    """A status.d entry session start runs in a wiki with context_blocks: a file name, not
+    hidden, ending in .sh (case-sensitive on every platform)."""
+    return bool(name) and "/" not in name and not name.startswith(".") and name.endswith(".sh")
 
 
 def context_block_problems(kb):
     """The commit gate's findings for context_blocks, one line each ([] when the wiki has not
     opted in). Judges the snapshot load_config reads (staged at the gate)."""
+    if os.environ.get("WIKI_CHECK_INDEX") == "1" and subprocess.run(
+            ["git", "cat-file", "-e", ":wiki.config.json"], cwd=kb,
+            capture_output=True).returncode != 0:
+        return []               # the commit records no config, so nothing opted in
     if not config_sets(kb, "context_blocks"):
         return []
     cfg = load_config(kb)

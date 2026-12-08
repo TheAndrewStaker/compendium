@@ -191,11 +191,11 @@ def main():
         warns.append("context_blocks in wiki.config.json is not a map of provider ID to "
                       "ceiling; ignored")
 
-    def unallocated(pid, why=None):
-        why = why or (None if pid in alloc else f"{pid} has no ceiling in context_blocks")
-        if why:
-            warns.append(f"{why}; not shown")
-        return bool(why)
+    def unallocated(pid):
+        if pid in alloc:
+            return False
+        warns.append(f"{pid} has no ceiling in context_blocks; not shown")
+        return True
 
     # 1a2. The agent contract: a wiki older than it, or one whose AGENTS.md lacks rules the
     # current template carries, never receives contract changes on its own (the file is the
@@ -296,18 +296,8 @@ def main():
         if isinstance(res, dict):
             steps = [st for st in res.get("steps") or []
                      if isinstance(st, dict) and st.get("context")]
-            if alloc is not None:
-                kept, seen = [], set()
-                for st in steps:
-                    pid, why = wikilib.step_provider(st.get("ext", "?"), st.get("step", "?"),
-                                                     st.get("id"))
-                    if not why and pid in seen:
-                        why = f"{pid}: two session-context steps share this id"
-                    if not unallocated(pid, why):
-                        seen.add(pid)
-                        kept.append(st)
-                steps = kept
-            elif not steps and res.get("context"):
+            # With context_blocks set, ext.py already ran only steps with a ceiling.
+            if alloc is None and not steps and res.get("context"):
                 steps = [{"name": "extension context",
                           "command": f"python3 {HERE}/ext.py run session-context {KB}",
                           "context": str(res["context"])}]
@@ -394,7 +384,8 @@ def main():
     for n, s in enumerate(sorted(glob.glob(os.path.join(KB, "status.d", "*.sh")))):
         if not os.path.isfile(s):
             continue
-        if alloc is not None and unallocated("status.d/" + os.path.basename(s)):
+        if alloc is not None and (not wikilib.dropin_name_ok(os.path.basename(s))
+                                  or unallocated("status.d/" + os.path.basename(s))):
             continue
         # The wrapper's own bash (WIKI_BASH): a bare "bash" on Windows can resolve to WSL's
         # System32\bash.exe, which cannot run a Git Bash script.

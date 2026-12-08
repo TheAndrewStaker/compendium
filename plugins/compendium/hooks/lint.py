@@ -355,7 +355,12 @@ def main(argv):
     if ignored:
         print("\n".join(f"  IGNORED-PAGE {p}" for p in ignored))
         fail("wiki pages in content_dirs are gitignored, so they are never committed or linted")
-    blocks = wikilib.context_block_problems(kb)
+    try:
+        blocks = wikilib.context_block_problems(kb)
+    except Exception as e:  # noqa: BLE001  (fail closed, never pass blind)
+        blocks = []
+        print(f"  CONTEXT-BLOCKS check could not run ({type(e).__name__}: {e})")
+        fail("the context_blocks check could not run; failing closed", 2)
     if blocks:
         print("\n".join(f"  CONTEXT-BLOCKS {p}" for p in blocks))
         fail("context_blocks in wiki.config.json does not give every session-context provider "

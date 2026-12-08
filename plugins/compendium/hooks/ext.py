@@ -150,7 +150,7 @@ def discover(kb, cfg, staged=False):
             else:
                 with open(os.path.join(d, "ext.json"), encoding="utf-8") as fh:
                     man = json.load(fh)
-            if not isinstance(man, dict):
+            if staged and not isinstance(man, dict):
                 raise ValueError("not a JSON object")
         except (OSError, ValueError) as e:
             if name in listed:
@@ -216,6 +216,7 @@ def run_phase(phase, kb, repo=""):
     exts = discover(kb, cfg)
     if not exts:
         return 0
+    alloc = wikilib.context_blocks(cfg)
     payload = sys.stdin.read() if phase in JSON_PHASES and not sys.stdin.isatty() else ""
     agg, rc, step_out = {"context": [], "warn": [], "block": []}, 0, []
     import time
@@ -237,8 +238,21 @@ def run_phase(phase, kb, repo=""):
         if prob:
             problem(prob)
             continue
-        env, summaries = env_for(kb, name, d, repo), []
+        env, summaries, seen = env_for(kb, name, d, repo), [], set()
         for i, step in enumerate(steps):
+            if phase == "session-context" and alloc is not None:
+                # A wiki with context_blocks runs only declared steps that have a ceiling,
+                # judged before the step is parsed or started.
+                pid, why = wikilib.step_provider(
+                    name, i + 1, step.get("id") if isinstance(step, dict) else None)
+                if not why and pid in seen:
+                    why = f"{pid}: two session-context steps share this id"
+                if not why and pid not in alloc:
+                    why = f"{pid} has no ceiling in context_blocks"
+                if why:
+                    problem(f"{why}; not shown")
+                    continue
+                seen.add(pid)
             cmd, err = command(step, d, kb, cfg)
             if err:
                 problem(f"EXT-MISSING {name}: {phase} step {i + 1}: {err}; {off_hint(name, man)}")
