@@ -88,6 +88,10 @@ assert_contains "a nav-only link may land on a page outside the scope" "even whe
 assert_contains "a nav-only page holds only once its link is applied (not proposed, not struck)" "holds only once that link is applied" "$R"
 assert_contains "Phase B keeps a dated record's claim too" "on a dated record, keep the claim" "$R"
 assert_contains "an answer does not overwrite a dated record's statement" "a dated record keeps its statement and gets the pointer" "$R"
+assert_contains "a fact about files on this machine is checked, not asked" "is checked, not asked" "$R"
+assert_contains "each lane is committed before the next is written" "writing the next lane's: another session's Stop hook" "$R"
+assert_contains "a lane taken by another session's auto-save is reported, not hidden" "the hook took the edits, or some of them" "$R"
+assert_contains "a local check is cited by absolute path (the check reads ../x as a wiki path)" "cited by absolute path" "$R"
 assert_contains "a nav-only link is routed like any link" "the finding is routed by the lane rules like any link" "$R"
 
 finish

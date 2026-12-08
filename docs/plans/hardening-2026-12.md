@@ -529,6 +529,15 @@ W4. **Dogfood reflect on the work wiki (owner's ask, 2026-12-04).** The home log
     page outside the scope, routed like any link, and the nav-only page holds only once it is
     applied. Eval case 2 added to `evals/reflect-lanes.example.md`. Codex reviewed (three rounds,
     8 findings, all fixed). Minor, not fixed: `reflect-scope.py --help` is read as the wiki root.
+    **Pass 2 applied, same day:** the owner said go, answered both questions and ticked both
+    proposals; 0 reverted. Two misses. (a) One question asked whether a folder on this machine
+    still existed: the owner asked why he was asked when the agent could check. A fact about files
+    or settings outside the wiki that a read can settle is now checked, not asked (cited by
+    absolute path: the evidence check reads `../x` as a wiki path). (b) Another session's Stop hook
+    auto-saved the tree mid-apply, so the applied lane and the answers landed mixed in three
+    commits and are not separately revertable. The skill now commits each lane before writing the
+    next, and stops and names the commits when a hook took any of them. A shared lock between
+    `wiki-commit` and the auto-save hook would guarantee the split; not built (design change).
 W5. **done** (2026-12-05; c0b1a2a) A pointer page failed a wiki that declares `types` and budgets dead ends
     at 0; engine-written types are now always known and a pointer is never a dead end. A vault
     note cannot be a pointer (`--url` is http(s) only); the vault was not written. Was: Guidebook and Obsidian vault: `wiki pointer` one guidebook page and one vault note; confirm the

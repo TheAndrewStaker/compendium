@@ -55,7 +55,9 @@ pages that disagree, where no artifact read this pass settles which is right.
 **Lane: the first rule that matches wins.**
 1. **ask** — the claim is about present-tense state outside any file (test: could it be false tomorrow
    with no file changing? cabling, what is in use or installed, a device's role, plans, preferences), or
-   the only evidence for a fact edit is a wiki page or a local-machine observation.
+   the only evidence for a fact edit is a wiki page. A fact about files or settings on this machine,
+   outside the wiki, that a read or a command can settle this pass (a folder still exists, a setting's value)
+   is checked, not asked: the file or setting read is its evidence, cited by absolute path.
    **A wiki page is never the evidence for a fact edit**: it may itself be a stale snapshot. One
    question per fact, not per page. Two wiki pages that disagree about a plan or the owner's state
    (one page plans a step another says was dropped) are one such fact:
@@ -152,6 +154,12 @@ When the user says go (applied lane), answers questions, or ticks proposals:
    `wiki-commit`, and report its id and the undo: `git revert <id>`, or `git checkout <id>^ -- <page>`
    for one page. Then the answers and ticked proposals in a second commit ("Apply confirmed reflection
    edits YYYY-MM-DD"). The skill commits; do not rely on a Stop hook (Codex has none).
+   Note HEAD before writing a lane and commit the lane as soon as its edits are written, before
+   writing the next lane's: another session's Stop hook may commit whatever is in the tree. If
+   `git log <noted HEAD>..HEAD` then shows any commit besides yours, or `wiki-commit` reports nothing
+   to commit, the hook took the edits, or some of them: name those commits, say the lane is no
+   longer separately revertable, and stop before writing the next lane until the owner says how to
+   go on.
 3. For each edit: edit the target page. `stale-superseded` → on a dated record, keep the claim and add
    a dated note after it (A2, rule 2); elsewhere follow the supersede convention (replace the claim;
    if the old version matters, move it to `archive/` with a status token + a relative-md pointer to the
