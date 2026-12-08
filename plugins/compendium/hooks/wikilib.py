@@ -1264,7 +1264,10 @@ def context_providers(kb, cfg, staged=False):
             if staged and prob:
                 probs.append((prob, where))
             continue
-        phases = man.get("phases") if isinstance(man.get("phases"), dict) else {}
+        phases = man.get("phases", {})
+        if not isinstance(phases, dict):
+            probs.append((f"ext:{name}: phases must be an object", where))
+            continue
         steps = phases.get("session-context") or []
         if not isinstance(steps, list):
             probs.append((f"ext:{name}: session-context must be a list of steps", where))
@@ -1285,12 +1288,14 @@ def context_providers(kb, cfg, staged=False):
     tree = subprocess.run(["git", "write-tree"], cwd=kb, capture_output=True, text=True)
     if tree.returncode != 0:
         raise RuntimeError(f"git write-tree failed: {tree.stderr.strip()}")
-    r = subprocess.run(["git", "ls-tree", "-z", "--name-only", tree.stdout.strip(), "--",
-                        "status.d/"], cwd=kb, capture_output=True)
+    r = subprocess.run(["git", "ls-tree", "-z", tree.stdout.strip(), "--", "status.d/"],
+                       cwd=kb, capture_output=True)
     if r.returncode != 0:
         raise RuntimeError(f"git ls-tree status.d failed: {r.stderr.decode('utf-8', 'replace').strip()}")
-    for rel in r.stdout.decode("utf-8", "replace").split("\0"):
-        if rel.startswith("status.d/") and dropin_name_ok(rel[len("status.d/"):]):
+    for entry in r.stdout.decode("utf-8", "replace").split("\0"):
+        meta, _, rel = entry.partition("\t")
+        if meta.split(" ")[1:2] == ["blob"] and rel.startswith("status.d/") \
+                and dropin_name_ok(rel[len("status.d/"):]):
             ids[rel] = rel
     return ids, probs
 
@@ -1304,10 +1309,16 @@ def dropin_name_ok(name):
 def context_block_problems(kb):
     """The commit gate's findings for context_blocks, one line each ([] when the wiki has not
     opted in). Judges the snapshot load_config reads (staged at the gate)."""
-    if os.environ.get("WIKI_CHECK_INDEX") == "1" and subprocess.run(
-            ["git", "cat-file", "-e", ":wiki.config.json"], cwd=kb,
-            capture_output=True).returncode != 0:
-        return []               # the commit records no config, so nothing opted in
+    if os.environ.get("WIKI_CHECK_INDEX") == "1":
+        r = subprocess.run(["git", "ls-files", "-z", "--", "wiki.config.json"], cwd=kb,
+                           capture_output=True)
+        if r.returncode != 0:
+            raise RuntimeError("git ls-files wiki.config.json failed")
+        if not r.stdout:
+            return []           # the commit records no config, so nothing opted in
+        if subprocess.run(["git", "cat-file", "-e", ":wiki.config.json"], cwd=kb,
+                          capture_output=True).returncode != 0:
+            raise RuntimeError("the staged wiki.config.json cannot be read")
     if not config_sets(kb, "context_blocks"):
         return []
     cfg = load_config(kb)

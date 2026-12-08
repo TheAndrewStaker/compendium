@@ -189,6 +189,36 @@ assert "a session-context phase that is not a list is refused" "1" "$rc"
 assert_contains "naming it" "CONTEXT-BLOCKS ext:blk: session-context must be a list of steps" "$out"
 clean
 
+printf '{"api": 1, "name": "blk", "phases": null}\n' > "$LW/.wiki/ext/blk/ext.json"
+git -C "$LW" add .wiki/ext/blk/ext.json
+manifest '[{"id": "one", "run": "p.py one"}, {"id": "quiet", "run": "p.py quiet"}]'
+out=$(probe); rc=$?
+assert "a staged manifest whose phases is not an object is refused" "1" "$rc"
+assert_contains "naming it" "CONTEXT-BLOCKS ext:blk: phases must be an object" "$out"
+clean
+setcfg '"signals": {"dir": "signals"}, "context_blocks": {"ext:blk:one": 2000, "ext:blk:quiet": 100, "status.d/10-a.sh": 1000}'
+mkdir -p "$LW/.wiki/ext/signals"; echo '[]' > "$LW/.wiki/ext/signals/ext.json"
+git -C "$LW" add .wiki/ext/signals/ext.json
+out=$(probe); rc=$?
+assert "a staged built-in override that is not an object is refused" "1" "$rc"
+assert_contains "naming it" "CONTEXT-BLOCKS EXT-MISSING signals" "$out"
+git -C "$LW" rm -q --cached .wiki/ext/signals/ext.json; rm -rf "$LW/.wiki/ext/signals"; clean
+
+echo "--- review: a staged config that cannot be read fails closed ---"
+setcfg '"context_blocks": {}'
+git -C "$LW" add wiki.config.json
+git -C "$LW" update-index --cacheinfo "100644,$(printf '%040d' 1),wiki.config.json"
+out=$(cd "$LW" && WIKI_CHECK_INDEX=1 bash "$LW/hooks/lint.sh" "$LW" 2>&1); rc=$?
+assert "a config entry whose blob is missing fails closed" "2" "$rc"
+assert_contains "and says so" "context_blocks check could not run" "$out"
+git -C "$LW" add wiki.config.json; clean
+
+echo "--- review: a directory named like a drop-in needs no ceiling ---"
+mkdir -p "$LW/status.d/folder.sh"; echo x > "$LW/status.d/folder.sh/nested.txt"
+git -C "$LW" add status.d/folder.sh/nested.txt
+out=$(probe); rc=$?
+assert "status.d/folder.sh/ is not a provider" "0" "$rc"
+
 echo "--- review: strict session start checks declarations before running a step ---"
 manifest '[{"id": "bad", "run": "p.py '"'"'x"}, {"id": "q2", "run": "p.py quiet"}, {"id": "one", "run": "p.py one"}]'
 out=$(start); ctx=$(printf '%s' "$out" | field ctx); msg=$(printf '%s' "$out" | field sys)
@@ -199,9 +229,16 @@ assert "and was not run" "no" "$([ -e "$MARK/quiet" ] && echo yes || echo no)"
 manifest '[{"id": "one", "run": "p.py one"}, {"id": "quiet", "run": "p.py quiet"}]'; rm -f "$MARK"/*
 
 echo "--- review: a failed inventory fails closed ---"
-mkdir -p "$T/shim"; REALGIT=$(command -v git)
-printf '#!/usr/bin/env bash\nfor a in "$@"; do case "$a" in *status.d*) exit 128;; esac; done\nexec "%s" "$@"\n' "$REALGIT" > "$T/shim/git"
-chmod +x "$T/shim/git"
+mkdir -p "$T/shim"; REALGIT=$(python3 -c 'import shutil; print(shutil.which("git"))')
+# A Python forwarder (exe_stub makes it launchable by native Windows Python too).
+cat > "$T/shim/git" <<EOF
+#!$(python3 -c 'import sys; print(sys.executable)')
+import subprocess, sys
+if any("status.d" in a for a in sys.argv[1:]):
+    sys.exit(128)
+sys.exit(subprocess.call([r"$REALGIT"] + sys.argv[1:]))
+EOF
+exe_stub "$T/shim/git"
 out=$(cd "$LW" && PATH="$(pathdir "$T/shim"):$PATH" WIKI_CHECK_INDEX=1 bash "$LW/hooks/lint.sh" "$LW" 2>&1); rc=$?
 assert "git failing to list the drop-ins fails closed" "2" "$rc"
 assert_contains "and says so" "context_blocks check could not run" "$out"

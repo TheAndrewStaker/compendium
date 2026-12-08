@@ -153,7 +153,10 @@ def discover(kb, cfg, staged=False):
             if staged and not isinstance(man, dict):
                 raise ValueError("not a JSON object")
         except (OSError, ValueError) as e:
-            if name in listed:
+            if staged and text is not None and name not in listed:
+                out.append((name, d, None, f"EXT-MISSING {name}: its resident ext.json in the "
+                            f"commit is unreadable ({e}); fix it, or remove it"))
+            elif name in listed:
                 out.append((name, d, None, f"EXT-MISSING {name}: listed in wiki.config.json "
                             f"\"extensions\" but its ext.json is missing or unreadable ({e}); "
                             f"reinstall it, or {off_hint(name)}"))
