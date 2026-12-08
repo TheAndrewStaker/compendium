@@ -1165,6 +1165,11 @@ def fit_context(blocks, cap):
                "state": "kept"} for b in blocks]
     total = sum(r["chars"] for r in report)
     res = {"total": total, "cap": cap, "blocks": report, "dropped": [], "cut": []}
+    if cap <= 0:                   # no room at all: a slice end below zero counts from the end
+        for r in report:
+            r["state"] = "dropped"
+            res["dropped"].append(r["name"])
+        return "", res
     if total <= cap:
         return "".join(b["text"] for b in blocks), res
     order = sorted(range(len(blocks)), key=lambda i: (blocks[i].get("prio", 0), i))
@@ -1390,6 +1395,21 @@ def hold_to_ceiling(text, ceiling, cmd):
     if len(pointer(0)) <= ceiling:
         return pointer(0), "cut"
     return "", "over"
+
+
+def recovery_index(pids, template, room):
+    """One line naming blocks that left the context and how to see each (`template` with ID
+    standing for the provider ID), held to `room` chars by naming fewer and counting the rest;
+    "" when nothing fits. `template` may be a list, tried in order (the full command first,
+    then shorter forms)."""
+    for tpl in (template if isinstance(template, list) else [template]):
+        for k in range(len(pids), 0, -1):
+            names = ", ".join(pids[:k]) + (f" (+{len(pids) - k} more)" if k < len(pids) else "")
+            line = (f"{len(pids)} block(s) over their ceilings, not shown: {names}; "
+                    f"see one with: {tpl}")
+            if len(line) <= room:
+                return line
+    return ""
 
 
 def failure_excerpt(head, log, path, room):

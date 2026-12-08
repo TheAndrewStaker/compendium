@@ -457,21 +457,22 @@ def recover():
         r = subprocess.run([BASH, path], env={**os.environ, "WIKI_ROOT": KB},
                            capture_output=True, text=True, encoding="utf-8", errors="replace")
         rc, text, err = (0, r.stdout, None) if r.returncode == 0 else \
-            (2, "", f"{BLOCK} exited {r.returncode}: {r.stderr.strip()}")
+            (2, r.stdout, f"{BLOCK} exited {r.returncode}: {r.stderr.strip()}")
+    # Session start shows a provider's output whatever its exit status, so the pointer returns
+    # it too; a failure is reported beside it.
     if err:
         print(err, file=sys.stderr)
-        return rc
-    print(text.rstrip("\n"))
-    return 0
+    if text.strip():
+        print(text.rstrip("\n"))
+        return 0
+    return rc
 
 
-def hold_blocks(alloc, cap):
+def hold_blocks(alloc):
     """With context_blocks set: each provider's block is held to its ceiling (cut at a line,
-    with a pointer to its whole output charged against the ceiling); core's failure excerpt is
-    shortened to the core reserve (it points to its log); and when core still runs past the
-    reserve (long paths), providers are cut further from the lowest priority up, never dropped.
-    Returns the pointer lines for blocks that left the context."""
-    required = []
+    with a pointer to its whole output charged against the ceiling), and core's failure excerpt
+    is shortened to the core reserve (it points to its log). Returns the IDs of blocks whose
+    pointer did not fit their ceiling, so they left the context."""
     for b in blocks:
         pid = b.get("pid")
         if pid:
@@ -483,18 +484,26 @@ def hold_blocks(alloc, cap):
         failure["text"] = wikilib.failure_excerpt(
             failure["text"].split(":\n", 1)[0] + ":\n", failure["failure"],
             f"{KB}/.auto-commit-failed", wikilib.CONTEXT_CORE_RESERVE - others)
+    return [b["pid"] for b in blocks if b.get("held") == "over"]
+
+
+def shrink_providers(budget):
+    """When core runs past its reserve (long paths) or a single-channel harness needs room,
+    cut providers further from the lowest priority up, each keeping its pointer, never
+    dropping one whole while its pointer still fits."""
     for b in sorted((b for b in blocks if b.get("pid")), key=lambda b: -b["prio"]):
-        excess = sum(len(x["text"]) for x in blocks) - cap
+        excess = sum(len(x["text"]) for x in blocks) - budget
         if excess <= 0:
             break
         if b["text"]:
             b["text"], b["held"] = wikilib.hold_to_ceiling(
                 b["raw"], max(0, len(b["text"]) - excess), b["cmd"])
-    for b in blocks:
-        if b.get("held") == "over":
-            required.append(f"{b['pid']} is over its ceiling of {b['ceiling']} chars; "
-                            f"the whole block: {b['cmd']}")
-    return required
+
+
+def required_lines(pids):
+    by = {b.get("pid"): b for b in blocks}
+    return [f"{p} is over its ceiling of {by[p]['ceiling']} chars; the whole block: {by[p]['cmd']}"
+            for p in pids]
 
 
 def entry():
@@ -508,18 +517,29 @@ def entry():
     cfg = wikilib.load_config(KB)
     cap, cap_warn = wikilib.context_cap(cfg)
     alloc = wikilib.context_ceilings(cfg)[0]
-    required = []
+    # Antigravity has one channel: its adapter joins context and warnings with a blank line.
+    # A pointer to a block that left the context must reach it whole, so on that harness the
+    # context makes room for it first (a compact index when the full commands are long).
+    single = harness.ACTIVE == "antigravity"
+    required, req_text, need = [], "", 0
     if alloc is not None:
         try:
-            required = hold_blocks(alloc, cap)
+            over_ids = hold_blocks(alloc)
+            required = required_lines(over_ids)
+            if single and required:
+                req_text = "wiki: " + " | ".join(required)
+                if len(req_text) > cap // 3:
+                    req_text = "wiki: " + wikilib.recovery_index(
+                        over_ids, [recover_cmd("ID"),
+                                   f"session-status.py --block ID --repo {shlex.quote(REPO or '')}"
+                                   f" -- {shlex.quote(os.path.abspath(KB))}",
+                                   "session-status.py --block ID"], cap // 3 - 6)
+                need = len(req_text) + 2
+            shrink_providers(cap - need)
         except Exception as e:  # noqa: BLE001  (the whole-block fitter below still holds the cap)
             warns.append(f"session-status could not hold blocks to their ceilings "
                          f"({type(e).__name__}: {e})")
-    # Antigravity has one channel: its adapter joins context and warnings with a blank line.
-    # A pointer to a block that left the context must reach it, so the context makes room.
-    single = harness.ACTIVE == "antigravity"
-    need = len("wiki: " + " | ".join(required)) + 2 if single and required else 0
-    ctx, fit = wikilib.fit_context(blocks, cap - need)
+    ctx, fit = wikilib.fit_context(blocks, max(0, cap - need))
     over = wikilib.budget_warning("session context", fit)
     held = [b for b in blocks if b.get("held") in ("cut", "over")]
     if MEASURE:
@@ -534,12 +554,22 @@ def entry():
         if cap_warn:
             print(f"warning: {cap_warn}")
         return 1 if over or held else 0
-    warns[:0] = required + [w for w in (over, cap_warn) if w]
+    warns[:0] = [w for w in (over, cap_warn) if w]
     result = {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": ctx}}
-    room = cap - len(ctx) - 2 if single else cap
-    if warns and room > 0:
-        msg = wikilib.cap_message("wiki: " + " | ".join(warns), room)
-        result["systemMessage"] = msg[:room]
+    if single:
+        # The required pointers whole, then whatever optional warnings fit after them.
+        room = cap - len(ctx) - 2
+        msg = req_text if req_text and len(req_text) <= room else ""
+        rest = room - len(msg) - (3 if msg else 0)
+        if warns and rest > 20:
+            opt = wikilib.cap_message(("" if msg else "wiki: ") + " | ".join(warns), rest)[:rest]
+            msg = f"{msg} | {opt}" if msg else opt
+        if msg:
+            result["systemMessage"] = msg
+    else:
+        warns[:0] = required
+        if warns:
+            result["systemMessage"] = wikilib.cap_message("wiki: " + " | ".join(warns), cap)
     try:
         print(json.dumps(result, ensure_ascii=False, indent=2))
     except UnicodeEncodeError:      # e.g. a lone surrogate in a payload path: escape, never drop

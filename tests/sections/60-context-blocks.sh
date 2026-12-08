@@ -454,8 +454,45 @@ out=$(printf '{"hookEventName":"SessionStart","conversationId":"c1"}' | CODEX_TH
 inj=$(printf '%s' "$out" | python3 -c 'import json,sys; print(json.load(sys.stdin)["injectSteps"][0]["systemMessage"]["systemMessage"], end="")')
 assert "within the cap" "yes" "$([ "${#inj}" -le 9000 ] && echo yes || echo no)"
 assert_contains "the pointer for the block that did not fit survives" "ext:blk:two is over its ceiling of 30 chars; the whole block: " "$inj"
+echo "FAIL line 1" > "$LW/.auto-commit-failed"
+out=$(printf '{"hookEventName":"SessionStart","conversationId":"c1"}' | CODEX_THREAD_ID= BIG_one=20000 BIG_two=1000 \
+  CLAUDE_PLUGIN_ROOT="$CORE" WIKI_ROOT="$LW" bash "$H/session-status.sh" 2>/dev/null)
+inj=$(printf '%s' "$out" | python3 -c 'import json,sys; print(json.load(sys.stdin)["injectSteps"][0]["systemMessage"]["systemMessage"], end="")')
+rm -f "$LW/.auto-commit-failed"
+assert "with a failure log too: within the cap" "yes" "$([ "${#inj}" -le 9000 ] && echo yes || echo no)"
+assert_contains "the large provider is cut, not dropped" "PROVIDER-one" "$inj"
+cmd=$(printf '%s' "$inj" | python3 -c 'import re,sys; m = re.search(r"ext:blk:two is over its ceiling of 30 chars; the whole block: (.*?)(?: \| |$)", sys.stdin.read(), re.S); print(m.group(1) if m else "")')
+full=$(cd "$T" && eval "BIG_two=1000 $cmd" 2>/dev/null)
+assert_contains "the required pointer is whole: it runs and recovers the block" "two-0012" "$full"
+for i in 1 2 3 4 5 6 7 8; do printf '#!/usr/bin/env bash\necho TINY-%s-with-some-text\n' "$i" > "$LW/status.d/4$i-tiny-provider-with-a-long-file-name.sh"; done
+setcfg '"context_max_chars": 1568, "context_blocks": {"ext:blk:one": 20, "ext:blk:quiet": 20, "ext:blk:two": 20, "status.d/10-a.sh": 1, "status.d/41-tiny-provider-with-a-long-file-name.sh": 1, "status.d/42-tiny-provider-with-a-long-file-name.sh": 1, "status.d/43-tiny-provider-with-a-long-file-name.sh": 1, "status.d/44-tiny-provider-with-a-long-file-name.sh": 1, "status.d/45-tiny-provider-with-a-long-file-name.sh": 1, "status.d/46-tiny-provider-with-a-long-file-name.sh": 1, "status.d/47-tiny-provider-with-a-long-file-name.sh": 1, "status.d/48-tiny-provider-with-a-long-file-name.sh": 1}'
+out=$(printf '{"hookEventName":"SessionStart","conversationId":"c1"}' | CODEX_THREAD_ID= BIG_one=500 BIG_two=500 \
+  CLAUDE_PLUGIN_ROOT="$CORE" WIKI_ROOT="$LW" bash "$H/session-status.sh" 2>/dev/null)
+inj=$(printf '%s' "$out" | python3 -c 'import json,sys; print(json.load(sys.stdin)["injectSteps"][0]["systemMessage"]["systemMessage"], end="")')
+assert "many pointers that leave the context: still within a small cap" "yes" "$([ "${#inj}" -le 1568 ] && echo yes || echo no)"
+assert_contains "and they are still named" "ext:blk:two" "$inj"
+rm -f "$LW"/status.d/4?-tiny-provider-with-a-long-file-name.sh
 setcfg '"context_blocks": {"ext:blk:one": 2000, "ext:blk:quiet": 100, "ext:blk:two": 700, "status.d/10-a.sh": 1000}'
 clean
+
+echo "--- fit_context never returns more than a budget at or below zero ---"
+out=$(python3 -c "import sys; sys.path.insert(0, '$H'); import wikilib
+b = [{'name': 'root', 'text': 'r' * 50, 'prio': 0, 'how': 'h'}] + [{'name': 'b%d' % i, 'text': 'y' * 100, 'prio': 10 + i, 'how': 'p' * 300} for i in range(5)]
+print(max(len(wikilib.fit_context(b, c)[0]) for c in (-500, -5, 0)))")
+assert "a negative or zero budget yields nothing" "0" "$out"
+out=$(python3 -c "import sys; sys.path.insert(0, '$H'); import wikilib
+print(len(wikilib.recovery_index(['status.d/%02d-x.sh' % i for i in range(40)], 'cmd --block ID', 300)) <= 300)")
+assert "the compact recovery index fits its room" "True" "$out"
+
+echo "--- recovery returns what session start showed, even from a failing provider ---"
+printf '#!/usr/bin/env bash\necho FAILING-HEAD\nhead -c 1500 /dev/zero | tr "\\0" f; echo; echo FAILING-END; exit 7\n' > "$LW/status.d/30-fail.sh"
+setcfg '"context_blocks": {"ext:blk:one": 2000, "ext:blk:quiet": 100, "ext:blk:two": 700, "status.d/10-a.sh": 1000, "status.d/30-fail.sh": 800}'
+ctx=$(cd "$T" && start | field ctx)
+assert_contains "session start shows its head" "FAILING-HEAD" "$ctx"
+cmd=$(printf '%s\n' "$ctx" | sed -n 's/^(cut: [0-9]* more chars; the whole block: \(.*\))$/\1/p' | grep 30-fail | head -1)
+full=$(cd "$T" && eval "$cmd" 2>/dev/null)
+assert_contains "its pointer returns the rest" "FAILING-END" "$full"
+rm -f "$LW/status.d/30-fail.sh"; clean
 
 echo "--- built-in signals declares an id ---"
 python3 - "$H/ext/signals/ext.json" <<'PY'

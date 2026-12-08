@@ -344,10 +344,12 @@ def run_one(kb, ext_name, step_id, repo=""):
             return 2, "", f"ext:{ext_name}:{step_id}: {err}"
         code, out, errout, timed_out = run_step(cmd, kb, env_for(kb, name, d, repo), "",
                                                 LIMITS["check"])
+        # Session start keeps a step's stdout whatever its exit status; so does this.
+        text = parse_json_out(out).get("context", "")
         if timed_out or code != 0:
-            return 2, "", (f"ext:{ext_name}:{step_id} "
-                           + ("timed out" if timed_out else f"exited {code}: {errout.strip()}"))
-        return 0, parse_json_out(out).get("context", ""), None
+            return 2, text, (f"ext:{ext_name}:{step_id} "
+                             + ("timed out" if timed_out else f"exited {code}: {errout.strip()}"))
+        return 0, text, None
     return 1, "", f"no enabled extension {ext_name}"
 
 
