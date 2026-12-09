@@ -134,7 +134,8 @@ one file, `<wiki>/AGENTS.md` (scaffolded in Step 3). The user's harness instruct
 not hold their own copy. Write, for each harness the user said yes to, a block between the lines
 `<!-- llm-wiki:begin -->` and `<!-- llm-wiki:end -->`:
 
-- **Claude Code** reads `CLAUDE.md`, not `AGENTS.md`, and follows `@` imports. In
+- **Claude Code** reads a project's `AGENTS.md` only in sessions started in that directory or below, so the
+  user-level `CLAUDE.md` is what reaches sessions started in other directories; it follows `@` imports. In
   `$CLAUDE_CONFIG_DIR/CLAUDE.md` (else `~/.claude/CLAUDE.md`) the block is one line: `@<wiki>/AGENTS.md`, with each space in the path escaped as `\ ` (an unescaped
   space silently breaks the import).
 - **Codex** reads `AGENTS.md` and has no import. In `$CODEX_HOME/AGENTS.md` (else `~/.codex/AGENTS.md`) the

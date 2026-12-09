@@ -22,6 +22,12 @@ assert_contains "wiki-setup tells Codex users to export WIKI_ROOT" 'export WIKI_
 assert "the scaffold ships the AGENTS.md contract" "yes" "$([ -f "$CORE/templates/tree/AGENTS.md" ] && echo yes || echo no)"
 assert "the contract never sends agents to the retired STATE.md Inbox" "0" "$(grep -ci 'inbox' "$CORE/templates/tree/AGENTS.md")"
 assert_contains "the contract changes work state with wiki-fm" "wiki-fm" "$(cat "$CORE/templates/tree/AGENTS.md")"
+# Claude Code reads a project's AGENTS.md (checked 2026-12-09, 2.1.340); the user-level import is
+# what reaches sessions in other directories, so Step 6 must not say Claude ignores AGENTS.md.
+assert "wiki-setup does not say Claude Code skips AGENTS.md" "0" \
+  "$(grep -c 'reads `CLAUDE.md`, not `AGENTS.md`' "$CORE/skills/wiki-setup/SKILL.md")"
+assert_contains "wiki-setup says why the user-level import is still needed" 'sessions started in other directories' \
+  "$(cat "$CORE/skills/wiki-setup/SKILL.md")"
 assert_contains "wiki-setup escapes spaces in the import path" 'escaped as' "$(cat "$CORE/skills/wiki-setup/SKILL.md")"
 assert_contains "Claude Code imports the contract rather than copying it" '@<wiki>/AGENTS.md' \
   "$(cat "$CORE/skills/wiki-setup/SKILL.md")"
